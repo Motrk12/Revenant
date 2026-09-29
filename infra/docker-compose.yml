@@ -1,0 +1,73 @@
+# Laptop stack: backend + postgres + vault.
+# Secrets come from infra/.env (gitignored; `make setup` / `.\tasks.ps1 setup` creates it).
+# Ports are bound to 127.0.0.1 only until the mTLS listener for the agent lands (Prompt 3).
+name: revenant
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: revenant
+      POSTGRES_USER: revenant
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set - run setup to create infra/.env}
+    volumes:
+      - pgdata:/var/lib/postgresql
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U revenant -d revenant"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  backend:
+    build: ../backend
+    environment:
+      DATABASE_URL: postgresql://revenant:${POSTGRES_PASSWORD}@postgres:5432/revenant
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+    restart: unless-stopped
+
+  vault:
+    build: ../vault
+    volumes:
+      - vaultdata:/data
+    ports:
+      - "127.0.0.1:8100:8100"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+    restart: unless-stopped
+
+  # Test runner for machines without a local Python 3.11 (profile "dev": not started by `up`).
+  #   docker compose -f infra/docker-compose.yml run --rm dev pytest backend
+  dev:
+    profiles: ["dev"]
+    build:
+      context: ..
+      dockerfile: infra/dev/Dockerfile
+    volumes:
+      - ..:/src
+    working_dir: /src
+    environment:
+      TEST_DATABASE_URL: postgresql://revenant:${POSTGRES_PASSWORD}@postgres:5432/revenant_test
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  vaultdata:

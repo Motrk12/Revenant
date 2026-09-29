@@ -1,0 +1,13 @@
+.git
+.venv
+**/node_modules
+**/__pycache__
+**/*.egg-info
+**/bin
+**/obj
+dashboard/dist
+ml/data
+ml/artifacts
+infra/certs
+infra/.env
+sim/sandbox

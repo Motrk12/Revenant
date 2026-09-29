@@ -1,0 +1,35 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
+  line-height: 1.5;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 2rem 1rem;
+}
+
+.status {
+  padding: 0.1rem 0.6rem;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.status-checking {
+  background: #8884;
+}
+
+.status-ok {
+  background: #2e7d3240;
+  color: #2e7d32;
+}
+
+.status-down {
+  background: #c6282840;
+  color: #c62828;
+}

@@ -1,0 +1,46 @@
+# --- Secrets: never commit ---
+infra/.env
+infra/certs/
+*.key
+*.pem
+*.crt
+*.pfx
+*.p12
+
+# --- Python ---
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+build/
+dist/
+
+# --- ML: datasets and training outputs are not committed ---
+ml/data/
+ml/artifacts/
+ml/runs/
+
+# --- .NET ---
+bin/
+obj/
+*.user
+.vs/
+TestResults/
+
+# --- Node / dashboard ---
+node_modules/
+dashboard/dist/
+*.tsbuildinfo
+
+# --- Simulator sandbox output ---
+sim/sandbox/
+
+# --- Editors / OS ---
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db

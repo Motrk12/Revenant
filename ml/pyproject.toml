@@ -1,0 +1,44 @@
+[build-system]
+requires = ["hatchling==1.32.4"]
+build-backend = "hatchling.build"
+
+[project]
+name = "revenant-ml"
+version = "0.1.0"
+description = "Project Revenant ML: datasets, features, training, evaluation, ONNX export"
+readme = "README.md"
+requires-python = "==3.11.*"
+# numpy is capped at 2.4.x: numpy 2.5+ requires Python 3.12.
+dependencies = [
+    "numpy==2.4.6",
+    "pandas==3.0.6",
+    "pyarrow==25.0.1",
+    "scikit-learn==1.9.1",
+    "lightgbm==4.7.0",
+    "torch==2.14.0",
+    "onnx==1.23.0",
+    "onnxruntime==1.30.0",
+    "onnxmltools==1.16.0",
+    "skl2onnx==1.20.0",
+    "matplotlib==3.11.2",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==9.1.1",
+    "ruff==0.16.9",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/revenant_ml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--import-mode=importlib"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
