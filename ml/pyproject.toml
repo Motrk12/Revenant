@@ -20,6 +20,7 @@ dependencies = [
     "onnxruntime==1.30.0",
     "onnxmltools==1.16.0",
     "skl2onnx==1.20.0",
+    "onnxscript==0.7.2",
     "matplotlib==3.11.2",
 ]
 
@@ -27,6 +28,11 @@ dependencies = [
 dev = [
     "pytest==9.1.1",
     "ruff==0.16.9",
+]
+# EMBER2024 downloading + PE feature extraction. thrember is only on GitHub (pinned to a commit for
+# reproducibility); it is not needed to train on the other datasets or to run the smoke pipeline.
+ember = [
+    "thrember @ git+https://github.com/FutureComputing4AI/EMBER2024.git@0ef753e81d98bf209f71b03cd331dfc190b5b54d",
 ]
 
 [tool.hatch.build.targets.wheel]

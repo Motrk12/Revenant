@@ -4,7 +4,7 @@
 #   powershell -ExecutionPolicy Bypass -File .\tasks.ps1 <target>
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('help', 'setup', 'run-backend', 'run-dashboard', 'gen-certs', 'test', 'test-docker')]
+    [ValidateSet('help', 'setup', 'run-backend', 'run-dashboard', 'gen-certs', 'test', 'test-docker', 'train', 'eval')]
     [string]$Task = 'help'
 )
 
@@ -61,12 +61,21 @@ switch ($Task) {
     'test' {
         Invoke-Checked $VenvPy @('-m', 'pytest', 'backend')
         Invoke-Checked $VenvPy @('-m', 'pytest', 'vault')
+        Invoke-Checked $VenvPy @('-m', 'pytest', 'ml')
         Invoke-Checked 'dotnet' @('test', 'agent')
         Push-Location dashboard; try { Invoke-Checked 'npm' @('run', 'build') } finally { Pop-Location }
     }
     'test-docker' {
         # Python suites inside the dev container (no local Python 3.11 needed).
         New-EnvFile
-        Invoke-Checked 'docker' ($Compose + @('run', '--rm', '--build', 'dev', 'sh', '-c', 'pytest backend && pytest vault'))
+        Invoke-Checked 'docker' ($Compose + @('run', '--rm', '--build', 'dev', 'sh', '-c', 'pytest backend && pytest vault && pytest ml'))
+    }
+    'train' {
+        # Pass SMOKE=1 in the environment for synthetic data (no dataset downloads).
+        $extra = if ($env:SMOKE) { @('--smoke') } else { @() }
+        Invoke-Checked $VenvPy (@('-m', 'revenant_ml.train') + $extra)
+    }
+    'eval' {
+        Invoke-Checked $VenvPy @('-m', 'revenant_ml.evaluate')
     }
 }

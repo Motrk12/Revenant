@@ -11,10 +11,10 @@ PYTHON ?= python3.11
 VENV_PY := .venv/bin/python
 endif
 
-.PHONY: help setup run-backend run-dashboard gen-certs test test-docker
+.PHONY: help setup run-backend run-dashboard gen-certs test test-docker train eval
 
 help:
-	@echo "targets: setup run-backend run-dashboard gen-certs test test-docker"
+	@echo "targets: setup run-backend run-dashboard gen-certs test test-docker train eval"
 
 setup: infra/.env
 	$(PYTHON) -m venv .venv
@@ -43,4 +43,12 @@ test:
 
 # Python suites inside the dev container (no local Python 3.11 needed).
 test-docker: infra/.env
-	$(COMPOSE) run --rm --build dev sh -c "pytest backend && pytest vault"
+	$(COMPOSE) run --rm --build dev sh -c "pytest backend && pytest vault && pytest ml"
+
+# Train the ONNX models and evaluate them. Pass SMOKE=1 to use synthetic data (no downloads);
+# otherwise the real datasets must be present in ml/data (see ml/DATASETS.md).
+train:
+	$(VENV_PY) -m revenant_ml.train $(if $(SMOKE),--smoke,)
+
+eval:
+	$(VENV_PY) -m revenant_ml.evaluate

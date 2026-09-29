@@ -18,10 +18,11 @@ __pycache__/
 build/
 dist/
 
-# --- ML: datasets and training outputs are not committed ---
+# --- ML: datasets and training/eval outputs are not committed (regenerate with make train/eval) ---
 ml/data/
 ml/artifacts/
 ml/runs/
+ml/reports/
 
 # --- .NET ---
 bin/
