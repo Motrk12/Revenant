@@ -196,3 +196,53 @@ def test_ember_status_and_combine(tmp_path):
     assert list(dates) == sorted(dates)
     # nothing was deleted
     assert all((tmp_path / a).exists() for a in ember.archive_names("test"))
+
+
+def test_ember_delete_archive_keeps_sample_and_refuses_without_chunk(tmp_path):
+    records = [{"n": i, "label": 0, "behavior": [], "first_submission_date": "2024-01-01"}
+               for i in range(20)]
+    zip_path = tmp_path / "Win64_test.zip"
+    _ember_zip(zip_path, records)
+
+    with pytest.raises(FileNotFoundError):  # no chunk yet -> never delete
+        ember.delete_archive(zip_path)
+    assert zip_path.exists()
+
+    ember.vectorize_archive(zip_path, "test", 1.0, False, extractor=_StubExtractor())
+    sample = ember.delete_archive(zip_path, keep_sample_lines=5)
+
+    assert not zip_path.exists()
+    assert sample.read_text(encoding="utf-8").count("\n") == 5
+    assert ember.chunk_path(tmp_path, "Win64_test.zip").exists()
+
+
+def _ransap_run(root, config, program, ts, rows, zipped):
+    run_dir = root / "dataset" / config / program / f"{program}-{ts}"
+    run_dir.mkdir(parents=True)
+    # Real write traces have 6 columns: sec, nsec, lba, size, entropy1, entropy2 (no header).
+    csv_text = "\n".join(f"{s},{ns},{lba},4096,{ent},0.0" for s, ns, lba, ent in rows) + "\n"
+    if zipped:
+        with zipfile.ZipFile(run_dir / ransap.WRITE_ZIP, "w") as z:
+            z.writestr("ata_write.csv", csv_text)
+    else:
+        (run_dir / ransap.WRITE_CSV).write_text(csv_text)
+    return run_dir
+
+
+def test_ransap_discovers_csv_and_zip_runs(tmp_path):
+    rows = [(100, 0, 0, 0.95), (100, 1000, 8, 0.99), (101, 0, 16, 0.1)]
+    make = lambda cfg, prog, ts, z: _ransap_run(tmp_path, cfg, prog, ts, rows, z)  # noqa: E731
+    make("original/win7-120gb-hdd", "WannaCry", "20200422_15-26-42", False)
+    make("extra/win2008r2-250gb-ssd", "Darkside", "20210714_19-15-11", True)
+    make("original/win7-120gb-hdd", "Excel", "20210701_23-35-36", True)
+
+    traces = ransap.discover(tmp_path)
+    assert len(traces) == 3
+    by_family = {t.family: t for t in traces}
+    assert by_family["WannaCry"].label == 1 and by_family["Excel"].label == 0
+    # the zipped ransomware run is read transparently
+    darkside = by_family["Darkside"]
+    writes = ransap.read_writes(darkside.path)
+    assert list(writes["size"]) == [4096, 4096, 4096]
+    windows = ransap.window_features(writes, window_seconds=1.0)
+    assert windows.shape == (2, len(ransap.FEATURES))

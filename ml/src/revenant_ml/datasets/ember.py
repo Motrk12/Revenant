@@ -20,6 +20,7 @@ The official temporal split is used as-is: train = first 52 weeks, test = last 1
 import argparse
 import io
 import json
+import os
 import random
 import sys
 import zipfile
@@ -109,6 +110,10 @@ def chunk_path(root: Path, archive: str) -> Path:
 
 def download_archive(archive: str, root: Path | None = None) -> Path:
     """Download one EMBER2024 archive from Hugging Face into <root> (resumes if interrupted)."""
+    # Plain HTTP writes the archive progressively into <root> and resumes after an interruption.
+    # The hf_xet backend instead buffers in memory and keeps a chunk cache under ~/.cache on the
+    # system drive, which can fill a small C: during these multi-GB downloads.
+    os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
     from huggingface_hub import hf_hub_download  # installed with thrember
 
     root = Path(root or DATA_DIR / "ember2024")
@@ -153,6 +158,36 @@ def vectorize_archive(
         subset=subset, sample_rate=sample_rate, keep_all_ransomware=keep_all_ransomware,
         rows_seen=seen,
     )
+
+
+def delete_archive(zip_path: Path, keep_sample_lines: int = 500) -> Path | None:
+    """Delete a downloaded archive whose chunk is saved, keeping its first raw records for study.
+
+    Refuses unless the chunk re-loads cleanly and covered at least one row. The first
+    `keep_sample_lines` raw JSONL records are copied to <root>/samples/<archive>.head.jsonl first.
+    Returns the sample path (or None when keep_sample_lines is 0).
+    """
+    zip_path = Path(zip_path)
+    chunk = chunk_path(zip_path.parent, zip_path.name)
+    if not chunk.exists():
+        raise FileNotFoundError(f"refusing to delete {zip_path.name}: no chunk at {chunk}")
+    with np.load(chunk, allow_pickle=False) as data:
+        if int(data["rows_seen"]) <= 0 or len(data["y"]) != len(data["X"]):
+            raise RuntimeError(f"refusing to delete {zip_path.name}: chunk {chunk} is incomplete")
+
+    sample = None
+    if keep_sample_lines:
+        sample = zip_path.parent / "samples" / zip_path.name.replace(".zip", ".head.jsonl")
+        sample.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(zip_path) as archive:
+            first = sorted(n for n in archive.namelist() if n.endswith(".jsonl"))[0]
+            with archive.open(first) as raw, sample.open("w", encoding="utf-8") as out:
+                for i, line in enumerate(io.TextIOWrapper(raw, encoding="utf-8")):
+                    if i >= keep_sample_lines:
+                        break
+                    out.write(line)
+    zip_path.unlink()
+    return sample
 
 
 def status(root: Path | None = None) -> list[dict]:
@@ -259,23 +294,41 @@ def download(root: Path | None = None) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="EMBER2024 dataset helper")
     parser.add_argument(
-        "command", choices=["fetch", "status", "combine", "download", "vectorize"]
+        "command", choices=["fetch", "delete", "status", "combine", "download", "vectorize"]
     )
-    parser.add_argument("archive", nargs="?", help="for fetch: e.g. Win64_train.zip")
+    parser.add_argument("archive", nargs="?", help="for fetch/delete: e.g. Win64_train.zip")
     parser.add_argument("--root", type=Path, default=None)
     parser.add_argument("--sample-rate", type=float, default=None)
+    parser.add_argument(
+        "--delete-archive",
+        action="store_true",
+        help="fetch: delete the zip once its chunk is saved (keeps 500 raw records in samples/)",
+    )
     args = parser.parse_args(argv)
     root = Path(args.root or DATA_DIR / "ember2024")
 
+    if args.command in ("fetch", "delete") and not args.archive:
+        parser.error(f"{args.command} needs an archive name, e.g. Dot_Net_train.zip")
     if args.command == "fetch":
-        if not args.archive:
-            parser.error("fetch needs an archive name, e.g. Dot_Net_train.zip")
         subset = "train" if "_train" in args.archive else "test"
         rate = args.sample_rate if args.sample_rate is not None else DEFAULT_RATES[subset]
-        zip_path = download_archive(args.archive, root)
-        print(f"downloaded {zip_path} ({zip_path.stat().st_size / 1e9:.2f} GB); vectorizing...")
-        out = vectorize_archive(zip_path, subset, rate, keep_all_ransomware=(subset == "train"))
-        print(f"wrote {out}. The archive was NOT deleted.")
+        zip_path = root / args.archive
+        if chunk_path(root, args.archive).exists():
+            print(f"chunk for {args.archive} already saved; skipping download")
+        else:
+            zip_path = download_archive(args.archive, root)
+            size_gb = zip_path.stat().st_size / 1e9
+            print(f"downloaded {zip_path} ({size_gb:.2f} GB); vectorizing...")
+            out = vectorize_archive(zip_path, subset, rate, keep_all_ransomware=(subset == "train"))
+            print(f"wrote {out}")
+        if args.delete_archive and zip_path.exists():
+            sample = delete_archive(zip_path)
+            print(f"deleted {zip_path.name}; kept a raw sample at {sample}")
+        elif zip_path.exists():
+            print(f"{zip_path.name} was NOT deleted")
+    elif args.command == "delete":
+        sample = delete_archive(root / args.archive)
+        print(f"deleted {args.archive}; kept a raw sample at {sample}")
     elif args.command == "status":
         for row in status(root):
             print(row)

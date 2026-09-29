@@ -1,8 +1,9 @@
 """RanSAP storage access patterns (Hirano et al.) for the behavioural sequence model.
 
 Layout: <root>/dataset/<original|extra>/<config>/<Program>/<Program>-<YYYYMMDD_HH-MM-SS>/
-with ata_write.csv (sec, nsec, LBA, size, entropy #1, entropy #2) and ata_read.csv
-(sec, nsec, LBA, size). No header rows. Each run directory is one recording of one program.
+with the write trace as either ata_write.csv or ata_write.zip (some runs are stored zipped) —
+columns sec, nsec, LBA, size, entropy #1, entropy #2 — and an ata_read counterpart. No header rows.
+Each run directory is one recording of one program.
 
 Features are computed per fixed time window and deliberately restricted to the *write side*,
 because those are the quantities the Windows agent can also observe for protected files
@@ -11,6 +12,7 @@ and its limitations.
 """
 
 import re
+import zipfile
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -19,6 +21,10 @@ import numpy as np
 import pandas as pd
 
 from revenant_ml.config import DATA_DIR
+
+WRITE_CSV = "ata_write.csv"
+WRITE_ZIP = "ata_write.zip"
+_WRITE_COLUMNS = ["sec", "nsec", "lba", "size", "entropy", "entropy2"]
 
 BENIGN_PROGRAMS = frozenset({"aescrypt", "excel", "firefox", "sdelete", "zip"})
 FEATURES = (
@@ -49,11 +55,25 @@ class Trace:
         return f"{self.config}/{self.program}"
 
 
+def write_trace_path(run_dir: Path) -> Path | None:
+    """The write trace for a run: the plain CSV if present, else the zipped CSV, else None."""
+    csv = run_dir / WRITE_CSV
+    if csv.exists():
+        return csv
+    zip_path = run_dir / WRITE_ZIP
+    return zip_path if zip_path.exists() else None
+
+
 def discover(root: Path | None = None) -> list[Trace]:
     root = Path(root or DATA_DIR / "ransap")
+    # A run may store its write trace as ata_write.csv or ata_write.zip; keep one per run directory.
+    run_dirs: dict[Path, Path] = {}
+    for pattern in (WRITE_CSV, WRITE_ZIP):
+        for source in root.rglob(pattern):
+            run_dirs.setdefault(source.parent, source)  # CSV wins (scanned first)
+
     traces = []
-    for write_csv in sorted(root.rglob("ata_write.csv")):
-        run_dir = write_csv.parent
+    for run_dir in sorted(run_dirs):
         match = _RUN_RE.match(run_dir.name)
         if not match:
             continue
@@ -76,12 +96,18 @@ def discover(root: Path | None = None) -> list[Trace]:
 
 
 def read_writes(trace_dir: Path) -> pd.DataFrame:
-    frame = pd.read_csv(
-        trace_dir / "ata_write.csv",
-        header=None,
-        names=["sec", "nsec", "lba", "size", "entropy", "entropy2"],
-        usecols=[0, 1, 2, 3, 4],
-    )
+    """Read a run's write trace, whether it is stored as ata_write.csv or ata_write.zip."""
+    source = write_trace_path(trace_dir)
+    if source is None:
+        raise FileNotFoundError(f"no {WRITE_CSV} or {WRITE_ZIP} in {trace_dir}")
+    read_kwargs = dict(header=None, names=_WRITE_COLUMNS, usecols=[0, 1, 2, 3, 4])
+    if source.suffix == ".zip":
+        with zipfile.ZipFile(source) as archive:
+            member = next(n for n in archive.namelist() if n.endswith(".csv"))
+            with archive.open(member) as handle:
+                frame = pd.read_csv(handle, **read_kwargs)
+    else:
+        frame = pd.read_csv(source, **read_kwargs)
     frame["t"] = frame["sec"] + frame["nsec"] / 1e9
     return frame
 
