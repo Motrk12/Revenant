@@ -33,6 +33,55 @@ def test_cicids_unknown_label_raises():
         cicids.map_label("Totally New Attack")
 
 
+# The real header of the corrected CIC-IDS2017 day CSVs (91 columns).
+CICIDS_HEADER = (
+    "id,Flow ID,Src IP,Src Port,Dst IP,Dst Port,Protocol,Timestamp,Flow Duration,Total Fwd Packet,"
+    "Total Bwd packets,Total Length of Fwd Packet,Total Length of Bwd Packet,Fwd Packet Length Max,"
+    "Fwd Packet Length Min,Fwd Packet Length Mean,Fwd Packet Length Std,Bwd Packet Length Max,"
+    "Bwd Packet Length Min,Bwd Packet Length Mean,Bwd Packet Length Std,Flow Bytes/s,"
+    "Flow Packets/s,Flow IAT Mean,Flow IAT Std,Flow IAT Max,Flow IAT Min,Fwd IAT Total,"
+    "Fwd IAT Mean,Fwd IAT Std,Fwd IAT Max,Fwd IAT Min,Bwd IAT Total,Bwd IAT Mean,Bwd IAT Std,"
+    "Bwd IAT Max,Bwd IAT Min,Fwd PSH Flags,Bwd PSH Flags,Fwd URG Flags,Bwd URG Flags,"
+    "Fwd RST Flags,Bwd RST Flags,Fwd Header Length,Bwd Header Length,Fwd Packets/s,"
+    "Bwd Packets/s,Packet Length Min,Packet Length Max,Packet Length Mean,Packet Length Std,"
+    "Packet Length Variance,FIN Flag Count,SYN Flag Count,RST Flag Count,PSH Flag Count,"
+    "ACK Flag Count,URG Flag Count,CWR Flag Count,ECE Flag Count,Down/Up Ratio,"
+    "Average Packet Size,Fwd Segment Size Avg,Bwd Segment Size Avg,Fwd Bytes/Bulk Avg,"
+    "Fwd Packet/Bulk Avg,Fwd Bulk Rate Avg,Bwd Bytes/Bulk Avg,Bwd Packet/Bulk Avg,"
+    "Bwd Bulk Rate Avg,Subflow Fwd Packets,Subflow Fwd Bytes,Subflow Bwd Packets,"
+    "Subflow Bwd Bytes,FWD Init Win Bytes,Bwd Init Win Bytes,Fwd Act Data Pkts,"
+    "Fwd Seg Size Min,Active Mean,Active Std,Active Max,Active Min,Idle Mean,Idle Std,Idle Max,"
+    "Idle Min,ICMP Code,ICMP Type,Total TCP Flow Time,Label,Attempted Category"
+)
+
+
+def _cicids_row(i, timestamp, label, attempted=-1, flow_bytes="1.0"):
+    # id, Flow ID, Src IP, Src Port, Dst IP, Dst Port, Protocol, Timestamp
+    leading = [str(i), f"f{i}", "10.0.0.1", "1234", "10.0.0.2", "80", "6", timestamp]
+    middle = ["1"] * 81  # Flow Duration .. Total TCP Flow Time
+    middle[CICIDS_HEADER.split(",").index("Flow Bytes/s") - len(leading)] = flow_bytes
+    return ",".join(leading + middle + [label, str(attempted)])
+
+
+def test_cicids_load_reads_real_layout(tmp_path):
+    assert len(CICIDS_HEADER.split(",")) == 91
+    rows = [
+        _cicids_row(1, "2017-07-04 09:00:00.0", "BENIGN"),
+        _cicids_row(2, "2017-07-04 09:00:01.0", "PortScan", flow_bytes="inf"),
+        _cicids_row(3, "2017-07-04 09:00:02.0", "DoS Hulk - Attempted", attempted=1),
+    ]
+    (tmp_path / "tuesday.csv").write_text(CICIDS_HEADER + "\n" + "\n".join(rows) + "\n")
+
+    features, classes, timestamps = cicids.load(tmp_path)
+
+    assert list(classes) == ["benign", "portscan"]  # the Attempted flow is dropped
+    assert features.shape == (2, 83)  # 91 columns minus the 8 identifier/label columns
+    assert "Dst Port" in features.columns and "Src IP" not in features.columns
+    assert features.dtypes.unique().tolist() == [np.float32]
+    assert np.isinf(features["Flow Bytes/s"].to_numpy()).any()  # cleaned later by clean_features
+    assert timestamps.notna().all()
+
+
 def test_cicids_clean_features_removes_inf_and_nan():
     values = np.array([[1.0, np.inf], [np.nan, -np.inf]], dtype=np.float32)
     cleaned = cicids.clean_features(values)
@@ -76,3 +125,74 @@ def test_ransap_sequences_slicing_and_idle_skip():
     assert seqs.shape[1:] == (30, len(ransap.FEATURES))
     # every kept sequence has some write activity
     assert (seqs[:, :, 0].sum(axis=1) > 0).all()
+
+
+# --------------------------------------------------------------------------- EMBER2024
+import json  # noqa: E402
+import zipfile  # noqa: E402
+
+from revenant_ml.datasets import ember  # noqa: E402
+
+
+class _StubExtractor:
+    """Stands in for thrember.PEFeatureExtractor: a 4-value vector derived from the record."""
+
+    def process_raw_features(self, record):
+        return [record["n"], 1.0, 2.0, 3.0]
+
+
+def _ember_zip(path, records):
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("week1.jsonl", "\n".join(json.dumps(r) for r in records) + "\n")
+
+
+@pytest.mark.parametrize(
+    "record,expected",
+    [
+        ({"label": 0, "behavior": []}, 0),
+        ({"label": 1, "behavior": ["downloader"]}, 1),
+        ({"label": 1, "behavior": ["ransomware", "worm"]}, 2),
+        ({"label": None}, ember.UNLABELED),
+    ],
+)
+def test_ember_label_record(record, expected):
+    assert ember.label_record(record) == expected
+
+
+def test_ember_archive_keeps_every_ransomware_row(tmp_path):
+    records = [
+        {"n": i, "label": 1 if i % 10 == 0 else 0,
+         "behavior": ["ransomware"] if i % 10 == 0 else [],
+         "first_submission_date": f"2024-01-{i % 28 + 1:02d}"}
+        for i in range(200)
+    ]
+    _ember_zip(tmp_path / "Win64_train.zip", records)
+    out = ember.vectorize_archive(
+        tmp_path / "Win64_train.zip", "train", sample_rate=0.0, keep_all_ransomware=True,
+        extractor=_StubExtractor(),
+    )
+    with np.load(out) as chunk:
+        assert out == ember.chunk_path(tmp_path, "Win64_train.zip")
+        assert set(chunk["y"].tolist()) == {2}  # rate 0 keeps only the ransomware rows
+        assert len(chunk["y"]) == 20
+        assert int(chunk["rows_seen"]) == 200
+        assert chunk["X"].shape == (20, 4)
+
+
+def test_ember_status_and_combine(tmp_path):
+    rec = [{"n": 1, "label": 0, "behavior": [], "first_submission_date": "2024-02-01"},
+           {"n": 2, "label": 1, "behavior": [], "first_submission_date": "2024-01-01"}]
+    for archive in ember.archive_names("test"):
+        _ember_zip(tmp_path / archive, rec)
+        ember.vectorize_archive(tmp_path / archive, "test", 1.0, False, extractor=_StubExtractor())
+
+    rows = {r["archive"]: r for r in ember.status(tmp_path)}
+    assert all(rows[a]["safe_to_delete_zip"] for a in ember.archive_names("test"))
+    assert not any(rows[a]["chunk_done"] for a in ember.archive_names("train"))
+
+    ember.combine(tmp_path, "test")
+    X, y, dates = ember.load(tmp_path, "test")
+    assert X.shape == (6, 4) and list(y[:3]) == [1, 1, 1]  # load() sorts by submission date
+    assert list(dates) == sorted(dates)
+    # nothing was deleted
+    assert all((tmp_path / a).exists() for a in ember.archive_names("test"))

@@ -27,13 +27,21 @@ the authors' `thrember` package (an optional extra, since it is only on GitHub):
 
 ```bash
 pip install -e "ml[ember]"
-python -m revenant_ml.datasets.ember download        # PE train + test JSONL into ml/data/ember2024
-python -m revenant_ml.datasets.ember vectorize       # sample + vectorize -> revenant_{train,test}.npz
+# One archive at a time (21.5 GB of zips in total; nothing is ever unpacked):
+for a in Dot_Net_test Dot_Net_train Win64_test Win64_train Win32_test Win32_train; do
+  python -m revenant_ml.datasets.ember fetch $a.zip  # download + sample -> ml/data/ember2024/chunks/
+done
+python -m revenant_ml.datasets.ember status          # which archives are done / safe to delete
+python -m revenant_ml.datasets.ember combine         # chunks -> revenant_{train,test}.npz
 ```
 
-- The full PE split is ~44 GB of JSONL; `vectorize` streams it and keeps a reproducible random
-  sample (default 10%), keeping every ransomware-tagged row in the training sample since that class is
-  rare. Tune with `--train-sample-rate` / `--test-sample-rate`.
+- The full PE data is ~46 GB of JSONL inside 21.5 GB of zips. `fetch` reads the JSONL straight out of
+  each zip and keeps a reproducible random sample — 10% of training rows plus **every**
+  ransomware-tagged row (a rare class), and 25% of test rows with the natural class balance — so the
+  result fits in a laptop's RAM while covering every week. Change it with `--sample-rate`.
+- `fetch` never deletes anything. Once `status` shows an archive as `safe_to_delete_zip`, its zip
+  can be removed by hand to free space; the saved chunk is all training needs.
+- Alternative if you have ~60 GB free: `download` unpacks everything via thrember, then `vectorize`.
 - Split: train = first 52 weeks, test = last 12 weeks (the dataset's own temporal split).
 - Labels: `benign` (label 0), `ransomware` (malicious with a ransomware `behavior` tag), `malware`
   (any other malicious). See `label_record` in `datasets/ember.py`.

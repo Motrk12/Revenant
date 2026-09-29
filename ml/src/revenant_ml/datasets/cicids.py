@@ -100,24 +100,40 @@ def _read(source, usecols=None) -> pd.DataFrame:
 def load(
     root: Path | None = None, attempted: str = "drop"
 ) -> tuple[pd.DataFrame, np.ndarray, pd.Series]:
-    """Return (features, class names per row, timestamps) for every kept flow in the dataset."""
+    """Return (features, class names per row, timestamps) for every kept flow in the dataset.
+
+    Day files are processed one at a time and shrunk to float32 before being joined, and the text
+    identifier columns are never loaded, so peak memory stays near the size of the final array
+    (~0.7 GB for the full dataset) instead of the raw CSV table.
+    """
     root = Path(root or DATA_DIR / "cicids2017")
-    frames = []
+    features, classes, timestamps, columns = [], [], [], None
     for source in _csv_sources(root):
-        frame = _read(source)
+        frame = _read(source, usecols=lambda c: c.strip() not in _SKIPPED_AT_READ)
         frame.columns = [c.strip() for c in frame.columns]
-        frames.append(frame)
-    data = pd.concat(frames, ignore_index=True)
 
-    classes = data["Label"].astype(str).map(lambda raw: map_label(raw, attempted))
-    keep = classes.notna().to_numpy()
-    data = data.loc[keep].reset_index(drop=True)
-    classes = classes[keep].to_numpy(dtype=object)
+        mapped = frame["Label"].astype(str).map(lambda raw: map_label(raw, attempted))
+        keep = mapped.notna().to_numpy()
+        dropped = [c for c in NON_FEATURE_COLUMNS if c in frame.columns]
+        day = frame.loc[keep].drop(columns=dropped)
+        if columns is None:
+            columns = list(day.columns)
+        elif list(day.columns) != columns:
+            raise ValueError(f"feature columns differ in {source}")
 
-    timestamps = pd.to_datetime(data["Timestamp"], errors="coerce")
-    features = data.drop(columns=[c for c in NON_FEATURE_COLUMNS if c in data.columns])
-    features = features.apply(pd.to_numeric, errors="coerce").astype(np.float32)
-    return features, classes, timestamps
+        features.append(day.apply(pd.to_numeric, errors="coerce").to_numpy(dtype=np.float32))
+        classes.append(mapped[keep].to_numpy(dtype=object))
+        timestamps.append(pd.to_datetime(frame.loc[keep, "Timestamp"], errors="coerce").to_numpy())
+        del frame, day
+
+    X = pd.DataFrame(np.concatenate(features), columns=columns, copy=False)
+    return X, np.concatenate(classes), pd.Series(np.concatenate(timestamps))
+
+
+# Identifier columns dropped while reading (never needed, and they are the bulk of the text memory).
+_SKIPPED_AT_READ = frozenset(
+    {"id", "Flow ID", "Src IP", "Src Port", "Dst IP", "Attempted Category"}
+)
 
 
 def clean_features(values: np.ndarray) -> np.ndarray:

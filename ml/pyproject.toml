@@ -33,7 +33,12 @@ dev = [
 # reproducibility); it is not needed to train on the other datasets or to run the smoke pipeline.
 ember = [
     "thrember @ git+https://github.com/FutureComputing4AI/EMBER2024.git@0ef753e81d98bf209f71b03cd331dfc190b5b54d",
+    # thrember imports signify.authenticode.SignedPEFile, which signify 0.9 removed.
+    "signify==0.8.1",
 ]
+
+[tool.hatch.metadata]
+allow-direct-references = true  # the `ember` extra installs thrember from its GitHub commit
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/revenant_ml"]
@@ -45,6 +50,7 @@ addopts = "--import-mode=importlib"
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+extend-exclude = ["*.ipynb"]  # notebooks use Colab shell magics (!pip, !wget) that are not Python
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]
