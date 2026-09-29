@@ -1,4 +1,4 @@
-"""Backend skeleton: only /health for now. API, control unit and inference arrive in later phases."""
+"""Backend skeleton: only /health for now. API, control unit and inference come in later phases."""
 
 import os
 
