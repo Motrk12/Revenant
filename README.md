@@ -147,7 +147,7 @@ The project is built in the phases below. Status: ✅ done · 🚧 in progress �
 | **P0** | Repository skeleton, constraints, toolchains, docker-compose, cert generation | ✅ | `94229de`, `8941fba` |
 | **P1** | Windows endpoint agent: monitoring, version push, signed-command execution | ⬜ | — |
 | **P2** | ML pipeline: datasets, features, LightGBM + GRU models, ONNX export, evaluation, inference wrapper | ✅ | `c40d566`, `33c8b5f`, `f9844e6`, `344c06a` |
-| **P3** | Backend: API, PostgreSQL + migrations, mTLS, Ed25519 signing, inference host | 🚧 | (local WIP) |
+| **P3** | Backend: API, PostgreSQL + migrations, mTLS, Ed25519 signing, inference host | 🚧 | `4246018` (scaffolding; migrations, wiring & tests to come) |
 | **P4** | Control unit: thresholds, autonomous response, guardrails, hash-chained audit log | ⬜ | — |
 | **P5** | Vault (immutable store) + recovery flow (last known-clean version, hash-verified) | ⬜ | — |
 | **P6** | Operator dashboard: endpoints, alerts, incident timeline, mode switch, approvals, metrics | ⬜ | — |
