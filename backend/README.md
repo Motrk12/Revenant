@@ -6,17 +6,28 @@ system:
 - **API** — agent-facing endpoints (mTLS client certs) for event batches, signed commands and command
   acks; dashboard-facing endpoints (session auth) plus the `/ws/updates` WebSocket.
 - **Inference host** — loads the ONNX models exported by `/ml` and classifies aggregated features.
-- **Control unit** — turns detections into alerts, incidents and Ed25519-signed commands
+- **Control unit** *(Prompt 4)* — turns detections into alerts, incidents and Ed25519-signed commands
   (autonomous above the respond threshold, approval-gated in manual mode), writing every step to the
   hash-chained audit log.
-- **Recovery orchestrator** — selects last known-clean versions from the vault and drives restores.
+- **Recovery orchestrator** *(Prompt 5)* — selects last known-clean versions from the vault and drives
+  restores.
 
-Persistence: PostgreSQL via SQLAlchemy + Alembic migrations.
+Persistence: PostgreSQL via SQLAlchemy + Alembic migrations. The full API contract is in
+[`docs/api.md`](../docs/api.md).
 
-**Status: skeleton.** Only `GET /health` exists (returns 200 when PostgreSQL is reachable, 503
-otherwise).
+**Status: Prompt 3 implemented.** The app factory wires the database, inference host, command signer,
+runtime and the agent-identity middleware into the agent, dashboard and WebSocket routers. Detections
+are produced from event batches through the ONNX inference host; commands are Ed25519-signed and
+verified. The initial Alembic migration creates the full schema. Integration tests cover the event →
+detection path, the signed-command round-trip, the dashboard endpoints and mTLS identity. Still to come
+with later phases: the control unit (P4), recovery orchestrator (P5) and the mTLS listener wired into
+`make run-backend`.
 
 ```bash
-make run-backend                         # via docker compose, http://localhost:8000/health
-.venv/bin/python -m pytest backend       # tests (.venv\Scripts\python on Windows)
+# apply migrations (PostgreSQL)
+cd backend && REVENANT_DATABASE_URL=postgresql+psycopg://revenant:PW@127.0.0.1:5432/revenant \
+  alembic upgrade head
+
+make run-backend                    # via docker compose, http://localhost:8000/health
+python -m pytest backend            # tests (uses a temporary SQLite database)
 ```

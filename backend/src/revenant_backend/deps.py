@@ -6,12 +6,17 @@ from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from revenant_backend.config import Settings, get_settings
+from revenant_backend.config import Settings
 from revenant_backend.db import get_session
 from revenant_backend.inference_host import InferenceHost
 from revenant_backend.models import Endpoint
 from revenant_backend.security.signing import CommandSigner
 from revenant_backend.services.runtime import Runtime
+
+
+def get_settings(request: Request) -> Settings:
+    """The settings the app was created with (per-app, not the process-wide cache)."""
+    return request.app.state.settings
 
 
 def get_signer(request: Request) -> CommandSigner:

@@ -54,6 +54,21 @@ class CommandSigner:
     def from_file(cls, path: str | Path) -> "CommandSigner":
         return cls(load_private_key(path))
 
+    @classmethod
+    def generate(cls) -> "CommandSigner":
+        """A signer backed by a fresh in-memory key (tests and local dev only)."""
+        return cls(Ed25519PrivateKey.generate())
+
+    @property
+    def public_key(self) -> Ed25519PublicKey:
+        return self._private_key.public_key()
+
+    def public_key_pem(self) -> bytes:
+        return self._private_key.public_key().public_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PublicFormat.SubjectPublicKeyInfo,
+        )
+
     def sign(self, command: dict[str, Any]) -> tuple[str, str]:
         """Return (signed_payload_b64, signature_b64) for a command dict."""
         payload = canonical_bytes(command)

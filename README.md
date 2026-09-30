@@ -147,7 +147,7 @@ The project is built in the phases below. Status: ✅ done · 🚧 in progress �
 | **P0** | Repository skeleton, constraints, toolchains, docker-compose, cert generation | ✅ | `94229de`, `8941fba` |
 | **P1** | Windows endpoint agent: monitoring, version push, signed-command execution | ⬜ | — |
 | **P2** | ML pipeline: datasets, features, LightGBM + GRU models, ONNX export, evaluation, inference wrapper | ✅ | `c40d566`, `33c8b5f`, `f9844e6`, `344c06a` |
-| **P3** | Backend: API, PostgreSQL + migrations, mTLS, Ed25519 signing, inference host | 🚧 | `4246018` (scaffolding; migrations, wiring & tests to come) |
+| **P3** | Backend: API, PostgreSQL + migrations, mTLS, Ed25519 signing, inference host | ✅ | `4246018` + app wiring, Alembic migration, integration tests |
 | **P4** | Control unit: thresholds, autonomous response, guardrails, hash-chained audit log | ⬜ | — |
 | **P5** | Vault (immutable store) + recovery flow (last known-clean version, hash-verified) | ⬜ | — |
 | **P6** | Operator dashboard: endpoints, alerts, incident timeline, mode switch, approvals, metrics | ⬜ | — |
@@ -166,16 +166,14 @@ plan). Commits are small and per-phase; tests ship with every phase.
 Order chosen so work isn't blocked: P3 → P4 → P5 → P6 can be built and tested with synthetic event
 batches, before the agent (P1) exists. P7–P9 need the agent.
 
-1. **Finish P3 — backend** (in progress locally): wire the API, database migrations, mTLS listener,
-   command signing and inference host together; integration tests.
-2. **P4 — control unit**: turn detections into alerts/incidents and signed responses, with the
+1. **P4 — control unit**: turn detections into alerts/incidents and signed responses, with the
    hash-chained audit log and manual-approval gate.
-3. **P5 — vault & recovery**: the write-only/restore two-role store and the last-known-clean restore.
-4. **P6 — dashboard**: the live operator views wired to the backend REST + WebSocket.
-5. **P1 — Windows agent**: the real endpoint (monitoring, version push, signed-command execution).
-6. **P7 — network detection** on live flows; **P8 — simulators & end-to-end scenario**;
+2. **P5 — vault & recovery**: the write-only/restore two-role store and the last-known-clean restore.
+3. **P6 — dashboard**: the live operator views wired to the backend REST + WebSocket.
+4. **P1 — Windows agent**: the real endpoint (monitoring, version push, signed-command execution).
+5. **P7 — network detection** on live flows; **P8 — simulators & end-to-end scenario**;
    **P9 — evaluation** for the report.
-7. **Finish real-data training**: complete the EMBER download (3 of 6 archives done) and train the
+6. **Finish real-data training**: complete the EMBER download (3 of 6 archives done) and train the
    `static` and `behaviour` models; fill in the results table.
 
 Contributions: work one phase at a time, run its acceptance check, keep commits small, add tests, and

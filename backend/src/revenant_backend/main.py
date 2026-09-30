@@ -1,28 +1,60 @@
-"""Backend skeleton: only /health for now. API, control unit and inference come in later phases."""
+"""Backend application factory: wires the database, inference host, command signer, runtime,
+agent-identity middleware, and the agent/dashboard/WebSocket routers into one FastAPI app."""
 
-import os
+from pathlib import Path
 
-import psycopg
 from fastapi import FastAPI, Response, status
+from sqlalchemy import text
 
-app = FastAPI(title="Revenant backend", version="0.1.0")
+from revenant_backend import db
+from revenant_backend.config import Settings, get_settings
+from revenant_backend.inference_host import InferenceHost
+from revenant_backend.routers import agent, dashboard, ws
+from revenant_backend.security.mtls import AgentIdentityMiddleware
+from revenant_backend.security.signing import CommandSigner
+from revenant_backend.services.runtime import Runtime
+
+
+def _load_signer(settings: Settings) -> CommandSigner | None:
+    """Load the Ed25519 command-signing key if present (the laptop's key); None until it exists."""
+    if Path(settings.signing_key_path).exists():
+        return CommandSigner.from_file(settings.signing_key_path)
+    return None
 
 
 def database_ok() -> bool:
-    url = os.environ.get("DATABASE_URL")
-    if not url:
-        return False
     try:
-        with psycopg.connect(url, connect_timeout=2) as conn:
-            conn.execute("SELECT 1")
-    except psycopg.Error:
+        with db.session_scope() as session:
+            session.execute(text("SELECT 1"))
+    except Exception:
         return False
     return True
 
 
-@app.get("/health")
-def health(response: Response) -> dict[str, str]:
-    if database_ok():
-        return {"service": "backend", "status": "ok", "database": "ok"}
-    response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
-    return {"service": "backend", "status": "degraded", "database": "unavailable"}
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    if settings.database_url:
+        db.configure(settings.database_url)
+
+    app = FastAPI(title="Revenant backend", version="0.1.0")
+    app.state.settings = settings
+    app.state.runtime = Runtime()
+    app.state.inference_host = InferenceHost(settings.artifacts_dir)
+    app.state.signer = _load_signer(settings)
+
+    app.add_middleware(AgentIdentityMiddleware, settings=settings)
+    app.include_router(agent.router)
+    app.include_router(dashboard.router)
+    app.include_router(ws.router)
+
+    @app.get("/health")
+    def health(response: Response) -> dict[str, str]:
+        if database_ok():
+            return {"service": "backend", "status": "ok", "database": "ok"}
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        return {"service": "backend", "status": "degraded", "database": "unavailable"}
+
+    return app
+
+
+app = create_app()

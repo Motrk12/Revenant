@@ -39,6 +39,7 @@ addopts = "--import-mode=importlib"
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+extend-exclude = ["src/revenant_backend/migrations/versions"]  # Alembic-generated
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]
