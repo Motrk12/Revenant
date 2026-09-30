@@ -1,0 +1,199 @@
+"""The control unit: turns a detection into alerts, incidents and signed responses.
+
+Decision by threat score (settings.alert_threshold / respond_threshold):
+  below alert            -> log only (a detection row already exists)
+  alert .. respond       -> raise an alert; mark the endpoint suspicious; no destructive action
+  at/above respond       -> open an incident and respond
+
+Responding, in order: terminate + quarantine the offending process, isolate the PC for a network
+intrusion, delete identified malicious files, then start recovery for damaged files. Every step
+is appended to the hash-chained audit log. In autonomous mode the signed commands are issued
+immediately; in manual mode they are left pending until the incident is approved from the dashboard.
+
+Guardrails: critical Windows processes are never auto-terminated (quarantined/alerted instead); a
+rate limit caps commands per endpoint per window; the alert band is a "suspicious but not confirmed"
+state that raises monitoring instead of acting.
+"""
+
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from revenant_backend.config import Settings
+from revenant_backend.models import Alert, Command, Detection, Endpoint, Incident, RecoveryJob
+from revenant_backend.security.signing import CommandSigner
+from revenant_backend.services import audit
+from revenant_backend.services import commands as command_service
+from revenant_backend.services.runtime import Runtime
+
+# Audit-only step kinds (not agent commands).
+STEP_ALERT_CRITICAL = "skip_terminate_critical"
+STEP_START_RECOVERY = "start_recovery"
+
+
+@dataclass
+class ControlOutcome:
+    level: str  # "log" | "alert" | "respond"
+    incident_id: int | None = None
+    steps: list[str] = field(default_factory=list)  # action kinds recorded, in order
+    commands_issued: int = 0
+    approval_required: bool = False
+
+
+def decide(score: float, settings: Settings) -> str:
+    if score >= settings.respond_threshold:
+        return "respond"
+    if score >= settings.alert_threshold:
+        return "alert"
+    return "log"
+
+
+def _severity(score: float, settings: Settings) -> str:
+    if score >= settings.respond_threshold:
+        return "critical"
+    if score >= settings.alert_threshold:
+        return "high"
+    return "low"
+
+
+def _rate_budget(session: Session, settings: Settings, endpoint_id: int) -> int:
+    """How many more commands may be issued to this endpoint within the rolling window."""
+    since = datetime.now(UTC) - timedelta(seconds=settings.rate_limit_window_seconds)
+    used = session.scalar(
+        select(func.count(Command.id)).where(
+            Command.endpoint_id == endpoint_id, Command.issued_at >= since
+        )
+    )
+    return max(0, settings.rate_limit_max_commands - int(used or 0))
+
+
+def handle_detection(
+    session: Session,
+    runtime: Runtime,
+    signer: CommandSigner | None,
+    settings: Settings,
+    endpoint: Endpoint,
+    detection: Detection,
+    *,
+    target_process: dict | None = None,
+    target_files: list[str] | None = None,
+    notify=None,
+) -> ControlOutcome:
+    """Apply the control-unit policy to one detection. `notify` is an optional callback(dict)."""
+    level = decide(detection.score, settings)
+    if level == "log":
+        return ControlOutcome(level="log")
+
+    session.add(Alert(detection_id=detection.id, severity=_severity(detection.score, settings)))
+    session.flush()
+
+    if level == "alert":
+        # Suspicious but not confirmed: raise monitoring, do not act.
+        if endpoint.status not in ("infected", "quarantined"):
+            endpoint.status = "suspicious"
+        _notify(notify, {"type": "alert", "endpoint_id": endpoint.id,
+                         "verdict": detection.verdict, "score": detection.score})
+        return ControlOutcome(level="alert")
+
+    # ---- respond ----
+    endpoint.status = "infected"
+    autonomous = runtime.mode == "autonomous"
+    incident = Incident(
+        endpoint_id=endpoint.id,
+        severity=_severity(detection.score, settings),
+        state="responding" if autonomous else "open",
+        title=f"{detection.verdict} on {endpoint.hostname}",
+    )
+    session.add(incident)
+    session.flush()
+
+    outcome = ControlOutcome(level="respond", incident_id=incident.id,
+                             approval_required=not autonomous)
+    budget = [_rate_budget(session, settings, endpoint.id)]
+
+    def act(action_kind: str, command_kind: str | None, target: str) -> None:
+        """Record an audit action and, in autonomous mode, issue its signed command."""
+        entry = audit.append_action(
+            session, incident_id=incident.id, kind=action_kind, target=target,
+            autonomous=autonomous, detection_id=detection.id,
+        )
+        outcome.steps.append(action_kind)
+        if command_kind is None:
+            entry.result = "recorded"
+            return
+        if not autonomous:
+            entry.result = "awaiting_approval"
+            return
+        if signer is None:
+            entry.result = "no_signing_key"
+            return
+        if budget[0] <= 0:
+            entry.result = "rate_limited"
+            return
+        command_service.issue_command(
+            session, signer, endpoint_id=endpoint.id, kind=command_kind, target=target, action=entry
+        )
+        budget[0] -= 1
+        outcome.commands_issued += 1
+
+    # 1) offending process: terminate + quarantine, unless it is a critical system process.
+    if target_process:
+        image = str(target_process.get("image", ""))
+        pid = target_process.get("pid")
+        if image.lower() in settings.critical_processes:
+            act(STEP_ALERT_CRITICAL, None, image)  # never auto-kill a critical process
+        else:
+            act("terminate", "terminate", f"pid:{pid}" if pid is not None else image)
+            act("quarantine", "quarantine", image)
+
+    # 2) network intrusion: isolate the PC.
+    if detection.model_kind == "network":
+        act("isolate", "isolate", endpoint.hostname)
+
+    # 3) delete identified malicious files (the dropper), if any.
+    for path in target_files or []:
+        act("delete", "delete", path)
+
+    # 4) start recovery for damaged files.
+    damaged = target_files or []
+    session.add(
+        RecoveryJob(incident_id=incident.id, status="pending", total_files=len(damaged))
+    )
+    act(STEP_START_RECOVERY, None, f"{len(damaged)} file(s)")
+
+    _notify(notify, {"type": "incident", "incident_id": incident.id, "endpoint_id": endpoint.id,
+                     "state": incident.state, "steps": outcome.steps,
+                     "commands_issued": outcome.commands_issued})
+    return outcome
+
+
+def approve_incident(
+    session: Session,
+    signer: CommandSigner | None,
+    incident: Incident,
+) -> int:
+    """Issue the signed commands for an incident's pending destructive actions (manual mode)."""
+    if signer is None:
+        raise RuntimeError("no signing key available to approve destructive actions")
+    endpoint_id = incident.endpoint_id
+    issued = 0
+    command_kinds = set(command_service.COMMAND_KINDS)
+    for action in incident.actions:
+        if action.result != "awaiting_approval" or action.kind not in command_kinds:
+            continue
+        action.autonomous = False
+        command_service.issue_command(
+            session, signer, endpoint_id=endpoint_id, kind=action.kind, target=action.target,
+            action=action,
+        )
+        action.result = "pending"
+        issued += 1
+    incident.state = "responding"
+    return issued
+
+
+def _notify(notify, message: dict) -> None:
+    if notify is not None:
+        notify(message)

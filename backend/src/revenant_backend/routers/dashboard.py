@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from revenant_backend.config import Settings
-from revenant_backend.deps import get_runtime, get_session, get_settings
+from revenant_backend.deps import get_runtime, get_session, get_settings, get_signer
 from revenant_backend.models import Alert, Detection, Endpoint, Incident
 from revenant_backend.schemas import (
     AlertOut,
@@ -14,6 +14,8 @@ from revenant_backend.schemas import (
     IncidentOut,
     ModeOut,
 )
+from revenant_backend.security.signing import CommandSigner
+from revenant_backend.services import control_unit
 from revenant_backend.services.runtime import Runtime
 
 router = APIRouter(prefix="/api/v1", tags=["dashboard"])
@@ -91,12 +93,12 @@ def get_incident(incident_id: int, session: Session = Depends(get_session)) -> I
 def approve_incident(
     incident_id: int,
     session: Session = Depends(get_session),
-    runtime: Runtime = Depends(get_runtime),
+    signer: CommandSigner | None = Depends(get_signer),
 ) -> Incident:
-    """Approve the pending destructive actions of an incident (manual mode).
+    """Approve an incident's pending destructive actions (manual mode).
 
-    Prompt 3 records the approval and flips the incident to ``responding``; Prompt 4's
-    control unit is what actually releases the queued signed commands on approval.
+    Releases the queued signed commands for every action awaiting approval and flips the incident to
+    ``responding``.
     """
     incident = session.scalar(
         select(Incident)
@@ -105,7 +107,7 @@ def approve_incident(
     )
     if incident is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="incident not found")
-    incident.state = "responding"
+    control_unit.approve_incident(session, signer, incident)
     return incident
 
 

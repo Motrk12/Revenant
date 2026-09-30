@@ -11,6 +11,7 @@ from revenant_backend.deps import (
     get_runtime,
     get_session,
     get_settings,
+    get_signer,
     require_agent,
 )
 from revenant_backend.inference_host import InferenceHost
@@ -23,6 +24,7 @@ from revenant_backend.schemas import (
     EventBatchIn,
     EventBatchResult,
 )
+from revenant_backend.security.signing import CommandSigner
 from revenant_backend.services import commands as command_service
 from revenant_backend.services.ingest import ingest_batch
 from revenant_backend.services.runtime import Runtime
@@ -38,19 +40,13 @@ async def post_events(
     host: InferenceHost = Depends(get_inference_host),
     settings: Settings = Depends(get_settings),
     runtime: Runtime = Depends(get_runtime),
+    signer: CommandSigner | None = Depends(get_signer),
 ) -> EventBatchResult:
-    result = ingest_batch(session, host, settings, endpoint, batch)
-    for detection in result.detections:
-        if detection.verdict != "benign":
-            await runtime.hub.publish(
-                {
-                    "type": "detection",
-                    "endpoint_id": endpoint.id,
-                    "verdict": detection.verdict,
-                    "score": detection.score,
-                    "technique": detection.technique,
-                }
-            )
+    result, notifications = ingest_batch(
+        session, host, settings, runtime, signer, endpoint, batch
+    )
+    for message in notifications:
+        await runtime.hub.publish(message)
     return result
 
 

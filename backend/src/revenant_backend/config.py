@@ -26,10 +26,30 @@ class Settings(BaseSettings):
     tls_key_path: Path = DEFAULT_CERTS / "backend" / "backend.key"
     ca_cert_path: Path = DEFAULT_CERTS / "ca" / "ca.crt"
 
-    # Detection thresholds (the full control unit in Prompt 4 acts on these). Here they only tag the
-    # detection's suggested severity.
+    # Detection thresholds the control unit acts on: below alert -> log only; alert..respond ->
+    # raise an alert and mark the endpoint suspicious; at/above respond -> open an incident and
+    # respond (autonomously, or gated on approval in manual mode).
     alert_threshold: float = 0.5
     respond_threshold: float = 0.85
+
+    # Guardrails. Critical Windows processes are never auto-terminated (quarantined instead).
+    # A rate limit caps how many commands one endpoint can be issued within a rolling window, so a
+    # storm of detections cannot issue thousands of commands.
+    critical_processes: frozenset[str] = frozenset(
+        {
+            "system",
+            "smss.exe",
+            "csrss.exe",
+            "wininit.exe",
+            "winlogon.exe",
+            "services.exe",
+            "lsass.exe",
+            "svchost.exe",
+            "explorer.exe",
+        }
+    )
+    rate_limit_max_commands: int = 25
+    rate_limit_window_seconds: int = 60
 
     # Agent long-poll for commands: seconds to hold a request open when the queue is empty.
     command_poll_seconds: float = 25.0

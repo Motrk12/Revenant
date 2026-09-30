@@ -49,12 +49,13 @@ def signer() -> CommandSigner:
 
 
 @pytest.fixture
-def app(settings):
+def app(settings, signer):
     db.configure(settings.database_url)
     Base.metadata.drop_all(db.get_engine())
     Base.metadata.create_all(db.get_engine())
     application = create_app(settings)
     application.state.inference_host = FakeHost()
+    application.state.signer = signer  # deterministic signer for command tests
     yield application
     Base.metadata.drop_all(db.get_engine())
 
