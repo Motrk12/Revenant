@@ -1,0 +1,165 @@
+"""ORM models for the schema in CLAUDE.md, plus a ``commands`` table for the agent command channel.
+
+Portable column types (String/JSON/DateTime) so the same models run on PostgreSQL in production and
+on SQLite in unit tests.
+"""
+
+from datetime import UTC, datetime
+
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from revenant_backend.db import Base
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+class Endpoint(Base):
+    __tablename__ = "endpoints"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    hostname: Mapped[str] = mapped_column(String(255), unique=True, index=True)
+    os_version: Mapped[str] = mapped_column(String(255), default="")
+    # healthy | suspicious | infected | quarantined | restoring | recovered
+    status: Mapped[str] = mapped_column(String(32), default="healthy")
+    agent_version: Mapped[str] = mapped_column(String(64), default="")
+    # Common name of the agent's mTLS client certificate; how a connection maps to this endpoint.
+    client_cn: Mapped[str | None] = mapped_column(
+        String(255), unique=True, index=True, default=None
+    )
+    last_seen: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+    events: Mapped[list["Event"]] = relationship(back_populates="endpoint")
+
+
+class Event(Base):
+    __tablename__ = "events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    endpoint_id: Mapped[int] = mapped_column(ForeignKey("endpoints.id"), index=True)
+    type: Mapped[str] = mapped_column(String(64), index=True)  # file | process | flow | ...
+    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True, default=_now)
+    payload: Mapped[dict] = mapped_column(JSON, default=dict)
+
+    endpoint: Mapped[Endpoint] = relationship(back_populates="events")
+    detections: Mapped[list["Detection"]] = relationship(back_populates="event")
+
+
+class Detection(Base):
+    __tablename__ = "detections"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    event_id: Mapped[int | None] = mapped_column(ForeignKey("events.id"), index=True, default=None)
+    endpoint_id: Mapped[int] = mapped_column(ForeignKey("endpoints.id"), index=True)
+    model_kind: Mapped[str] = mapped_column(String(32))  # static | network | behaviour
+    verdict: Mapped[str] = mapped_column(String(64), index=True)
+    score: Mapped[float] = mapped_column(Float)  # threat score 1 - P(benign)
+    technique: Mapped[str | None] = mapped_column(String(32), default=None)  # MITRE ATT&CK id
+    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True, default=_now)
+
+    event: Mapped["Event | None"] = relationship(back_populates="detections")
+    alert: Mapped["Alert | None"] = relationship(back_populates="detection", uselist=False)
+
+
+class Incident(Base):
+    __tablename__ = "incidents"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    endpoint_id: Mapped[int] = mapped_column(ForeignKey("endpoints.id"), index=True)
+    severity: Mapped[str] = mapped_column(String(16), default="medium")  # low|medium|high|critical
+    # open | suspicious | responding | recovering | resolved
+    state: Mapped[str] = mapped_column(String(32), default="open", index=True)
+    title: Mapped[str] = mapped_column(String(255), default="")
+    opened_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+
+    actions: Mapped[list["Action"]] = relationship(
+        back_populates="incident", order_by="Action.id"
+    )
+    recovery_jobs: Mapped[list["RecoveryJob"]] = relationship(back_populates="incident")
+
+
+class Action(Base):
+    """One step the control unit took. Append-only, hash-chained (chaining in Prompt 4)."""
+
+    __tablename__ = "actions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    incident_id: Mapped[int] = mapped_column(ForeignKey("incidents.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(32))  # terminate|quarantine|isolate|delete|restore|...
+    target: Mapped[str] = mapped_column(String(1024), default="")
+    result: Mapped[str] = mapped_column(String(32), default="pending")  # pending|ok|failed|rejected
+    autonomous: Mapped[bool] = mapped_column(Boolean, default=True)
+    detection_id: Mapped[int | None] = mapped_column(
+        ForeignKey("detections.id"), default=None
+    )
+    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    prev_hash: Mapped[str | None] = mapped_column(String(64), default=None)
+    entry_hash: Mapped[str | None] = mapped_column(String(64), default=None)
+
+    incident: Mapped[Incident] = relationship(back_populates="actions")
+
+
+class Command(Base):
+    """Signed command queued for an agent to fetch (GET /commands) and acknowledge (POST /ack)."""
+
+    __tablename__ = "commands"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    endpoint_id: Mapped[int] = mapped_column(ForeignKey("endpoints.id"), index=True)
+    action_id: Mapped[int | None] = mapped_column(ForeignKey("actions.id"), default=None)
+    kind: Mapped[str] = mapped_column(String(32))
+    target: Mapped[str] = mapped_column(String(1024), default="")
+    args: Mapped[dict] = mapped_column(JSON, default=dict)
+    # The canonical bytes that were signed (base64) and the detached Ed25519 signature (base64).
+    signed_payload: Mapped[str] = mapped_column(Text)
+    signature: Mapped[str] = mapped_column(Text)
+    # pending | sent | acked
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
+    success: Mapped[bool | None] = mapped_column(Boolean, default=None)
+    result: Mapped[str | None] = mapped_column(Text, default=None)
+    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    acked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+
+
+class FileVersion(Base):
+    """Metadata for a file version the agent pushed to the vault (bytes stay in the vault)."""
+
+    __tablename__ = "file_versions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    endpoint_id: Mapped[int] = mapped_column(ForeignKey("endpoints.id"), index=True)
+    path: Mapped[str] = mapped_column(String(1024), index=True)
+    sha256: Mapped[str] = mapped_column(String(64), index=True)
+    size_bytes: Mapped[int] = mapped_column(Integer, default=0)
+    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True, default=_now)
+
+
+class RecoveryJob(Base):
+    __tablename__ = "recovery_jobs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    incident_id: Mapped[int] = mapped_column(ForeignKey("incidents.id"), index=True)
+    # pending | running | done | failed
+    status: Mapped[str] = mapped_column(String(16), default="pending")
+    total_files: Mapped[int] = mapped_column(Integer, default=0)
+    restored_files: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+    incident: Mapped[Incident] = relationship(back_populates="recovery_jobs")
+
+
+class Alert(Base):
+    __tablename__ = "alerts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    detection_id: Mapped[int] = mapped_column(ForeignKey("detections.id"), index=True)
+    severity: Mapped[str] = mapped_column(String(16), default="medium")
+    acknowledged: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+    detection: Mapped[Detection] = relationship(back_populates="alert")
