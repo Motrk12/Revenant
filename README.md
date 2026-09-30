@@ -1,48 +1,221 @@
 # Project Revenant
 
-Project Revenant is a defensive-security graduation project (Misr International University,
-Software Engineering): an AI intrusion-detection and self-healing file-recovery system for a single
-Windows PC. A native Windows agent on the protected PC watches files, processes and network flows and
-streams them over mutual TLS to a management laptop. The laptop runs the ML models (malware,
-ransomware and network-intrusion classifiers), decides on a response, and sends Ed25519-signed
-commands back to the agent to terminate, quarantine, isolate, delete or restore. Before any protected
-file changes, the agent pushes the old version into an append-only vault that the PC can write to but
-never read, list or delete, so damaged files can be restored from their last known-clean version.
+**An AI intrusion-detection and self-healing file-recovery system.**
+Graduation project — Misr International University, Software Engineering.
 
-## Safety
+Revenant protects a single Windows PC. A native Windows agent watches files, processes and network
+flows and streams them over mutual TLS to a management laptop. The laptop runs machine-learning models
+(malware, ransomware and network-intrusion classifiers), decides on a response, and sends
+Ed25519-signed commands back to the agent to terminate, quarantine, isolate, delete or restore.
+Before any protected file changes, the agent pushes the old version into an append-only vault that the
+PC can write to but never read, list or delete — so files an attacker damages can be restored from
+their last known-clean version.
 
-**Simulators only.** This repository must never contain, download, generate or run real malware.
-All attack testing uses harmless simulators — KnowBe4 RanSim, Atomic Red Team T1486, and the benign
-encryptor in [`sim/`](sim/) — and only inside an **isolated, offline VM**. Every simulator is
-guarded by `SANDBOX=1` and refuses to touch anything outside its dedicated sandbox folder. Do not run
-simulators on a real machine or a real network.
+> **This README is the guide for the team.** It explains the design, the repository layout, every
+> planned feature, the build phases with their commits, and what is left to do.
 
-## Layout
+---
 
-| Folder | Role |
-| --- | --- |
-| [`agent/`](agent/) | Windows endpoint agent (C# / .NET 8 worker service) |
-| [`backend/`](backend/) | FastAPI service: API, control unit, inference host |
-| [`ml/`](ml/) | Model training + evaluation, ONNX export |
-| [`vault/`](vault/) | Append-only backup store: write-only for the PC, restore only for the backend |
-| [`dashboard/`](dashboard/) | React + TypeScript (Vite) operator dashboard |
-| [`sim/`](sim/) | Safe attack simulators + test harness (offline VM only) |
-| [`infra/`](infra/) | docker-compose for the laptop stack, mTLS cert generation |
-| [`docs/`](docs/) | Architecture notes, API contract, threat model |
+## Contents
+- [The five fixed decisions](#the-five-fixed-decisions)
+- [How it works (architecture)](#how-it-works-architecture)
+- [Repository structure & features](#repository-structure--features)
+- [Datasets & models](#datasets--models)
+- [Build phases & commits](#build-phases--commits)
+- [Roadmap — what's next](#roadmap--whats-next)
+- [Getting started](#getting-started)
+- [Safety rules](#safety-rules)
 
-## Quick start
+---
 
-Prerequisites: Docker Desktop, .NET 8 SDK, Python 3.11, Node.js 20.19+ (or 22.12+), Git.
+## The five fixed decisions
+
+These are settled and must not be changed (they are what make the design defensible):
+
+1. **Windows-only protected endpoint** — one native Windows agent (.NET 8 worker service).
+2. **Autonomous response above a confidence threshold**, with a tamper-evident (hash-chained) audit
+   log and a manual-approval mode for high-impact actions. Critical system processes are never
+   auto-terminated.
+3. **Two machines on one home router** — a protected Windows PC (the agent) and a management laptop
+   (everything else), talking only over mutual TLS.
+4. **The laptop is the sole authority** — it runs the AI, holds the backups, and issues every
+   terminate / delete / restore command. The PC only reports and obeys, and pushes file versions it
+   can never read back.
+5. **Simulators only for testing** — KnowBe4 RanSim, Atomic Red Team T1486, and a sandboxed benign
+   encryptor in an offline VM. **Never real malware.**
+
+---
+
+## How it works (architecture)
+
+```
+        Protected Windows PC (agent)                 Management laptop (authority)
+    ┌──────────────────────────────────┐        ┌──────────────────────────────────────┐
+    │  File / process / traffic monitor │        │  FastAPI backend                      │
+    │           │                        │  mTLS  │   ├─ API (agent + dashboard)          │
+    │           ▼  features + events ───────────► │   ├─ Inference host (ONNX models)     │
+    │  Pre-change file versions ────────────────► │   ├─ Control unit (decide + respond)  │
+    │           (write-only)             │        │   └─ Recovery orchestrator            │
+    │                                    │        │  PostgreSQL  ·  Redis                 │
+    │  Signed-command executor ◄──────────────────┤  Immutable vault (backups)            │
+    │   terminate/quarantine/isolate/    │ Ed25519│  React + TypeScript dashboard         │
+    │   delete/restore                   │ signed │                                        │
+    └──────────────────────────────────┘        └──────────────────────────────────────┘
+```
+
+- **Detection.** Agent computes features → backend runs them through the ONNX models → a *detection*
+  (verdict + threat score + MITRE ATT&CK technique) is stored.
+- **Response.** The control unit compares the score to thresholds: below *alert* → log only; between
+  *alert* and *respond* → raise an alert (wait for approval in manual mode); at/above *respond* →
+  act autonomously: open an incident, issue signed commands, start recovery, and record every step in
+  the hash-chained audit log.
+- **Recovery.** For each damaged file, the backend picks the newest vault version from before the
+  attack, sends a signed restore command, and verifies the restored file's SHA-256.
+
+**Trust boundaries.** All agent↔backend traffic is mutual TLS (the agent presents a CA-signed client
+certificate). Commands are Ed25519-signed by the laptop and verified by the agent. The agent's vault
+credential is **write-only** — it can push a new version but can never list, read, overwrite or
+delete, so ransomware on the PC cannot reach the backups.
+
+---
+
+## Repository structure & features
+
+Each component is a self-contained package with its own README.
+
+| Path | Component | Key features |
+| --- | --- | --- |
+| [`agent/`](agent/) | Windows endpoint agent (C# / .NET 8) | File/process/traffic monitoring, pre-change version push (write-only), event streaming over mTLS, signed-command execution |
+| [`backend/`](backend/) | FastAPI service (Python 3.11) | Agent + dashboard APIs, ONNX inference host, control unit, recovery orchestrator, PostgreSQL via SQLAlchemy/Alembic |
+| [`ml/`](ml/) | Model training & evaluation (Python) | Dataset loaders, time-based splits, LightGBM + PyTorch models, ONNX export, evaluation metrics, inference wrapper |
+| [`vault/`](vault/) | Backup store (Python) | Append-only versioned store, two-role access (agent write-only / backend restore), SHA-256 integrity |
+| [`dashboard/`](dashboard/) | Operator UI (React + TS + Vite) | Endpoints, alerts, incident timeline, autonomous/manual switch, approve/reject, metrics, live WebSocket |
+| [`sim/`](sim/) | Safe test harness | Benign encryptor, mass-delete & benign-binary simulators, flow replayer, end-to-end scenario — all sandbox-guarded |
+| [`infra/`](infra/) | Deployment & PKI | docker-compose (backend + postgres + vault), mTLS cert generation, dev/test container |
+| [`docs/`](docs/) | Documentation | Architecture, API contract, threat model, evaluation results |
+
+**Cross-cutting:**
+- `CLAUDE.md` — the build rules and constraints (source of truth for contributors).
+- `Makefile` + [`tasks.ps1`](tasks.ps1) — the same task targets for Linux/macOS/Git Bash and for
+  Windows PowerShell: `setup`, `run-backend`, `run-dashboard`, `gen-certs`, `test`, `test-docker`,
+  `train`, `eval`.
+- Data model (PostgreSQL): `endpoints`, `events`, `detections`, `incidents`, `actions`
+  (hash-chained), `file_versions`, `recovery_jobs`, `alerts`, plus `commands` for the agent channel.
+
+### The three ML models
+
+| `kind` | Dataset | Algorithm | Classes |
+| --- | --- | --- | --- |
+| `static` | EMBER2024 (PE features) | LightGBM | benign / malware / ransomware |
+| `network` | CIC-IDS2017 (corrected) | LightGBM | benign + portscan / dos / brute_force / botnet / web_attack / infiltration / heartbleed |
+| `behaviour` | RanSAP (storage writes) | PyTorch GRU sequence | benign / ransomware-in-progress |
+
+All export to ONNX (input `input`, output `probabilities`) with a `model_card.json` contract, so the
+backend loads them with only `onnxruntime` + `numpy`.
+
+---
+
+## Datasets & models
+
+Datasets are **not** committed (they live under `ml/data/`, gitignored). See
+[`ml/DATASETS.md`](ml/DATASETS.md) for download steps. Every split is time-respecting — models are
+tested on samples recorded after the ones they trained on.
+
+| Dataset | Size | Used by | Notes |
+| --- | --- | --- | --- |
+| CIC-IDS2017 (corrected) | 344 MB | `network` | Read straight from the zip; use the **corrected** version, not the flawed original |
+| RanSAP | ~59 GB | `behaviour` | Downloaded run-by-run; write-side traces only; some runs are stored zipped |
+| EMBER2024 (PE) | ~22 GB zips | `static` | Features only, never binaries; processed one archive at a time |
+
+You can build and test the whole pipeline with **`--smoke`** (synthetic data, clearly flagged) with
+no downloads. For big machines, [`ml/colab/`](ml/colab/) has a Colab notebook that trains on the real
+data and downloads the models.
+
+**Current real results** — the `network` model on the held-out CIC-IDS2017 test split (313,200
+flows): accuracy **0.997**, macro-F1 **0.89**, false-positive rate **0.003**, ROC-AUC **1.00**.
+(`web_attack` has too few samples to be reliable — noted for the write-up.) `static` and `behaviour`
+baselines are produced once their datasets finish downloading.
+
+---
+
+## Build phases & commits
+
+The project is built in the phases below. Status: ✅ done · 🚧 in progress · ⬜ planned.
+
+| Phase | Scope | Status | Commits |
+| --- | --- | --- | --- |
+| **P0** | Repository skeleton, constraints, toolchains, docker-compose, cert generation | ✅ | `94229de`, `8941fba` |
+| **P1** | Windows endpoint agent: monitoring, version push, signed-command execution | ⬜ | — |
+| **P2** | ML pipeline: datasets, features, LightGBM + GRU models, ONNX export, evaluation, inference wrapper | ✅ | `c40d566`, `33c8b5f`, `f9844e6`, `344c06a` |
+| **P3** | Backend: API, PostgreSQL + migrations, mTLS, Ed25519 signing, inference host | 🚧 | (local WIP) |
+| **P4** | Control unit: thresholds, autonomous response, guardrails, hash-chained audit log | ⬜ | — |
+| **P5** | Vault (immutable store) + recovery flow (last known-clean version, hash-verified) | ⬜ | — |
+| **P6** | Operator dashboard: endpoints, alerts, incident timeline, mode switch, approvals, metrics | ⬜ | — |
+| **P7** | Network intrusion detection: real flow extraction, response actions, ATT&CK mapping | ⬜ | — |
+| **P8** | Safe test harness: simulators + one-command end-to-end scenario (sandbox-guarded) | ⬜ | — |
+| **P9** | Evaluation: model + operational metrics, ATT&CK & NIST CSF tables, Defender comparison | ⬜ | — |
+| — | Housekeeping: gitignore folder-copies & dataset downloads | ✅ | `8b8295d` |
+
+Each phase has an **acceptance check** it must pass before the next begins (kept in the team's build
+plan). Commits are small and per-phase; tests ship with every phase.
+
+---
+
+## Roadmap — what's next
+
+Order chosen so work isn't blocked: P3 → P4 → P5 → P6 can be built and tested with synthetic event
+batches, before the agent (P1) exists. P7–P9 need the agent.
+
+1. **Finish P3 — backend** (in progress locally): wire the API, database migrations, mTLS listener,
+   command signing and inference host together; integration tests.
+2. **P4 — control unit**: turn detections into alerts/incidents and signed responses, with the
+   hash-chained audit log and manual-approval gate.
+3. **P5 — vault & recovery**: the write-only/restore two-role store and the last-known-clean restore.
+4. **P6 — dashboard**: the live operator views wired to the backend REST + WebSocket.
+5. **P1 — Windows agent**: the real endpoint (monitoring, version push, signed-command execution).
+6. **P7 — network detection** on live flows; **P8 — simulators & end-to-end scenario**;
+   **P9 — evaluation** for the report.
+7. **Finish real-data training**: complete the EMBER download (3 of 6 archives done) and train the
+   `static` and `behaviour` models; fill in the results table.
+
+Contributions: work one phase at a time, run its acceptance check, keep commits small, add tests, and
+document schemas under `docs/`. Never weaken a fixed constraint to make something pass — raise it with
+the team instead.
+
+---
+
+## Getting started
+
+**Prerequisites:** Docker Desktop, .NET 8 SDK, Python 3.11, Node.js 20.19+ (or 22.12+), Git.
 
 ```bash
 make setup          # or: .\tasks.ps1 setup   (Windows PowerShell)
 make run-backend    # backend + postgres + vault via docker compose
 make run-dashboard  # Vite dev server on http://localhost:5173
-make test
+make test           # backend + vault + ml + agent + dashboard
 make test-docker    # Python suites in a container, if Python 3.11 is not installed locally
 ```
 
-On Windows, if PowerShell refuses to run scripts, use
-`powershell -ExecutionPolicy Bypass -File .\tasks.ps1 <target>`.
+On Windows, if PowerShell blocks scripts: `powershell -ExecutionPolicy Bypass -File .\tasks.ps1 <target>`.
 
 Health checks: backend `http://localhost:8000/health`, vault `http://localhost:8100/health`.
+
+**Train / evaluate the models:**
+```bash
+make train SMOKE=1  # synthetic smoke data, no downloads (proves the pipeline)
+make eval           # writes ml/reports/metrics.json + plots
+# real data: see ml/DATASETS.md, then `make train` / `make eval`
+```
+
+---
+
+## Safety rules
+
+**Simulators only.** This repository must never contain, download, generate or run real malware. All
+attack testing uses harmless simulators — KnowBe4 RanSim, Atomic Red Team T1486, and the benign
+encryptor in [`sim/`](sim/) — and only inside an **isolated, offline VM**. Every simulator is guarded
+by `SANDBOX=1` and refuses to touch anything outside its dedicated sandbox folder. Do not run
+simulators on a real machine or a real network.
+
+**Secrets.** Nothing sensitive is committed: `infra/.env`, `infra/certs/`, keys and datasets are all
+gitignored. Generated certificates and the Ed25519 signing key stay on the laptop.
