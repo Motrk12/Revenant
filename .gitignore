@@ -24,6 +24,12 @@ ml/artifacts/
 ml/runs/
 ml/reports/
 
+# --- Folder copies / upload bundles (e.g. ml.zip made for the Colab notebook) ---
+*.zip
+* - Copy/
+*- Copy/
+*copy/
+
 # --- .NET ---
 bin/
 obj/
