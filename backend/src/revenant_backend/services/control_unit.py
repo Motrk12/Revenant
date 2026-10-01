@@ -80,6 +80,7 @@ def handle_detection(
     target_process: dict | None = None,
     target_files: list[str] | None = None,
     source_ip: str | None = None,
+    vault=None,
     notify=None,
 ) -> ControlOutcome:
     """Apply the control-unit policy to one detection. `notify` is an optional callback(dict)."""
@@ -159,12 +160,20 @@ def handle_detection(
     for path in target_files or []:
         act("delete", "delete", path)
 
-    # 4) start recovery for damaged files.
+    # 4) start recovery for damaged files, and (autonomous, vault available) drive the restores.
     damaged = target_files or []
     session.add(
         RecoveryJob(incident_id=incident.id, status="pending", total_files=len(damaged))
     )
+    session.flush()
     act(STEP_START_RECOVERY, None, f"{len(damaged)} file(s)")
+    if autonomous and vault is not None and damaged:
+        from revenant_backend.services import recovery  # local import avoids an import cycle
+
+        recovery.run_recovery(
+            session, signer, incident, vault,
+            damaged_files=damaged, endpoint_id=endpoint.id,
+        )
 
     _notify(notify, {"type": "incident", "incident_id": incident.id, "endpoint_id": endpoint.id,
                      "state": incident.state, "steps": outcome.steps,

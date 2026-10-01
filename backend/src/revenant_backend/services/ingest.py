@@ -40,6 +40,7 @@ def ingest_batch(
     signer: CommandSigner | None,
     endpoint: Endpoint,
     batch: EventBatchIn,
+    vault=None,
 ) -> tuple[EventBatchResult, list[dict]]:
     if batch.hostname:
         endpoint.hostname = batch.hostname
@@ -91,7 +92,7 @@ def ingest_batch(
             control_unit.handle_detection(
                 session, runtime, signer, settings, endpoint, detection,
                 target_process=target_process, target_files=target_files,
-                source_ip=sample.source_ip,
+                source_ip=sample.source_ip, vault=vault,
                 notify=notifications.append,
             )
 

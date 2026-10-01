@@ -15,6 +15,10 @@ class Settings(BaseSettings):
     # Database. Empty in unit tests, which build their own SQLite engine.
     database_url: str = ""
 
+    # Vault connection (backend restore role). Empty disables auto-recovery.
+    vault_url: str = ""
+    vault_backend_token: str = ""
+
     # ONNX model artifacts produced by the ml package; the inference host loads them if present.
     artifacts_dir: Path = REPO_ROOT / "ml" / "artifacts"
 

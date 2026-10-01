@@ -12,6 +12,7 @@ from revenant_backend.deps import (
     get_session,
     get_settings,
     get_signer,
+    get_vault,
     require_agent,
 )
 from revenant_backend.inference_host import InferenceHost
@@ -42,9 +43,10 @@ async def post_events(
     settings: Settings = Depends(get_settings),
     runtime: Runtime = Depends(get_runtime),
     signer: CommandSigner | None = Depends(get_signer),
+    vault=Depends(get_vault),
 ) -> EventBatchResult:
     result, notifications = ingest_batch(
-        session, host, settings, runtime, signer, endpoint, batch
+        session, host, settings, runtime, signer, endpoint, batch, vault=vault
     )
     for message in notifications:
         await runtime.hub.publish(message)

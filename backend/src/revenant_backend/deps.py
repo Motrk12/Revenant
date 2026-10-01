@@ -27,6 +27,11 @@ def get_inference_host(request: Request) -> InferenceHost:
     return request.app.state.inference_host
 
 
+def get_vault(request: Request):
+    """The backend vault client (restore role), or None when no vault is configured."""
+    return request.app.state.vault
+
+
 def get_runtime(request: Request) -> Runtime:
     return request.app.state.runtime
 
@@ -62,5 +67,6 @@ __all__ = [
     "get_session",
     "get_settings",
     "get_signer",
+    "get_vault",
     "require_agent",
 ]

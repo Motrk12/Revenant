@@ -14,6 +14,7 @@ from revenant_backend.routers import agent, dashboard, ws
 from revenant_backend.security.mtls import AgentIdentityMiddleware
 from revenant_backend.security.signing import CommandSigner
 from revenant_backend.services.runtime import Runtime
+from revenant_backend.vault_client import VaultClient
 
 
 def _load_signer(settings: Settings) -> CommandSigner | None:
@@ -42,6 +43,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.runtime = Runtime()
     app.state.inference_host = InferenceHost(settings.artifacts_dir)
     app.state.signer = _load_signer(settings)
+    app.state.vault = (
+        VaultClient(settings.vault_url, settings.vault_backend_token)
+        if settings.vault_url
+        else None
+    )
 
     app.add_middleware(AgentIdentityMiddleware, settings=settings)
     app.include_router(agent.router)
