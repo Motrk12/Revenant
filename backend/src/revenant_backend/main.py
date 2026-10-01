@@ -4,6 +4,7 @@ agent-identity middleware, and the agent/dashboard/WebSocket routers into one Fa
 from pathlib import Path
 
 from fastapi import FastAPI, Response, status
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
 from revenant_backend import db
@@ -53,6 +54,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return {"service": "backend", "status": "ok", "database": "ok"}
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
         return {"service": "backend", "status": "degraded", "database": "unavailable"}
+
+    # Serve the built operator dashboard at "/" when it exists, so the console is reachable by IP.
+    # Mounted last so it never shadows the API or health routes.
+    dist = Path(settings.dashboard_dist)
+    if (dist / "index.html").exists():
+        app.mount("/", StaticFiles(directory=str(dist), html=True), name="dashboard")
 
     return app
 

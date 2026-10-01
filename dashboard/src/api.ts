@@ -1,0 +1,144 @@
+// Typed client for the Revenant backend REST + WebSocket API.
+// In dev, Vite proxies /api, /ws and /health to the backend (see vite.config.ts). In production the
+// backend serves this dashboard, so relative URLs hit the same origin — open http://<laptop-ip>:8000/.
+
+export type EndpointStatus =
+  | 'healthy'
+  | 'suspicious'
+  | 'infected'
+  | 'quarantined'
+  | 'restoring'
+  | 'recovered'
+
+export interface Endpoint {
+  id: number
+  hostname: string
+  os_version: string
+  status: EndpointStatus
+  agent_version: string
+  last_seen: string | null
+}
+
+export interface Alert {
+  id: number
+  severity: string
+  acknowledged: boolean
+  created_at: string
+  detection_id: number
+  verdict: string
+  score: number
+  technique: string | null
+  endpoint_id: number
+}
+
+export interface Action {
+  id: number
+  kind: string
+  target: string
+  result: string
+  autonomous: boolean
+  ts: string
+}
+
+export interface RecoveryJob {
+  id: number
+  status: string
+  total_files: number
+  restored_files: number
+}
+
+export interface Incident {
+  id: number
+  endpoint_id: number
+  severity: string
+  state: string
+  title: string
+  opened_at: string
+  resolved_at: string | null
+}
+
+export interface IncidentDetail extends Incident {
+  actions: Action[]
+  recovery_jobs: RecoveryJob[]
+}
+
+export type Mode = 'autonomous' | 'manual'
+
+const OPERATOR_TOKEN_KEY = 'revenant.operatorToken'
+
+function headers(): HeadersInit {
+  const h: Record<string, string> = { 'Content-Type': 'application/json' }
+  try {
+    const token = localStorage.getItem(OPERATOR_TOKEN_KEY)
+    if (token) h['X-Operator-Token'] = token
+  } catch {
+    // localStorage may be unavailable; the API is open when no operator token is configured.
+  }
+  return h
+}
+
+async function getJson<T>(path: string): Promise<T> {
+  const res = await fetch(path, { headers: headers() })
+  if (!res.ok) throw new Error(`${path} -> ${res.status}`)
+  return res.json() as Promise<T>
+}
+
+export const api = {
+  endpoints: () => getJson<Endpoint[]>('/api/v1/endpoints'),
+  alerts: () => getJson<Alert[]>('/api/v1/alerts'),
+  incidents: () => getJson<Incident[]>('/api/v1/incidents'),
+  incident: (id: number) => getJson<IncidentDetail>(`/api/v1/incidents/${id}`),
+  mode: () => getJson<{ mode: Mode }>('/api/v1/mode'),
+  setMode: async (mode: Mode): Promise<Mode> => {
+    const res = await fetch('/api/v1/mode', {
+      method: 'POST',
+      headers: headers(),
+      body: JSON.stringify({ mode }),
+    })
+    if (!res.ok) throw new Error(`set mode -> ${res.status}`)
+    return (await res.json()).mode
+  },
+  approve: async (incidentId: number): Promise<IncidentDetail> => {
+    const res = await fetch(`/api/v1/incidents/${incidentId}/approve`, {
+      method: 'POST',
+      headers: headers(),
+    })
+    if (!res.ok) throw new Error(`approve -> ${res.status}`)
+    return res.json()
+  },
+}
+
+export interface UpdateMessage {
+  type: string
+  [key: string]: unknown
+}
+
+// Connect to the live-update WebSocket, auto-reconnecting. Returns a disposer.
+export function connectUpdates(onMessage: (m: UpdateMessage) => void): () => void {
+  let socket: WebSocket | null = null
+  let closed = false
+  let retry: ReturnType<typeof setTimeout> | undefined
+
+  const open = () => {
+    if (closed) return
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws'
+    socket = new WebSocket(`${proto}://${location.host}/ws/updates`)
+    socket.onmessage = (ev) => {
+      try {
+        onMessage(JSON.parse(ev.data))
+      } catch {
+        // ignore malformed frames
+      }
+    }
+    socket.onclose = () => {
+      if (!closed) retry = setTimeout(open, 2000)
+    }
+  }
+  open()
+
+  return () => {
+    closed = true
+    if (retry) clearTimeout(retry)
+    socket?.close()
+  }
+}

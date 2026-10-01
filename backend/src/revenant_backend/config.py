@@ -18,6 +18,11 @@ class Settings(BaseSettings):
     # ONNX model artifacts produced by the ml package; the inference host loads them if present.
     artifacts_dir: Path = REPO_ROOT / "ml" / "artifacts"
 
+    # Built operator dashboard. When present, the backend serves it at "/" so the console opens by
+    # typing the laptop's IP in a browser (http://<laptop-ip>:8000/). Missing in dev, where the Vite
+    # dev server serves it and proxies the API.
+    dashboard_dist: Path = REPO_ROOT / "dashboard" / "dist"
+
     # PKI. The backend signs commands with this Ed25519 private key; the agent verifies with the
     # matching public key. mTLS material is the backend server cert/key and the CA that agent client
     # certs are checked against.
