@@ -42,6 +42,11 @@ node_modules/
 dashboard/dist/
 *.tsbuildinfo
 
+# --- Agent runtime artifacts ---
+spool/
+quarantine/
+agent/**/certs/
+
 # --- Simulator sandbox output ---
 sim/sandbox/
 

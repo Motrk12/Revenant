@@ -145,7 +145,7 @@ The project is built in the phases below. Status: ✅ done · 🚧 in progress �
 | Phase | Scope | Status | Commits |
 | --- | --- | --- | --- |
 | **P0** | Repository skeleton, constraints, toolchains, docker-compose, cert generation | ✅ | `94229de`, `8941fba` |
-| **P1** | Windows endpoint agent: monitoring, version push, signed-command execution | ⬜ | — |
+| **P1** | Windows endpoint agent: monitoring, version push, signed-command execution | ✅ | .NET 8 agent + feature-extractor & signed-command tests |
 | **P2** | ML pipeline: datasets, features, LightGBM + GRU models, ONNX export, evaluation, inference wrapper | ✅ | `c40d566`, `33c8b5f`, `f9844e6`, `344c06a` |
 | **P3** | Backend: API, PostgreSQL + migrations, mTLS, Ed25519 signing, inference host | ✅ | `4246018` + app wiring, Alembic migration, integration tests |
 | **P4** | Control unit: thresholds, autonomous response, guardrails, hash-chained audit log | ✅ | control unit + audit chain + tests |
@@ -166,10 +166,9 @@ plan). Commits are small and per-phase; tests ship with every phase.
 Order chosen so work isn't blocked: P3 → P4 → P5 → P6 can be built and tested with synthetic event
 batches, before the agent (P1) exists. P7–P9 need the agent.
 
-1. **P1 — Windows agent**: the real endpoint (monitoring, version push, signed-command execution).
-2. **P7 — network detection** on live flows; **P8 — simulators & end-to-end scenario**;
+1. **P7 — network detection** on live flows; **P8 — simulators & end-to-end scenario**;
    **P9 — evaluation** for the report.
-3. **Finish real-data training**: complete the EMBER download and train the `static` and `behaviour`
+2. **Finish real-data training**: complete the EMBER download and train the `static` and `behaviour`
    models; fill in the results table.
 
 Contributions: work one phase at a time, run its acceptance check, keep commits small, add tests, and

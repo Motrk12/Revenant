@@ -1,7 +1,38 @@
 using Revenant.Agent;
+using Revenant.Agent.Communication;
+using Revenant.Agent.Configuration;
+using Revenant.Agent.Execution;
+using Revenant.Agent.Monitoring;
+using Revenant.Agent.Security;
 
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddWindowsService(options => options.ServiceName = "Revenant Agent");
+
+builder.Services.Configure<AgentOptions>(builder.Configuration.GetSection(AgentOptions.Section));
+
+builder.Services.AddSingleton(sp =>
+    sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<AgentOptions>>().Value);
+builder.Services.AddSingleton<BackendClient>();
+builder.Services.AddSingleton<VaultClient>();
+builder.Services.AddSingleton<CommandExecutor>();
+builder.Services.AddSingleton<FeatureExtractor>();
+builder.Services.AddSingleton<ProcessMonitor>();
+
+// Load the backend's Ed25519 command-signing public key if it has been installed.
+builder.Services.AddSingleton(sp =>
+{
+    var options = sp.GetRequiredService<AgentOptions>();
+    var logger = sp.GetRequiredService<ILogger<Program>>();
+    if (File.Exists(options.CommandPublicKeyPath))
+    {
+        return new CommandVerification(SignedCommandVerifier.FromPemFile(options.CommandPublicKeyPath));
+    }
+
+    logger.LogWarning("command public key not found at {Path}; commands will be rejected",
+        options.CommandPublicKeyPath);
+    return new CommandVerification(null);
+});
+
 builder.Services.AddHostedService<Worker>();
 
 builder.Build().Run();
