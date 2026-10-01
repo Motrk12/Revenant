@@ -10,7 +10,7 @@ from revenant_backend.models import Action, Command
 from revenant_backend.security.signing import CommandSigner, build_command_body
 
 # Commands the agent knows how to execute (kept in sync with the agent's command handler).
-COMMAND_KINDS = ("terminate", "quarantine", "isolate", "delete", "restore")
+COMMAND_KINDS = ("terminate", "quarantine", "isolate", "delete", "restore", "block_ip")
 
 
 def issue_command(

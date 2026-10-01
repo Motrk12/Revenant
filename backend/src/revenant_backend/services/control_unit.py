@@ -79,6 +79,7 @@ def handle_detection(
     *,
     target_process: dict | None = None,
     target_files: list[str] | None = None,
+    source_ip: str | None = None,
     notify=None,
 ) -> ControlOutcome:
     """Apply the control-unit policy to one detection. `notify` is an optional callback(dict)."""
@@ -148,8 +149,10 @@ def handle_detection(
             act("terminate", "terminate", f"pid:{pid}" if pid is not None else image)
             act("quarantine", "quarantine", image)
 
-    # 2) network intrusion: isolate the PC.
+    # 2) network intrusion: block the offending source IP, then isolate the PC.
     if detection.model_kind == "network":
+        if source_ip:
+            act("block_ip", "block_ip", source_ip)
         act("isolate", "isolate", endpoint.hostname)
 
     # 3) delete identified malicious files (the dropper), if any.

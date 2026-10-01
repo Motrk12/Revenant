@@ -91,6 +91,7 @@ def ingest_batch(
             control_unit.handle_detection(
                 session, runtime, signer, settings, endpoint, detection,
                 target_process=target_process, target_files=target_files,
+                source_ip=sample.source_ip,
                 notify=notifications.append,
             )
 

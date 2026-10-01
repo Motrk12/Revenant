@@ -151,7 +151,7 @@ The project is built in the phases below. Status: ✅ done · 🚧 in progress �
 | **P4** | Control unit: thresholds, autonomous response, guardrails, hash-chained audit log | ✅ | control unit + audit chain + tests |
 | **P5** | Vault (immutable store) + recovery flow (last known-clean version, hash-verified) | ✅ | two-role vault + recovery orchestrator + tests |
 | **P6** | Operator dashboard: endpoints, alerts, incident timeline, mode switch, approvals, metrics | ✅ | React dashboard (web, by IP) + component tests |
-| **P7** | Network intrusion detection: real flow extraction, response actions, ATT&CK mapping | ⬜ | — |
+| **P7** | Network intrusion detection: real flow extraction, response actions, ATT&CK mapping | ✅ | flow extractor + block-source response + ATT&CK, tests |
 | **P8** | Safe test harness: simulators + one-command end-to-end scenario (sandbox-guarded) | ⬜ | — |
 | **P9** | Evaluation: model + operational metrics, ATT&CK & NIST CSF tables, Defender comparison | ⬜ | — |
 | — | Housekeeping: gitignore folder-copies & dataset downloads | ✅ | `8b8295d` |
@@ -166,10 +166,9 @@ plan). Commits are small and per-phase; tests ship with every phase.
 Order chosen so work isn't blocked: P3 → P4 → P5 → P6 can be built and tested with synthetic event
 batches, before the agent (P1) exists. P7–P9 need the agent.
 
-1. **P7 — network detection** on live flows; **P8 — simulators & end-to-end scenario**;
-   **P9 — evaluation** for the report.
-2. **Finish real-data training**: complete the EMBER download and train the `static` and `behaviour`
-   models; fill in the results table.
+1. **P8 — simulators & end-to-end scenario** (sandbox-guarded); **P9 — evaluation** for the report.
+2. **Finish real-data training**: train the `static` (EMBER, downloaded) and `behaviour` (RanSAP)
+   models and fill in the results table.
 
 Contributions: work one phase at a time, run its acceptance check, keep commits small, add tests, and
 document schemas under `docs/`. Never weaken a fixed constraint to make something pass — raise it with

@@ -22,6 +22,8 @@ class FeatureSampleIn(BaseModel):
     # tabular: a flat list; sequence (behaviour): a list of per-step lists.
     values: list[float] | list[list[float]]
     technique_hint: str | None = None
+    # For a network flow: the offending source IP, so the control unit can block it.
+    source_ip: str | None = None
 
 
 class EventBatchIn(BaseModel):

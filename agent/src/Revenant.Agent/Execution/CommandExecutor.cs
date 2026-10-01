@@ -33,6 +33,7 @@ public sealed class CommandExecutor(AgentOptions options, ILogger<CommandExecuto
                 "isolate" => Isolate(),
                 "delete" => Delete(command.Target),
                 "restore" => Restore(command.Target, command.Args),
+                "block_ip" => BlockIp(command.Target),
                 _ => new ExecutionResult(false, $"unknown command kind: {command.Kind}"),
             };
         }
@@ -83,6 +84,21 @@ public sealed class CommandExecutor(AgentOptions options, ILogger<CommandExecuto
     {
         File.Delete(path);
         return new ExecutionResult(true, $"deleted {path}");
+    }
+
+    private ExecutionResult BlockIp(string ip)
+    {
+        // Block all traffic to/from a malicious source IP via Windows Firewall.
+        var safe = ip.Replace("\"", string.Empty);
+        var rule = $"name=\"RevenantBlock {safe}\" dir=in action=block remoteip={safe}";
+        var psi = new ProcessStartInfo("netsh", $"advfirewall firewall add rule {rule}")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        using var p = Process.Start(psi);
+        p?.WaitForExit();
+        return new ExecutionResult(p?.ExitCode == 0, $"blocked {safe}");
     }
 
     private ExecutionResult Restore(string path, JsonElement args)
