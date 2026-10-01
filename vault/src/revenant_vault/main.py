@@ -1,10 +1,128 @@
-"""Vault skeleton: only /health for now. The two-role store and restore path arrive in Prompt 5."""
+"""Vault service: an append-only version store with two roles.
 
-from fastapi import FastAPI
+- **agent** token (the PC): may only ``POST /v1/versions`` to push a new version. Every read, list
+  and delete route rejects the agent token with 403 — the PC can write to the vault but can never
+  list, read or delete what is in it.
+- **backend** token (the laptop): may list, read (for restore) and delete versions.
 
-app = FastAPI(title="Revenant vault", version="0.1.0")
+Tokens are supplied in the ``Authorization: Bearer <token>`` header.
+"""
+
+import base64
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Response, status
+from pydantic import BaseModel
+
+from revenant_vault.config import Settings, get_settings
+from revenant_vault.store import IntegrityError, Version, VersionStore
 
 
-@app.get("/health")
-def health() -> dict[str, str]:
-    return {"service": "vault", "status": "ok"}
+class PushIn(BaseModel):
+    endpoint_id: int
+    path: str
+    sha256: str
+    content_base64: str
+
+
+class VersionOut(BaseModel):
+    id: int
+    endpoint_id: int
+    path: str
+    version: int
+    sha256: str
+    size: int
+    ts: str
+
+    @classmethod
+    def of(cls, v: Version) -> "VersionOut":
+        return cls(id=v.id, endpoint_id=v.endpoint_id, path=v.path, version=v.version,
+                   sha256=v.sha256, size=v.size, ts=v.ts)
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    app = FastAPI(title="Revenant vault", version="0.1.0")
+    app.state.settings = settings
+    app.state.store = VersionStore(settings.data_dir)
+
+    def _token(authorization: str | None) -> str:
+        if authorization and authorization.lower().startswith("bearer "):
+            return authorization[7:]
+        return ""
+
+    def require_agent(authorization: str | None = Header(default=None)) -> None:
+        # Agent OR backend may push (the backend uses pushes in tests/seeding); neither-token fails.
+        token = _token(authorization)
+        if token and token in {settings.agent_token, settings.backend_token}:
+            return
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "valid token required")
+
+    def require_backend(authorization: str | None = Header(default=None)) -> None:
+        token = _token(authorization)
+        if token == settings.backend_token and token:
+            return
+        # An agent token reaching a read/delete route is an explicit role violation.
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "backend role required")
+
+    def store() -> VersionStore:
+        return app.state.store
+
+    @app.get("/health")
+    def health() -> dict[str, str]:
+        return {"service": "vault", "status": "ok"}
+
+    @app.post("/v1/versions", response_model=VersionOut, dependencies=[Depends(require_agent)])
+    def push(body: PushIn, s: VersionStore = Depends(store)) -> VersionOut:
+        try:
+            data = base64.b64decode(body.content_base64)
+            version = s.push(body.endpoint_id, body.path, data, body.sha256)
+        except IntegrityError as exc:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+        return VersionOut.of(version)
+
+    @app.get(
+        "/v1/versions", response_model=list[VersionOut], dependencies=[Depends(require_backend)]
+    )
+    def list_versions(
+        endpoint_id: int, path: str, s: VersionStore = Depends(store)
+    ) -> list[VersionOut]:
+        return [VersionOut.of(v) for v in s.list_versions(endpoint_id, path)]
+
+    @app.get("/v1/versions/{version_id}/content", dependencies=[Depends(require_backend)])
+    def read_content(version_id: int, s: VersionStore = Depends(store)) -> Response:
+        try:
+            data = s.read(version_id)
+        except KeyError as exc:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "version not found") from exc
+        except IntegrityError as exc:
+            raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+        version = s.get(version_id)
+        return Response(
+            content=data,
+            media_type="application/octet-stream",
+            headers={"X-Sha256": version.sha256, "X-Version": str(version.version)},
+        )
+
+    @app.delete("/v1/versions/{version_id}", dependencies=[Depends(require_backend)])
+    def delete(version_id: int, s: VersionStore = Depends(store)) -> dict[str, bool]:
+        return {"deleted": s.delete(version_id)}
+
+    return app
+
+
+def _module_app() -> FastAPI:
+    """App for `uvicorn revenant_vault.main:app` in the container. Falls back to a health-only app
+    if the data dir is not mounted yet, so the container can still start and report readiness."""
+    try:
+        return create_app()
+    except OSError:  # pragma: no cover - data dir not mounted
+        fallback = FastAPI(title="Revenant vault", version="0.1.0")
+
+        @fallback.get("/health")
+        def health() -> dict[str, str]:
+            return {"service": "vault", "status": "starting"}
+
+        return fallback
+
+
+app = _module_app()

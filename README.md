@@ -149,7 +149,7 @@ The project is built in the phases below. Status: ✅ done · 🚧 in progress �
 | **P2** | ML pipeline: datasets, features, LightGBM + GRU models, ONNX export, evaluation, inference wrapper | ✅ | `c40d566`, `33c8b5f`, `f9844e6`, `344c06a` |
 | **P3** | Backend: API, PostgreSQL + migrations, mTLS, Ed25519 signing, inference host | ✅ | `4246018` + app wiring, Alembic migration, integration tests |
 | **P4** | Control unit: thresholds, autonomous response, guardrails, hash-chained audit log | ✅ | control unit + audit chain + tests |
-| **P5** | Vault (immutable store) + recovery flow (last known-clean version, hash-verified) | ⬜ | — |
+| **P5** | Vault (immutable store) + recovery flow (last known-clean version, hash-verified) | ✅ | two-role vault + recovery orchestrator + tests |
 | **P6** | Operator dashboard: endpoints, alerts, incident timeline, mode switch, approvals, metrics | ⬜ | — |
 | **P7** | Network intrusion detection: real flow extraction, response actions, ATT&CK mapping | ⬜ | — |
 | **P8** | Safe test harness: simulators + one-command end-to-end scenario (sandbox-guarded) | ⬜ | — |
@@ -166,15 +166,13 @@ plan). Commits are small and per-phase; tests ship with every phase.
 Order chosen so work isn't blocked: P3 → P4 → P5 → P6 can be built and tested with synthetic event
 batches, before the agent (P1) exists. P7–P9 need the agent.
 
-1. **P4 — control unit**: turn detections into alerts/incidents and signed responses, with the
-   hash-chained audit log and manual-approval gate.
-2. **P5 — vault & recovery**: the write-only/restore two-role store and the last-known-clean restore.
-3. **P6 — dashboard**: the live operator views wired to the backend REST + WebSocket.
-4. **P1 — Windows agent**: the real endpoint (monitoring, version push, signed-command execution).
-5. **P7 — network detection** on live flows; **P8 — simulators & end-to-end scenario**;
+1. **P6 — dashboard**: the live operator views wired to the backend REST + WebSocket, served so it
+   opens by typing the laptop's IP in a browser.
+2. **P1 — Windows agent**: the real endpoint (monitoring, version push, signed-command execution).
+3. **P7 — network detection** on live flows; **P8 — simulators & end-to-end scenario**;
    **P9 — evaluation** for the report.
-6. **Finish real-data training**: complete the EMBER download (3 of 6 archives done) and train the
-   `static` and `behaviour` models; fill in the results table.
+4. **Finish real-data training**: complete the EMBER download and train the `static` and `behaviour`
+   models; fill in the results table.
 
 Contributions: work one phase at a time, run its acceptance check, keep commits small, add tests, and
 document schemas under `docs/`. Never weaken a fixed constraint to make something pass — raise it with

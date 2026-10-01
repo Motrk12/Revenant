@@ -151,6 +151,27 @@ class RecoveryJob(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
     incident: Mapped[Incident] = relationship(back_populates="recovery_jobs")
+    files: Mapped[list["RecoveryFile"]] = relationship(
+        back_populates="job", order_by="RecoveryFile.id"
+    )
+
+
+class RecoveryFile(Base):
+    """Per-file state within a recovery job: the clean version chosen and its outcome."""
+
+    __tablename__ = "recovery_files"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    job_id: Mapped[int] = mapped_column(ForeignKey("recovery_jobs.id"), index=True)
+    path: Mapped[str] = mapped_column(String(1024))
+    clean_version: Mapped[int | None] = mapped_column(Integer, default=None)
+    clean_sha256: Mapped[str | None] = mapped_column(String(64), default=None)
+    # pending | restoring | restored | failed | no_clean_version | hash_mismatch
+    status: Mapped[str] = mapped_column(String(32), default="pending")
+    restored_sha256: Mapped[str | None] = mapped_column(String(64), default=None)
+    command_id: Mapped[int | None] = mapped_column(ForeignKey("commands.id"), default=None)
+
+    job: Mapped[RecoveryJob] = relationship(back_populates="files")
 
 
 class Alert(Base):

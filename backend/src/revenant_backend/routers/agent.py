@@ -26,6 +26,7 @@ from revenant_backend.schemas import (
 )
 from revenant_backend.security.signing import CommandSigner
 from revenant_backend.services import commands as command_service
+from revenant_backend.services import recovery
 from revenant_backend.services.ingest import ingest_batch
 from revenant_backend.services.runtime import Runtime
 
@@ -93,4 +94,7 @@ def ack_command(
     command = command_service.acknowledge(session, ack.command_id, ack.success, ack.result)
     if command is None or command.endpoint_id != endpoint.id:
         return AckResult(command_id=ack.command_id, status="unknown")
+    # For a restore, the agent reports the SHA-256 it wrote back in `result`; verify it here.
+    if command.kind == "restore" and ack.success:
+        recovery.verify_restore(session, command, ack.result)
     return AckResult(command_id=command.id, status=command.status)

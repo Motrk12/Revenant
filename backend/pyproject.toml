@@ -20,6 +20,7 @@ dependencies = [
     "redis==8.1.0",
     "onnxruntime==1.30.0",
     "numpy==2.4.6",
+    "httpx==0.28.1",
 ]
 
 [project.optional-dependencies]
