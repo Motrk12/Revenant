@@ -92,9 +92,13 @@ Each component is a self-contained package with its own README.
 | [`dashboard/`](dashboard/) | Operator UI (React + TS + Vite) | Endpoints, alerts, incident timeline, autonomous/manual switch, approve/reject, metrics, live WebSocket |
 | [`sim/`](sim/) | Safe test harness | Benign encryptor, mass-delete & benign-binary simulators, flow replayer, end-to-end scenario — all sandbox-guarded |
 | [`infra/`](infra/) | Deployment & PKI | docker-compose (backend + postgres + vault), mTLS cert generation, dev/test container |
-| [`docs/`](docs/) | Documentation | Architecture, API contract, threat model, evaluation results |
+| [`docs/`](docs/) | Documentation | Architecture, API contract, threat model, evaluation results, [library notebooks](docs/notebooks/) |
 
 **Cross-cutting:**
+- [`docs/notebooks/`](docs/notebooks/) — **study material for the team**: seven Colab notebooks
+  covering every Python library the project uses, each section naming the Revenant file that uses it
+  and why we chose it. They run standalone on synthetic data — no datasets, database or certificates.
+  Start with [`06_security`](docs/notebooks/06_security.ipynb), which is where the design claims live.
 - `CLAUDE.md` — the build rules and constraints (source of truth for contributors).
 - `Makefile` + [`tasks.ps1`](tasks.ps1) — the same task targets for Linux/macOS/Git Bash and for
   Windows PowerShell: `setup`, `run-backend`, `run-dashboard`, `gen-certs`, `test`, `test-docker`,
