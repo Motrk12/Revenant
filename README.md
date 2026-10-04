@@ -169,6 +169,10 @@ batches, before the agent (P1) exists. P7–P9 need the agent.
 1. **P8 — simulators & end-to-end scenario** (sandbox-guarded); **P9 — evaluation** for the report.
 2. **Finish real-data training**: train the `static` (EMBER, downloaded) and `behaviour` (RanSAP)
    models and fill in the results table.
+3. **Agreed but not started** — specified in [`docs/planned-features.md`](docs/planned-features.md):
+   a **semi-automatic response mode** (everything reversible happens immediately; only irreversible
+   deletion waits for approval) and an **incident assistant** that explains an incident in plain
+   English using a local model via Ollama, with nothing leaving the machine.
 
 Contributions: work one phase at a time, run its acceptance check, keep commits small, add tests, and
 document schemas under `docs/`. Never weaken a fixed constraint to make something pass — raise it with
