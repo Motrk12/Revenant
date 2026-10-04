@@ -24,7 +24,9 @@ services:
   backend:
     build: ../backend
     environment:
-      DATABASE_URL: postgresql://revenant:${POSTGRES_PASSWORD}@postgres:5432/revenant
+      # Settings uses env_prefix="REVENANT_"; psycopg 3 needs the +psycopg driver prefix
+      # (a bare postgresql:// URL resolves to the psycopg2 dialect, which is not installed).
+      REVENANT_DATABASE_URL: postgresql+psycopg://revenant:${POSTGRES_PASSWORD}@postgres:5432/revenant
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
@@ -63,7 +65,9 @@ services:
       - ..:/src
     working_dir: /src
     environment:
-      TEST_DATABASE_URL: postgresql://revenant:${POSTGRES_PASSWORD}@postgres:5432/revenant_test
+      # Unused by the suites today (backend/tests/conftest.py builds its own temporary SQLite
+      # engine); kept driver-correct so wiring it up later does not hit the psycopg2 dialect.
+      TEST_DATABASE_URL: postgresql+psycopg://revenant:${POSTGRES_PASSWORD}@postgres:5432/revenant_test
     depends_on:
       postgres:
         condition: service_healthy
