@@ -26,4 +26,6 @@ COPY vault/pyproject.toml vault/README.md vault/
 COPY vault/src/revenant_vault/__init__.py vault/src/revenant_vault/
 COPY ml/pyproject.toml ml/README.md ml/
 COPY ml/src/revenant_ml/__init__.py ml/src/revenant_ml/
-RUN pip install -e "backend[dev]" -e "vault[dev]" -e "ml[dev]"
+COPY sim/pyproject.toml sim/README.md sim/
+COPY sim/src/revenant_sim/__init__.py sim/src/revenant_sim/
+RUN pip install -e "backend[dev]" -e "vault[dev]" -e "ml[dev]" -e "sim[dev]"

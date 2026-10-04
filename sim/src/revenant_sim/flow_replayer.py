@@ -1,6 +1,7 @@
 """Replays recorded network-flow fixtures to the backend — no live scanning, ever.
 
-Each fixture is a pre-recorded flow feature vector (benign or attack) with an optional source IP and a
+Each fixture is a pre-recorded flow feature vector (benign or attack) with an optional source IP
+and a
 label. The replayer posts them as network feature samples so the detection and response path can be
 exercised deterministically and offline.
 """

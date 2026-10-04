@@ -1,0 +1,331 @@
+"""The end-to-end scenario, driven against a stub backend so it runs offline and deterministically.
+
+The stub stands in for the backend's control unit closely enough to exercise the scenario's own
+logic: it resolves an endpoint, classifies, issues terminate/quarantine/delete/restore in the
+same order the real control unit does, serves restore bytes from the stub vault, and verifies the
+hash the
+scenario acks back. The real stack is covered by the live run (`make e2e`).
+"""
+
+import base64
+import hashlib
+import json
+
+import pytest
+
+from revenant_sim import scenario
+from revenant_sim.sandbox import SandboxViolation
+
+
+class StubVault:
+    """Append-only, write-only-for-the-agent version store, in memory."""
+
+    def __init__(self):
+        self.versions: dict[tuple[int, str], list[dict]] = {}
+        self.blobs: dict[int, bytes] = {}
+        self._next_id = 1
+
+    def push(self, endpoint_id: int, path: str, content: bytes, sha256: str) -> dict:
+        if hashlib.sha256(content).hexdigest() != sha256:
+            raise AssertionError("vault push with a mismatched hash")
+        key = (endpoint_id, path)
+        bucket = self.versions.setdefault(key, [])
+        record = {
+            "id": self._next_id,
+            "endpoint_id": endpoint_id,
+            "path": path,
+            "version": len(bucket) + 1,
+            "sha256": sha256,
+            "size": len(content),
+        }
+        self.blobs[self._next_id] = content
+        self._next_id += 1
+        bucket.append(record)
+        return record
+
+
+class StubBackend:
+    """A minimal control unit: detect, then issue the same command sequence as the real one."""
+
+    def __init__(self, vault: StubVault, *, score: float = 0.97, endpoint_id: int = 7):
+        self.vault = vault
+        self.score = score
+        self.endpoint_id = endpoint_id
+        self.queue: list[dict] = []
+        self.acks: list[dict] = []
+        self.events: list[dict] = []
+        self.verified: dict[str, bool] = {}
+        self._next_command = 1
+        self._clean: dict[str, dict] = {}
+
+    def _issue(self, kind: str, target: str, args: dict | None = None) -> None:
+        self.queue.append({
+            "id": self._next_command,
+            "kind": kind,
+            "target": target,
+            "args": args or {},
+            "signed_payload": "c3R1Yg==",
+            "signature": "c3R1Yg==",
+        })
+        self._next_command += 1
+
+    def post_events(self, batch: dict) -> dict:
+        self.events.append(batch)
+        damaged = [
+            e["payload"]["path"]
+            for e in batch.get("events", [])
+            if e["type"] == "file" and e["payload"].get("path")
+        ]
+        process = next(
+            (e["payload"] for e in batch.get("events", []) if e["type"] == "process"), None
+        )
+
+        detections = []
+        for sample in batch.get("features", []):
+            detections.append({
+                "id": len(detections) + 1,
+                "model_kind": sample["kind"],
+                "verdict": "ransomware",
+                "score": self.score,
+                "technique": "T1486",
+            })
+
+        if detections and self.score >= 0.85:
+            if process:
+                self._issue("terminate", f"pid:{process['pid']}")
+                self._issue("quarantine", process["image"])
+            for path in damaged:
+                self._issue("delete", path)
+            for path in damaged:
+                versions = self.vault.versions.get((self.endpoint_id, path), [])
+                if not versions:
+                    continue
+                clean = versions[-1]
+                self._clean[path] = clean
+                self._issue("restore", path, {
+                    "version": clean["version"],
+                    "sha256": clean["sha256"],
+                    "content_base64": base64.b64encode(self.vault.blobs[clean["id"]]).decode(),
+                })
+        return {
+            "endpoint_id": self.endpoint_id,
+            "accepted_events": len(batch.get("events", [])),
+            "detections": detections,
+        }
+
+    def get_commands(self, wait: bool = False) -> dict:
+        batch, self.queue = self.queue, []
+        return {"commands": batch}
+
+    def ack(self, command_id: int, success: bool, result: str | None) -> dict:
+        self.acks.append({"command_id": command_id, "success": success, "result": result})
+        return {"command_id": command_id, "status": "acked" if success else "failed"}
+
+
+@pytest.fixture
+def stack():
+    vault = StubVault()
+    return StubBackend(vault), vault
+
+
+# --------------------------------------------------------------------------- the happy path
+def test_the_whole_scenario_passes(sandbox, stack):
+    backend, vault = stack
+    report = scenario.run_scenario(backend, vault, sandbox=sandbox, file_count=4)
+
+    assert report.passed, report.render()
+    assert report.endpoint_id == backend.endpoint_id
+
+
+def test_the_baseline_is_in_the_vault_before_the_attack(sandbox, stack):
+    backend, vault = stack
+    scenario.run_scenario(backend, vault, sandbox=sandbox, file_count=3)
+
+    assert len(vault.versions) == 3
+    for records in vault.versions.values():
+        assert len(records) == 1  # one clean version per file, pushed pre-attack
+
+
+def test_terminate_and_restore_commands_are_both_issued(sandbox, stack):
+    backend, vault = stack
+    report = scenario.run_scenario(backend, vault, sandbox=sandbox, file_count=3)
+
+    kinds = [c["kind"] for c in report.commands]
+    assert "terminate" in kinds
+    assert kinds.count("restore") == 3
+
+
+def test_restored_files_match_the_baseline_byte_for_byte(sandbox, stack):
+    backend, vault = stack
+    report = scenario.run_scenario(backend, vault, sandbox=sandbox, file_count=4)
+
+    assert report.restored == report.baseline
+    assert len(report.baseline) == 4
+
+
+def test_the_restore_ack_carries_the_hash_actually_written(sandbox, stack):
+    """This is what lets the backend catch a corrupted restore, so it must be the real hash."""
+    backend, vault = stack
+    report = scenario.run_scenario(backend, vault, sandbox=sandbox, file_count=2)
+
+    restore_ids = {c["id"] for c in report.commands if c["kind"] == "restore"}
+    restore_acks = [a for a in backend.acks if a["command_id"] in restore_ids]
+    assert len(restore_acks) == 2
+    assert {ack["result"] for ack in restore_acks} <= set(report.baseline.values())
+
+
+def test_every_command_is_acked(sandbox, stack):
+    backend, vault = stack
+    report = scenario.run_scenario(backend, vault, sandbox=sandbox, file_count=3)
+    assert len(backend.acks) == len(report.commands)
+
+
+# --------------------------------------------------------------------------- failure reporting
+def test_a_low_score_is_reported_as_below_threshold(sandbox):
+    vault = StubVault()
+    backend = StubBackend(vault, score=0.40)  # alert band, not respond
+
+    report = scenario.run_scenario(backend, vault, sandbox=sandbox, file_count=2)
+
+    assert not report.passed
+    assert any("below the respond threshold" in n for n in report.notes)
+    assert any(c.name == "the score reached the respond threshold" and not c.passed
+               for c in report.checks)
+
+
+def test_no_models_loaded_is_explained_not_just_failed(sandbox):
+    class NoModels(StubBackend):
+        def post_events(self, batch):
+            self.events.append(batch)
+            return {"endpoint_id": self.endpoint_id, "accepted_events": 0, "detections": []}
+
+    vault = StubVault()
+    report = scenario.run_scenario(NoModels(vault), vault, sandbox=sandbox, file_count=2)
+
+    assert not report.passed
+    assert any("no behaviour model loaded" in n for n in report.notes)
+
+
+def test_a_rejected_attack_batch_stops_with_a_clear_note(sandbox):
+    class Rejecting(StubBackend):
+        def post_events(self, batch):
+            if batch.get("features"):
+                raise RuntimeError("422 feature width mismatch")
+            return super().post_events(batch)
+
+    vault = StubVault()
+    report = scenario.run_scenario(Rejecting(vault), vault, sandbox=sandbox, file_count=2)
+
+    assert not report.passed
+    assert any("--features-file" in n for n in report.notes)
+
+
+# --------------------------------------------------------------------------- command containment
+def test_a_delete_aimed_outside_the_sandbox_is_refused(sandbox, tmp_path):
+    """A command arrives over the network. Even signed, it must not reach outside the sandbox."""
+    victim = tmp_path / "outside.txt"
+    victim.write_text("precious", encoding="utf-8")
+
+    success, result, disposition = scenario.execute_command(
+        {"kind": "delete", "target": str(victim), "args": {}}, sandbox
+    )
+
+    assert success is False
+    assert disposition == "refused"
+    assert victim.read_text(encoding="utf-8") == "precious"  # untouched
+
+
+def test_a_restore_aimed_outside_the_sandbox_is_refused(sandbox, tmp_path):
+    victim = tmp_path / "outside.txt"
+    victim.write_text("precious", encoding="utf-8")
+
+    success, _, disposition = scenario.execute_command(
+        {
+            "kind": "restore",
+            "target": str(victim),
+            "args": {"content_base64": base64.b64encode(b"evil").decode()},
+        },
+        sandbox,
+    )
+
+    assert success is False
+    assert disposition == "refused"
+    assert victim.read_text(encoding="utf-8") == "precious"
+
+
+def test_containment_commands_are_simulated_not_executed(sandbox):
+    for kind in scenario.CONTAINMENT_COMMANDS:
+        success, result, disposition = scenario.execute_command(
+            {"kind": kind, "target": "whatever", "args": {}}, sandbox
+        )
+        assert success is True
+        assert disposition == "simulated"
+        assert result == f"simulated:{kind}"
+
+
+def test_an_unknown_command_kind_is_not_executed(sandbox):
+    success, result, disposition = scenario.execute_command(
+        {"kind": "launch_missiles", "target": "x", "args": {}}, sandbox
+    )
+    assert success is False
+    assert disposition == "unsupported"
+
+
+def test_delete_inside_the_sandbox_works(sandbox):
+    target = sandbox / "doomed.txt"
+    target.write_text("bye", encoding="utf-8")
+
+    success, result, disposition = scenario.execute_command(
+        {"kind": "delete", "target": str(target), "args": {}}, sandbox
+    )
+
+    assert (success, disposition) == (True, "deleted")
+    assert not target.exists()
+
+
+def test_restore_inside_the_sandbox_writes_and_hashes(sandbox):
+    target = sandbox / "back.txt"
+    payload = b"clean bytes"
+
+    success, result, disposition = scenario.execute_command(
+        {
+            "kind": "restore",
+            "target": str(target),
+            "args": {"content_base64": base64.b64encode(payload).decode()},
+        },
+        sandbox,
+    )
+
+    assert (success, disposition) == (True, "restored")
+    assert target.read_bytes() == payload
+    assert result == hashlib.sha256(payload).hexdigest()
+
+
+# --------------------------------------------------------------------------- the guard still rules
+def test_the_scenario_refuses_to_run_disarmed(disarmed, tmp_path):
+    vault = StubVault()
+    with pytest.raises(SandboxViolation):
+        scenario.run_scenario(StubBackend(vault), vault, sandbox=tmp_path / "nope")
+
+
+# --------------------------------------------------------------------------- fixture & report
+def test_the_shipped_behaviour_fixture_is_well_formed():
+    values = scenario.default_behaviour_features()
+    assert len(values) == 30  # the smoke pipeline's sequence length
+    assert {len(step) for step in values} == {4}
+
+    payload = json.loads(scenario.BEHAVIOUR_FIXTURE.read_text(encoding="utf-8"))
+    assert payload["label"] == "ransomware"
+    assert "_provenance" in payload and "_warning" in payload  # provenance must stay recorded
+
+
+def test_the_report_renders_and_serialises(sandbox, stack):
+    backend, vault = stack
+    report = scenario.run_scenario(backend, vault, sandbox=sandbox, file_count=2)
+
+    rendered = report.render()
+    assert "RESULT: PASS" in rendered
+    payload = report.to_dict()
+    assert payload["passed"] is True
+    assert payload["endpoint_id"] == backend.endpoint_id
+    assert len(payload["files"]) == 2

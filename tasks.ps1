@@ -4,7 +4,7 @@
 #   powershell -ExecutionPolicy Bypass -File .\tasks.ps1 <target>
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('help', 'setup', 'run-backend', 'run-dashboard', 'gen-certs', 'test', 'test-docker', 'train', 'eval')]
+    [ValidateSet('help', 'setup', 'run-backend', 'run-dashboard', 'gen-certs', 'test', 'test-docker', 'e2e', 'train', 'eval')]
     [string]$Task = 'help'
 )
 
@@ -36,13 +36,28 @@ function New-EnvFile {
     Write-Host "created infra\.env"
 }
 
+function Get-EnvValue {
+    param([string]$Key)
+    $envFile = Join-Path $PSScriptRoot 'infra\.env'
+    $line = Select-String -Path $envFile -Pattern "^$Key=(.*)$" | Select-Object -First 1
+    if (-not $line) { throw "$Key not found in infra\.env" }
+    $line.Matches[0].Groups[1].Value
+}
+
+function Get-GitBash {
+    $git = (Get-Command git -ErrorAction Stop).Source
+    $bash = Join-Path (Split-Path (Split-Path $git)) 'bin\bash.exe'
+    if (-not (Test-Path $bash)) { throw "Git Bash not found at $bash" }
+    $bash
+}
+
 switch ($Task) {
-    'help' { Write-Host 'targets: setup run-backend run-dashboard gen-certs test test-docker' }
+    'help' { Write-Host 'targets: setup run-backend run-dashboard gen-certs test test-docker e2e train eval' }
     'setup' {
         New-EnvFile
         Invoke-Checked 'py' @('-3.11', '-m', 'venv', '.venv')
         Invoke-Checked $VenvPy @('-m', 'pip', 'install', '--upgrade', 'pip')
-        Invoke-Checked $VenvPy @('-m', 'pip', 'install', '-e', 'backend[dev]', '-e', 'vault[dev]', '-e', 'ml[dev]')
+        Invoke-Checked $VenvPy @('-m', 'pip', 'install', '-e', 'backend[dev]', '-e', 'vault[dev]', '-e', 'ml[dev]', '-e', 'sim[dev]')
         Push-Location dashboard; try { Invoke-Checked 'npm' @('ci') } finally { Pop-Location }
         Invoke-Checked 'dotnet' @('restore', 'agent')
     }
@@ -60,13 +75,22 @@ switch ($Task) {
         Invoke-Checked $VenvPy @('-m', 'pytest', 'backend')
         Invoke-Checked $VenvPy @('-m', 'pytest', 'vault')
         Invoke-Checked $VenvPy @('-m', 'pytest', 'ml')
+        Invoke-Checked $VenvPy @('-m', 'pytest', 'sim')
         Invoke-Checked 'dotnet' @('test', 'agent')
         Push-Location dashboard; try { Invoke-Checked 'npm' @('run', 'build') } finally { Pop-Location }
     }
     'test-docker' {
         # Python suites inside the dev container (no local Python 3.11 needed).
         New-EnvFile
-        Invoke-Checked 'docker' ($Compose + @('run', '--rm', '--build', 'dev', 'sh', '-c', 'pytest backend && pytest vault && pytest ml'))
+        Invoke-Checked 'docker' ($Compose + @('run', '--rm', '--build', 'dev', 'sh', '-c', 'pytest backend && pytest vault && pytest ml && pytest sim'))
+    }
+    'e2e' {
+        # One-command end-to-end scenario: ransomware -> detected -> stopped -> files restored.
+        # OFFLINE VM ONLY. Needs the stack up (run-backend) and exported models (train SMOKE=1),
+        # brought up with REVENANT_DEV_TRUST_CN_HEADER=1 so the scenario can stand in for the agent.
+        New-EnvFile
+        $env:SANDBOX = '1'
+        Invoke-Checked $VenvPy @('-m', 'revenant_sim.scenario', '--vault-token', (Get-EnvValue 'VAULT_AGENT_TOKEN'))
     }
     'train' {
         # Pass SMOKE=1 in the environment for synthetic data (no dataset downloads).

@@ -1,13 +1,14 @@
 """Harmless 'malicious binary' placeholder for testing file-drop detection and quarantine.
 
-This drops a file that only *stands in* for a dropped malware sample — its content is an inert script
-that prints a line and exits. It performs no malicious action; it exists so the agent's file-drop and
+This drops a file that only *stands in* for a dropped malware sample — its content is an inert
+script
+that prints a line and exits. It performs no malicious action; it exists so the agent's file-drop
+and
 quarantine paths can be exercised without any real binary.
 """
 
 import hashlib
 import os
-from pathlib import Path
 
 from revenant_sim.sandbox import ensure_within_sandbox, open_sandbox
 
@@ -19,7 +20,9 @@ PLACEHOLDER_CONTENT = (
 )
 
 
-def drop(sandbox: str | os.PathLike[str] | None = None, name: str = "suspicious_dropper.bat") -> dict:
+def drop(
+    sandbox: str | os.PathLike[str] | None = None, name: str = "suspicious_dropper.bat"
+) -> dict:
     """Write the benign placeholder into the sandbox; return its path and SHA-256."""
     root = open_sandbox(sandbox)
     path = ensure_within_sandbox(root / name, root)

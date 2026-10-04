@@ -11,15 +11,15 @@ PYTHON ?= python3.11
 VENV_PY := .venv/bin/python
 endif
 
-.PHONY: help setup run-backend run-dashboard gen-certs test test-docker train eval
+.PHONY: help setup run-backend run-dashboard gen-certs test test-docker e2e train eval
 
 help:
-	@echo "targets: setup run-backend run-dashboard gen-certs test test-docker train eval"
+	@echo "targets: setup run-backend run-dashboard gen-certs test test-docker e2e train eval"
 
 setup: infra/.env
 	$(PYTHON) -m venv .venv
 	$(VENV_PY) -m pip install --upgrade pip
-	$(VENV_PY) -m pip install -e "backend[dev]" -e "vault[dev]" -e "ml[dev]"
+	$(VENV_PY) -m pip install -e "backend[dev]" -e "vault[dev]" -e "ml[dev]" -e "sim[dev]"
 	cd dashboard && npm ci
 	dotnet restore agent
 
@@ -44,12 +44,22 @@ gen-certs:
 test:
 	$(VENV_PY) -m pytest backend
 	$(VENV_PY) -m pytest vault
+	$(VENV_PY) -m pytest ml
+	$(VENV_PY) -m pytest sim
 	dotnet test agent
 	cd dashboard && npm run build
 
 # Python suites inside the dev container (no local Python 3.11 needed).
 test-docker: infra/.env
-	$(COMPOSE) run --rm --build dev sh -c "pytest backend && pytest vault && pytest ml"
+	$(COMPOSE) run --rm --build dev sh -c "pytest backend && pytest vault && pytest ml && pytest sim"
+
+# One-command end-to-end scenario: simulated ransomware -> detected -> stopped -> files restored.
+# OFFLINE VM ONLY. Needs the stack up (`make run-backend`) and exported models (`make train SMOKE=1`).
+# REVENANT_DEV_TRUST_CN_HEADER=1 is required because the scenario stands in for the agent without a
+# client certificate; bring the stack up with that flag set for the run.
+e2e: infra/.env
+	SANDBOX=1 $(VENV_PY) -m revenant_sim.scenario \
+	  --vault-token "$$(grep -E '^VAULT_AGENT_TOKEN=' infra/.env | cut -d= -f2)"
 
 # Train the ONNX models and evaluate them. Pass SMOKE=1 to use synthetic data (no downloads);
 # otherwise the real datasets must be present in ml/data (see ml/DATASETS.md).
