@@ -20,22 +20,20 @@ function Invoke-Checked {
     if ($LASTEXITCODE -ne 0) { throw "$Exe $($Arguments -join ' ') failed with exit code $LASTEXITCODE" }
 }
 
+function New-Secret {
+    $bytes = New-Object byte[] 24
+    [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+    -join ($bytes | ForEach-Object { $_.ToString('x2') })
+}
+
 function New-EnvFile {
     $envFile = Join-Path $PSScriptRoot 'infra\.env'
     if (Test-Path $envFile) { return }
-    $bytes = New-Object byte[] 24
-    [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
-    $password = -join ($bytes | ForEach-Object { $_.ToString('x2') })
-    $content = (Get-Content (Join-Path $PSScriptRoot 'infra\.env.example') -Raw) -replace '(?m)^POSTGRES_PASSWORD=.*$', "POSTGRES_PASSWORD=$password"
+    # Fill every empty KEY= in .env.example with its own random hex secret.
+    $content = (Get-Content (Join-Path $PSScriptRoot 'infra\.env.example') -Raw) `
+        -replace '(?m)^([A-Z_]+)=$', { "$($_.Groups[1].Value)=$(New-Secret)" }
     [IO.File]::WriteAllText($envFile, $content)  # UTF-8 without BOM, which docker compose expects
     Write-Host "created infra\.env"
-}
-
-function Get-GitBash {
-    $git = (Get-Command git -ErrorAction Stop).Source
-    $bash = Join-Path (Split-Path (Split-Path $git)) 'bin\bash.exe'
-    if (-not (Test-Path $bash)) { throw "Git Bash not found at $bash" }
-    $bash
 }
 
 switch ($Task) {

@@ -23,11 +23,17 @@ setup: infra/.env
 	cd dashboard && npm ci
 	dotnet restore agent
 
+# Fills every empty KEY= in .env.example with its own random hex secret.
 infra/.env:
-	sed "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$$($(PYTHON) -c 'import secrets; print(secrets.token_hex(24))')/" infra/.env.example > $@
+	$(PYTHON) -c "import pathlib, re, secrets; \
+src = pathlib.Path('infra/.env.example').read_text(encoding='utf-8'); \
+out = re.sub(r'(?m)^([A-Z_]+)=$$', lambda m: m.group(1) + '=' + secrets.token_hex(24), src); \
+pathlib.Path('$@').write_text(out, encoding='utf-8')"
+	@echo "created $@"
 
+# REVENANT_UID/GID let the container read the 0600 signing key without loosening it (see compose).
 run-backend: infra/.env
-	$(COMPOSE) up --build
+	REVENANT_UID=$$(id -u) REVENANT_GID=$$(id -g) $(COMPOSE) up --build
 
 run-dashboard:
 	cd dashboard && npm run dev

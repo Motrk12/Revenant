@@ -27,6 +27,33 @@ services:
       # Settings uses env_prefix="REVENANT_"; psycopg 3 needs the +psycopg driver prefix
       # (a bare postgresql:// URL resolves to the psycopg2 dialect, which is not installed).
       REVENANT_DATABASE_URL: postgresql+psycopg://revenant:${POSTGRES_PASSWORD}@postgres:5432/revenant
+      # Vault, restore role. Without these the backend's vault client is None and recovery never
+      # runs, even in autonomous mode.
+      REVENANT_VAULT_URL: http://vault:8100
+      REVENANT_VAULT_BACKEND_TOKEN: ${VAULT_BACKEND_TOKEN:?VAULT_BACKEND_TOKEN is not set - run setup to create infra/.env}
+      # ONNX models exported by the ml package, mounted read-only below. Without them the inference
+      # host loads nothing and every batch classifies as "no model".
+      REVENANT_ARTIFACTS_DIR: /app/artifacts
+      # Local/offline only: trust X-Client-Cert-CN for the agent identity when TLS is terminated
+      # elsewhere or off. Defaults to off; the end-to-end scenario is the one thing that needs it
+      # (see `make e2e`). MUST stay off wherever the real mTLS listener is in front.
+      REVENANT_DEV_TRUST_CN_HEADER: ${REVENANT_DEV_TRUST_CN_HEADER:-0}
+      # PKI, mounted read-only below. Without the signing key the backend cannot issue any command,
+      # so every response and restore fails. Run `make gen-certs` once before the first `up`.
+      REVENANT_SIGNING_KEY_PATH: /app/certs/signing/command-signing.key
+      REVENANT_TLS_CERT_PATH: /app/certs/backend/backend.crt
+      REVENANT_TLS_KEY_PATH: /app/certs/backend/backend.key
+      REVENANT_CA_CERT_PATH: /app/certs/ca/ca.crt
+    # gen-certs writes the signing key 0600 (umask 077), so the container has to run as its owner to
+    # read it. Loosening the key instead would be the wrong trade. `make run-backend` / `.\tasks.ps1
+    # run-backend` pass the invoking user's ids; the default is the image's own non-root revenant
+    # user, which is what Docker Desktop on Windows/macOS wants.
+    user: "${REVENANT_UID:-999}:${REVENANT_GID:-999}"
+    volumes:
+      - ../ml/artifacts:/app/artifacts:ro
+      # The CA key and the signing private key live here; the laptop is the only machine that ever
+      # sees them, and the container only needs to read them.
+      - ../infra/certs:/app/certs:ro
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
@@ -42,6 +69,11 @@ services:
 
   vault:
     build: ../vault
+    environment:
+      # Two roles, two tokens. The agent (PC) token may only push; the backend (laptop) token may
+      # list, read for restore and delete. This split is what makes the vault write-only for the PC.
+      REVENANT_VAULT_AGENT_TOKEN: ${VAULT_AGENT_TOKEN:?VAULT_AGENT_TOKEN is not set - run setup to create infra/.env}
+      REVENANT_VAULT_BACKEND_TOKEN: ${VAULT_BACKEND_TOKEN:?VAULT_BACKEND_TOKEN is not set - run setup to create infra/.env}
     volumes:
       - vaultdata:/data
     ports:
