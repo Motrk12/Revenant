@@ -7,8 +7,13 @@ Decision by threat score (settings.alert_threshold / respond_threshold):
 
 Responding, in order: terminate + quarantine the offending process, isolate the PC for a network
 intrusion, delete identified malicious files, then start recovery for damaged files. Every step
-is appended to the hash-chained audit log. In autonomous mode the signed commands are issued
-immediately; in manual mode they are left pending until the incident is approved from the dashboard.
+is appended to the hash-chained audit log.
+
+Whether each step is issued now or held for a human is **not** decided here: the control unit asks
+services/policy.py per action, which holds the one mode/action table. In ``autonomous`` nothing
+waits; in ``manual`` everything does; in ``semi_auto`` only irreversible deletion waits, so an
+attack is stopped and the damage repaired with nobody present. Held actions are recorded as
+``awaiting_approval`` and issue no command until the incident is approved from the dashboard.
 
 Guardrails: critical Windows processes are never auto-terminated (quarantined/alerted instead); a
 rate limit caps commands per endpoint per window; the alert band is a "suspicious but not confirmed"
@@ -24,7 +29,7 @@ from sqlalchemy.orm import Session
 from revenant_backend.config import Settings
 from revenant_backend.models import Alert, Command, Detection, Endpoint, Incident, RecoveryJob
 from revenant_backend.security.signing import CommandSigner
-from revenant_backend.services import audit
+from revenant_backend.services import audit, policy
 from revenant_backend.services import commands as command_service
 from revenant_backend.services.runtime import Runtime
 
@@ -101,32 +106,34 @@ def handle_detection(
 
     # ---- respond ----
     endpoint.status = "infected"
-    autonomous = runtime.mode == "autonomous"
+    mode = runtime.mode
     incident = Incident(
         endpoint_id=endpoint.id,
         severity=_severity(detection.score, settings),
-        state="responding" if autonomous else "open",
+        state="open",  # settled below, once we know what was issued and what is waiting
         title=f"{detection.verdict} on {endpoint.hostname}",
     )
     session.add(incident)
     session.flush()
 
-    outcome = ControlOutcome(level="respond", incident_id=incident.id,
-                             approval_required=not autonomous)
+    outcome = ControlOutcome(level="respond", incident_id=incident.id)
     budget = [_rate_budget(session, settings, endpoint.id)]
+    awaiting = [0]  # how many actions are held for a human
 
     def act(action_kind: str, command_kind: str | None, target: str) -> None:
-        """Record an audit action and, in autonomous mode, issue its signed command."""
+        """Record an audit action and, unless this mode holds it for a human, issue its command."""
+        needs_approval = policy.requires_approval(mode, action_kind)
         entry = audit.append_action(
             session, incident_id=incident.id, kind=action_kind, target=target,
-            autonomous=autonomous, detection_id=detection.id,
+            autonomous=not needs_approval, detection_id=detection.id,
         )
         outcome.steps.append(action_kind)
         if command_kind is None:
             entry.result = "recorded"
             return
-        if not autonomous:
+        if needs_approval:
             entry.result = "awaiting_approval"
+            awaiting[0] += 1
             return
         if signer is None:
             entry.result = "no_signing_key"
@@ -167,13 +174,18 @@ def handle_detection(
     )
     session.flush()
     act(STEP_START_RECOVERY, None, f"{len(damaged)} file(s)")
-    if autonomous and vault is not None and damaged:
+    if not policy.requires_approval(mode, "restore") and vault is not None and damaged:
         from revenant_backend.services import recovery  # local import avoids an import cycle
 
         recovery.run_recovery(
             session, signer, incident, vault,
             damaged_files=damaged, endpoint_id=endpoint.id,
         )
+
+    # Responding once anything was actually issued; still open while a human is the blocker.
+    outcome.approval_required = awaiting[0] > 0
+    if outcome.commands_issued > 0 or awaiting[0] == 0:
+        incident.state = "responding"
 
     _notify(notify, {"type": "incident", "incident_id": incident.id, "endpoint_id": endpoint.id,
                      "state": incident.state, "steps": outcome.steps,

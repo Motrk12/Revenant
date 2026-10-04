@@ -66,8 +66,8 @@ These are settled and must not be changed (they are what make the design defensi
 - **Detection.** Agent computes features → backend runs them through the ONNX models → a *detection*
   (verdict + threat score + MITRE ATT&CK technique) is stored.
 - **Response.** The control unit compares the score to thresholds: below *alert* → log only; between
-  *alert* and *respond* → raise an alert (wait for approval in manual mode); at/above *respond* →
-  act autonomously: open an incident, issue signed commands, start recovery, and record every step in
+  *alert* and *respond* → raise an alert; at/above *respond* → open an incident, issue signed
+  commands, start recovery, and record every step in
   the hash-chained audit log.
 - **Recovery.** For each damaged file, the backend picks the newest vault version from before the
   attack, sends a signed restore command, and verifies the restored file's SHA-256.
@@ -89,7 +89,7 @@ Each component is a self-contained package with its own README.
 | [`backend/`](backend/) | FastAPI service (Python 3.11) | Agent + dashboard APIs, ONNX inference host, control unit, recovery orchestrator, PostgreSQL via SQLAlchemy/Alembic |
 | [`ml/`](ml/) | Model training & evaluation (Python) | Dataset loaders, time-based splits, LightGBM + PyTorch models, ONNX export, evaluation metrics, inference wrapper |
 | [`vault/`](vault/) | Backup store (Python) | Append-only versioned store, two-role access (agent write-only / backend restore), SHA-256 integrity |
-| [`dashboard/`](dashboard/) | Operator UI (React + TS + Vite) | Endpoints, alerts, incident timeline, autonomous/manual switch, approve/reject, metrics, live WebSocket |
+| [`dashboard/`](dashboard/) | Operator UI (React + TS + Vite) | Endpoints, alerts, incident timeline, three-mode response switch, approve/reject, metrics, live WebSocket |
 | [`sim/`](sim/) | Safe test harness | Benign encryptor, mass-delete & benign-binary simulators, flow replayer, end-to-end scenario — all sandbox-guarded |
 | [`infra/`](infra/) | Deployment & PKI | docker-compose (backend + postgres + vault), mTLS cert generation, dev/test container |
 | [`docs/`](docs/) | Documentation | Architecture, API contract, threat model, evaluation results |
@@ -170,9 +170,8 @@ batches, before the agent (P1) exists. P7–P9 need the agent.
 2. **Finish real-data training**: train the `static` (EMBER, downloaded) and `behaviour` (RanSAP)
    models and fill in the results table.
 3. **Agreed but not started** — specified in [`docs/planned-features.md`](docs/planned-features.md):
-   a **semi-automatic response mode** (everything reversible happens immediately; only irreversible
-   deletion waits for approval) and an **incident assistant** that explains an incident in plain
-   English using a local model via Ollama, with nothing leaving the machine.
+   an **incident assistant** that explains an incident in plain English using a local model via
+   Ollama, with nothing leaving the machine.
 
 Contributions: work one phase at a time, run its acceptance check, keep commits small, add tests, and
 document schemas under `docs/`. Never weaken a fixed constraint to make something pass — raise it with

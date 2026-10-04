@@ -62,7 +62,9 @@ export interface IncidentDetail extends Incident {
   recovery_jobs: RecoveryJob[]
 }
 
-export type Mode = 'autonomous' | 'manual'
+// Escalation ladder. semi_auto: everything reversible is immediate, only irreversible deletion
+// waits for approval (backend: services/policy.py holds the per-action table).
+export type Mode = 'autonomous' | 'semi_auto' | 'manual'
 
 const OPERATOR_TOKEN_KEY = 'revenant.operatorToken'
 

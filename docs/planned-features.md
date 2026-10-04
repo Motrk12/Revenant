@@ -1,11 +1,29 @@
 # Planned features
 
-Two agreed features that are **specified but not implemented**. Neither is started; this document is
-the design to build from. Both sit outside the current phases (P8 and P9 come first).
+Two agreed features. **Semi-automatic response mode is now implemented** — its design is kept below
+as the record of what was agreed and why. The **incident assistant** is still specified but not
+started; that section is the design to build from.
 
 ---
 
-## 1. Semi-automatic response mode
+## 1. Semi-automatic response mode — ✅ implemented
+
+**Built.** The policy table below lives in
+[`backend/src/revenant_backend/services/policy.py`](../backend/src/revenant_backend/services/policy.py)
+as `requires_approval(mode, action_kind)`, which the control unit asks per action. `Runtime.mode`,
+`ModeOut` and the dashboard switch all carry three values, and the team's open question was resolved
+as recommended: **all three modes kept**.
+
+Verified live against the compose stack: in `semi_auto` a simulated ransomware incident issued
+`terminate`, `quarantine` and `restore`, held all four `delete` actions at `awaiting_approval`, and
+still completed recovery 4/4 byte-identical — the attack stopped and the damage repaired with nobody
+present, and not one of the victim's documents deleted. Covered by `backend/tests/test_policy.py`
+and the semi-automatic cases in `backend/tests/test_control_unit.py`.
+
+One limitation worth knowing: in `manual` mode recovery does not run at all, and approving the
+incident does not start it, because `run_recovery` is what records restore actions and it is never
+reached. Approval releases only actions that were already recorded as awaiting approval. Making
+`manual` recover on approval is a separate change.
 
 ### Goal
 
@@ -68,11 +86,13 @@ column keeps its current meaning: *issued without human approval*.
 - Approving a `semi_auto` incident releases only the held delete commands.
 - `manual` still holds everything; `autonomous` still issues everything.
 
-### Open question for the team
+### Open question for the team — resolved
 
 Does `manual` survive? Three modes is a clean escalation ladder, and `manual` is the safe setting for a
 live demonstration. Dropping it would make `semi_auto` the most cautious option available, which is
 probably not what you want in front of an audience. **Recommendation: keep all three.**
+
+**Resolved: all three kept.** `runtime.MODES` is the canonical list.
 
 ---
 
@@ -136,6 +156,5 @@ report: an AI feature that reads attacker-influenced data is itself an attack su
 
 ## Order
 
-Both come **after P8 (simulators and the end-to-end scenario) and P9 (evaluation)**, which the report
-depends on. Of the two, semi-automatic mode is the smaller job and the more defensible contribution;
-the assistant is a usability feature and should be labelled as one.
+Semi-automatic mode is done. The assistant is a usability feature and should be labelled as one in
+the report; the evaluation (P9) is what the report actually depends on.

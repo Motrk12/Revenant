@@ -73,9 +73,15 @@ command unique so a captured command cannot be replayed. Command kinds: `termina
 | GET | `/api/v1/alerts` | Recent alerts with detection verdict, score and ATT&CK technique. |
 | GET | `/api/v1/incidents` | Incidents, newest first. |
 | GET | `/api/v1/incidents/{id}` | One incident with its action timeline and recovery jobs. |
-| POST | `/api/v1/incidents/{id}/approve` | Approve an incident's pending destructive actions (manual mode). |
-| GET | `/api/v1/mode` | Current response mode (`autonomous` \| `manual`). |
+| POST | `/api/v1/incidents/{id}/approve` | Approve an incident's actions that are awaiting approval. |
+| GET | `/api/v1/mode` | Current response mode (`autonomous` \| `semi_auto` \| `manual`). |
 | POST | `/api/v1/mode` | Switch the response mode. |
+
+Response modes are an escalation ladder, decided per action by one rule: **everything reversible
+happens immediately, only irreversible destruction waits for a human.** So `autonomous` issues
+everything, `manual` holds everything, and `semi_auto` stops the attack and restores files
+unattended while holding back only `delete`. The per-action table lives in
+`backend/src/revenant_backend/services/policy.py`, which is the single place that decides.
 | WS | `/ws/updates` | Live detection/incident updates for the dashboard. |
 
 ## Certificate & key rotation

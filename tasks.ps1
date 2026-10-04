@@ -72,12 +72,18 @@ switch ($Task) {
         Invoke-Checked (Get-GitBash) @('infra/gen-certs/gen-certs.sh')
     }
     'test' {
+        Invoke-Checked $VenvPy @('-m', 'ruff', 'check', 'backend', 'vault', 'ml', 'sim')
         Invoke-Checked $VenvPy @('-m', 'pytest', 'backend')
         Invoke-Checked $VenvPy @('-m', 'pytest', 'vault')
         Invoke-Checked $VenvPy @('-m', 'pytest', 'ml')
         Invoke-Checked $VenvPy @('-m', 'pytest', 'sim')
         Invoke-Checked 'dotnet' @('test', 'agent')
-        Push-Location dashboard; try { Invoke-Checked 'npm' @('run', 'build') } finally { Pop-Location }
+        Push-Location dashboard
+        try {
+            Invoke-Checked 'npm' @('run', 'lint')
+            Invoke-Checked 'npm' @('run', 'test')
+            Invoke-Checked 'npm' @('run', 'build')
+        } finally { Pop-Location }
     }
     'test-docker' {
         # Python suites inside the dev container (no local Python 3.11 needed).

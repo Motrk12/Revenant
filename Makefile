@@ -42,12 +42,13 @@ gen-certs:
 	bash infra/gen-certs/gen-certs.sh
 
 test:
+	$(VENV_PY) -m ruff check backend vault ml sim
 	$(VENV_PY) -m pytest backend
 	$(VENV_PY) -m pytest vault
 	$(VENV_PY) -m pytest ml
 	$(VENV_PY) -m pytest sim
 	dotnet test agent
-	cd dashboard && npm run build
+	cd dashboard && npm run lint && npm run test && npm run build
 
 # Python suites inside the dev container (no local Python 3.11 needed).
 test-docker: infra/.env

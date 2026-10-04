@@ -8,7 +8,11 @@ import asyncio
 import contextlib
 from typing import Any, Literal
 
-Mode = Literal["autonomous", "manual"]
+# Three-step escalation ladder. "semi_auto" sits between the other two: everything reversible
+# happens immediately, only irreversible destruction waits for a human. The per-action table
+# lives in services/policy.py, which is the only place that decides what a mode permits.
+Mode = Literal["autonomous", "semi_auto", "manual"]
+MODES: tuple[Mode, ...] = ("autonomous", "semi_auto", "manual")
 
 
 class UpdateHub:

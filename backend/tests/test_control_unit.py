@@ -1,6 +1,7 @@
 """Control unit: thresholds, ordered autonomous response, guardrails, hash-chained audit."""
 
 import pytest
+from revenant_vault.store import sha256_hex
 from sqlalchemy import select
 
 from revenant_backend.config import Settings
@@ -144,3 +145,145 @@ def test_audit_chain_detects_tampering(session, endpoint, settings, signer):
     action.target = "pid:9999"
     session.flush()
     assert audit.verify_chain(session) is False
+
+
+# --------------------------------------------------------------------------- semi-automatic mode
+# The middle rung of the ladder: everything reversible happens immediately, only irreversible
+# deletion waits for a human. See services/policy.py for the table these assert.
+@pytest.fixture
+def vault(tmp_path):
+    """A real in-process vault (agent pushes, backend reads), so recovery is exercised for real."""
+    from fastapi.testclient import TestClient
+    from revenant_vault.config import Settings as VaultSettings
+    from revenant_vault.main import create_app as create_vault_app
+    from revenant_vault.store import VersionStore
+
+    from revenant_backend.vault_client import VaultClient
+
+    vault_settings = VaultSettings(data_dir=tmp_path / "vault", agent_token="a", backend_token="b")
+    client = TestClient(create_vault_app(vault_settings))
+    store = VersionStore(vault_settings.data_dir)
+    return VaultClient("http://testserver", "b", client=client), store
+
+
+def test_semi_auto_stops_the_attack_immediately(session, endpoint, settings, signer):
+    """terminate and quarantine are reversible, so they must not wait for anyone."""
+    d = _detect(session, endpoint, score=0.97)
+    outcome = control_unit.handle_detection(
+        session, Runtime(mode="semi_auto"), signer, settings, endpoint, d,
+        target_process={"image": "evil.exe", "pid": 4321},
+    )
+    assert [c.kind for c in session.scalars(select(Command).order_by(Command.id))] == [
+        "terminate", "quarantine"
+    ]
+    assert outcome.commands_issued == 2
+    assert outcome.approval_required is False  # nothing was held back
+    assert session.get(Incident, outcome.incident_id).state == "responding"
+
+
+def test_semi_auto_isolates_and_blocks_immediately(session, endpoint, settings, signer):
+    """Network containment is a firewall rule, so it is reversible and immediate."""
+    d = _detect(session, endpoint, kind="network", verdict="portscan", score=0.9, technique="T1046")
+    control_unit.handle_detection(
+        session, Runtime(mode="semi_auto"), signer, settings, endpoint, d, source_ip="10.0.0.66",
+    )
+    kinds = [c.kind for c in session.scalars(select(Command).order_by(Command.id))]
+    assert kinds == ["block_ip", "isolate"]
+
+
+def test_semi_auto_holds_delete_for_approval(session, endpoint, settings, signer):
+    """The one irreversible action: recorded, but no command issued."""
+    d = _detect(session, endpoint, score=0.97)
+    outcome = control_unit.handle_detection(
+        session, Runtime(mode="semi_auto"), signer, settings, endpoint, d,
+        target_process={"image": "evil.exe", "pid": 1}, target_files=["C:/docs/report.docx"],
+    )
+    assert outcome.approval_required is True
+    assert "delete" not in [c.kind for c in session.scalars(select(Command))]
+
+    delete_action = next(
+        a for a in session.get(Incident, outcome.incident_id).actions if a.kind == "delete"
+    )
+    assert delete_action.result == "awaiting_approval"
+    assert delete_action.autonomous is False  # not issued without a human
+
+    # The attack was still stopped, so the incident is responding, not merely open.
+    assert session.get(Incident, outcome.incident_id).state == "responding"
+
+
+def test_semi_auto_recovers_files_with_no_approval(session, endpoint, settings, signer, vault):
+    """Restoring a verified clean version is reversible, so semi_auto repairs the damage itself."""
+    vault_client, store = vault
+    path = "C:/docs/report.docx"
+    clean = b"the original clean bytes"
+    store.push(endpoint.id, path, clean, sha256_hex(clean))
+
+    d = _detect(session, endpoint, score=0.97)
+    outcome = control_unit.handle_detection(
+        session, Runtime(mode="semi_auto"), signer, settings, endpoint, d,
+        target_files=[path], vault=vault_client,
+    )
+
+    restores = [c for c in session.scalars(select(Command)) if c.kind == "restore"]
+    assert len(restores) == 1
+    assert restores[0].target == path
+    job = session.scalars(select(RecoveryJob)).one()
+    assert job.status == "running" and job.total_files == 1
+    assert outcome.incident_id is not None
+
+
+def test_manual_mode_does_not_recover(session, endpoint, settings, signer, vault):
+    """In manual mode even the restore waits, so no restore command is issued up front."""
+    vault_client, store = vault
+    path = "C:/docs/report.docx"
+    store.push(endpoint.id, path, b"clean", sha256_hex(b"clean"))
+
+    d = _detect(session, endpoint, score=0.97)
+    control_unit.handle_detection(
+        session, Runtime(mode="manual"), signer, settings, endpoint, d,
+        target_files=[path], vault=vault_client,
+    )
+    assert [c for c in session.scalars(select(Command)) if c.kind == "restore"] == []
+
+
+def test_approving_a_semi_auto_incident_releases_only_the_held_delete(
+    session, endpoint, settings, signer
+):
+    d = _detect(session, endpoint, score=0.97)
+    outcome = control_unit.handle_detection(
+        session, Runtime(mode="semi_auto"), signer, settings, endpoint, d,
+        target_process={"image": "evil.exe", "pid": 1},
+        target_files=["C:/a.txt", "C:/b.txt"],
+    )
+    incident = session.get(Incident, outcome.incident_id)
+    before = [c.kind for c in session.scalars(select(Command).order_by(Command.id))]
+    assert before == ["terminate", "quarantine"]  # the two deletes are held
+
+    issued = control_unit.approve_incident(session, signer, incident)
+
+    assert issued == 2  # only the deletes
+    after = [c.kind for c in session.scalars(select(Command).order_by(Command.id))]
+    assert after == ["terminate", "quarantine", "delete", "delete"]
+    assert incident.state == "responding"
+    assert audit.verify_chain(session) is True
+
+
+def test_the_three_modes_differ_only_where_they_should(session, endpoint, settings, signer):
+    """autonomous issues everything, manual issues nothing, semi_auto issues all but the delete."""
+    issued_by_mode = {}
+    for mode in ("autonomous", "semi_auto", "manual"):
+        ep = Endpoint(hostname=f"PC-{mode}", client_cn=f"cn-{mode}", status="healthy")
+        session.add(ep)
+        session.flush()
+        d = _detect(session, ep, score=0.97)
+        control_unit.handle_detection(
+            session, Runtime(mode=mode), signer, settings, ep, d,
+            target_process={"image": "evil.exe", "pid": 7}, target_files=["C:/a.txt"],
+        )
+        issued_by_mode[mode] = sorted(
+            c.kind for c in session.scalars(select(Command)) if c.endpoint_id == ep.id
+        )
+
+    assert issued_by_mode["autonomous"] == ["delete", "quarantine", "terminate"]
+    assert issued_by_mode["semi_auto"] == ["quarantine", "terminate"]
+    assert issued_by_mode["manual"] == []

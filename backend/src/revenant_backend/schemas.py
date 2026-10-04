@@ -131,4 +131,6 @@ class IncidentDetail(IncidentOut):
 
 
 class ModeOut(BaseModel):
-    mode: Literal["autonomous", "manual"]
+    # semi_auto sits between the two: everything reversible is immediate, only irreversible
+    # deletion waits for approval. See services/policy.py for the per-action table.
+    mode: Literal["autonomous", "semi_auto", "manual"]
