@@ -56,3 +56,10 @@ sim/sandbox/
 !.vscode/extensions.json
 .DS_Store
 Thumbs.db
+
+# --- Scratch output from the library notebooks in docs/notebooks/ ---
+# They write small demo files into the working directory when run locally.
+/detections.csv
+/detections.parquet
+/metric.png
+*_demo.onnx
