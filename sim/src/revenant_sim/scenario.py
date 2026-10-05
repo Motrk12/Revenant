@@ -431,7 +431,12 @@ def run_scenario(
 
 
 FIXTURES_DIR = Path(__file__).resolve().parents[2] / "fixtures"
-BEHAVIOUR_FIXTURE = FIXTURES_DIR / "behaviour_ransomware_smoke.json"
+# Two behavioural fixtures, because a feature vector only means something to the model trained on
+# it. The RanSAP one is a real recorded ransomware sequence and is preferred; the smoke one exists
+# for the synthetic pipeline, which learns different scales and scores the real sample as benign.
+BEHAVIOUR_FIXTURE_REAL = FIXTURES_DIR / "behaviour_ransomware_ransap.json"
+BEHAVIOUR_FIXTURE_SMOKE = FIXTURES_DIR / "behaviour_ransomware_smoke.json"
+BEHAVIOUR_FIXTURE = BEHAVIOUR_FIXTURE_SMOKE  # kept: older callers import this name
 
 
 # --------------------------------------------------------------------------- guardrail scenario
@@ -519,12 +524,17 @@ def run_guardrail_scenario(
 def default_behaviour_features() -> list[list[float]]:
     """The shipped behavioural sequence: a known ransomware-positive sample.
 
-    A feature vector only means something to the model that was trained on its shape, so rather than
-    inventing numbers this loads the committed fixture, whose provenance is recorded inside it. It
-    matches the **smoke** pipeline's 30x4 contract; for models trained on real RanSAP data, pass
-    ``--features-file`` with a sample of the right width.
+    A feature vector only means something to the model trained on its scales, so rather than
+    inventing numbers this loads a committed fixture whose provenance is recorded inside it.
+
+    Prefers the **RanSAP** fixture — a real recorded Sodinokibi sequence that the trained behaviour
+    model scores 0.9999 — and falls back to the synthetic one for the ``--smoke`` pipeline. The two
+    are not interchangeable: the smoke model learns different scales, and running the real sample
+    against it (or the reverse) produces a confident *benign* verdict and a scenario that fails for
+    the wrong reason. Pass ``--features-file`` to override.
     """
-    payload = json.loads(BEHAVIOUR_FIXTURE.read_text(encoding="utf-8"))
+    fixture = BEHAVIOUR_FIXTURE_REAL if BEHAVIOUR_FIXTURE_REAL.exists() else BEHAVIOUR_FIXTURE_SMOKE
+    payload = json.loads(fixture.read_text(encoding="utf-8"))
     return payload["values"]
 
 

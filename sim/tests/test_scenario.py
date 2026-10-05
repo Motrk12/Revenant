@@ -420,3 +420,39 @@ def test_the_guardrail_scenario_never_names_a_real_process_to_execute():
     assert scenario.CRITICAL_PROCESS_IMAGE == "lsass.exe"
     # every command the scenario collected was acked as simulated, never executed
     assert all(a["result"] == "simulated" for a in backend.acks)
+
+
+# --------------------------------------------------------------------------- behavioural fixtures
+def test_the_default_fixture_prefers_real_ransap_data():
+    """A feature vector only means something to the model trained on its scales. The smoke model and
+    the RanSAP model learn different ones, and using the wrong fixture produces a confident *benign*
+    verdict — a scenario that fails for the wrong reason."""
+    assert scenario.BEHAVIOUR_FIXTURE_REAL.exists(), "the real fixture should be committed"
+    values = scenario.default_behaviour_features()
+    payload = json.loads(scenario.BEHAVIOUR_FIXTURE_REAL.read_text(encoding="utf-8"))
+    assert values == payload["values"]
+
+
+def test_the_real_fixture_records_where_it_came_from():
+    payload = json.loads(scenario.BEHAVIOUR_FIXTURE_REAL.read_text(encoding="utf-8"))
+    provenance = payload["provenance"]
+    assert "RanSAP" in provenance["dataset"]
+    for field in ("config", "program", "family", "run", "recorded_at"):
+        assert provenance[field], f"{field} must be recorded so the sample can be traced back"
+    assert payload["scored"]["verdict"] == "ransomware"
+    assert payload["scored"]["threat_score"] >= 0.9
+
+
+def test_both_fixtures_match_the_models_input_contract():
+    for path in (scenario.BEHAVIOUR_FIXTURE_REAL, scenario.BEHAVIOUR_FIXTURE_SMOKE):
+        values = json.loads(path.read_text(encoding="utf-8"))["values"]
+        assert len(values) == 30, f"{path.name}: 30 one-second windows"
+        assert all(len(row) == 4 for row in values), f"{path.name}: 4 features per window"
+        assert all(isinstance(v, (int, float)) for row in values for v in row)
+
+
+def test_the_fixtures_are_distinct():
+    """If these ever converge, one of them is being regenerated against the wrong model."""
+    real = json.loads(scenario.BEHAVIOUR_FIXTURE_REAL.read_text(encoding="utf-8"))["values"]
+    smoke = json.loads(scenario.BEHAVIOUR_FIXTURE_SMOKE.read_text(encoding="utf-8"))["values"]
+    assert real != smoke

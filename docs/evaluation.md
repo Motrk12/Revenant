@@ -38,17 +38,17 @@ write-up.
 | --- | --- | --- |
 | `network` | CIC-IDS2017 (corrected) | **Real results**: accuracy 0.997, macro-F1 0.89, FPR 0.003, ROC-AUC 1.00 on 313,200 held-out flows. `web_attack` has too few samples to be reliable — say so in the write-up rather than quoting its F1. |
 | `static` | EMBER2024 | **Real results** on 270,537 held-out PE samples: accuracy 0.968, macro-F1 0.799, FPR 0.018, ROC-AUC 0.997. Trained on 418,140 samples, 2568 features. Read the per-class breakdown below before quoting it. |
-| `behaviour` | RanSAP | Downloading run-by-run via `datasets.ransap_fetch` (1495 runs, ~31 GB fetched, ~60 MB kept). Trains once that finishes. |
+| `behaviour` | RanSAP | **Real results** on 1,705 held-out sequences: accuracy 0.876, macro-F1 0.798, FPR 0.088, ROC-AUC 0.961. Trained on 13,425 sequences from all 1,495 runs. Read the analysis below — the benign class is adversarially hard by construction. |
 
 Neither needs a GPU — `models/gbm.py` is LightGBM on CPU, and `models/sequence.py` contains no
 device handling at all (a 30×4 GRU with a 32-unit hidden state trains on CPU in minutes). The real
 constraints are disk and RAM, which is why both datasets are fetched in pieces and truncated once
 their features are cached.
 
-**Until the behaviour run finishes, `ml/artifacts/behaviour/` is the `--smoke` model** — its card
-carries `"synthetic": true` and a 32-feature input shape, and its numbers must not appear in the
-report. `ml/reports/metrics.json` correctly marks the whole report `"synthetic": true` for that
-reason; check each model's own flag before quoting a figure.
+**All three models are now trained on real data.** `ml/reports/metrics.json` reports
+`"synthetic": false` with no warning — the flag that guards against quoting smoke numbers is clear
+for the first time. Check each model's own flag before quoting a figure anyway; a `--smoke` rebuild
+would set it again.
 
 ### What the static result actually says — read this before quoting 0.968
 
@@ -88,6 +88,63 @@ F1 is noisy — the same caveat that applies to `web_attack` in the network mode
 real endpoint that is far too many to act on directly, and it is exactly why the control unit has
 threshold bands (log / alert / respond) and guardrails rather than terminating on any positive.
 
+
+### What the behaviour result says — and why the benign class is the hard part
+
+| Class | F1 | Support |
+| --- | --- | --- |
+| `ransomware` | 0.924 | 1,467 |
+| `benign` | **0.673** | 238 |
+
+Confusion matrix (rows true, columns predicted — `benign`, `ransomware`):
+
+```
+benign      [ 217    21]
+ransomware  [ 190  1277]
+```
+
+Which gives: **ransomware recall 87.1%** (1,277 of 1,467 one-second window sequences caught, 190
+missed), **ransomware precision 98.4%**, and **8.8% of benign sequences wrongly flagged**.
+
+**The benign class is adversarially hard by construction, and this is the point worth making.**
+RanSAP's five benign programs are `aescrypt`, `excel`, `firefox`, `sdelete` and `zip` — and two of
+those are an **encryption tool** and a **secure-deletion tool**. AESCrypt writes high-entropy data
+over files on purpose; SDelete overwrites free space and files to destroy them. At the storage layer
+they produce the same signature ransomware does: sustained, high-volume, high-entropy writes. The
+dataset is therefore not asking "can you tell ransomware from idle?", it is asking "can you tell
+ransomware from software that legitimately encrypts and wipes?" — which is the question that
+actually matters on a real endpoint, and the reason 0.876 accuracy here is a more meaningful number
+than a higher one on an easier benign set would be.
+
+**Three limitations to state plainly:**
+
+1. **The test set is dominated by ransomware** — 1,467 sequences against 238 benign, because RanSAP
+   records many ransomware families and only five benign programs. Accuracy is therefore flattered
+   by the majority class, and macro-F1 (0.798) is the number to quote.
+2. **These are per-window judgements, not per-incident ones.** Each row is one 30-second sequence of
+   one-second windows. The control unit does not act on a single sequence: it compares the threat
+   score to the respond threshold, and the guardrails sit behind that. A per-window FPR of 8.8% is
+   not an 8.8% rate of false terminations, and the report must not present it as one.
+3. **Five benign programs is a narrow slice of real desktop behaviour.** Nothing here resembles a
+   compiler, a game installer, a backup run or a video export. The honest claim is that the model
+   separates ransomware from encryption-like benign tooling on this dataset — not that it has been
+   shown safe on a general workstation.
+
+### The three models together
+
+| Model | What it answers | macro-F1 | ROC-AUC | Its weak spot |
+| --- | --- | --- | --- | --- |
+| `static` | is this file malicious? | 0.799 | 0.997 | separating ransomware from other malware (F1 0.46) |
+| `network` | is this traffic an intrusion? | 0.888 | 1.000 | `web_attack`, 5 test samples (F1 0.16) |
+| `behaviour` | is something encrypting files right now? | 0.798 | 0.961 | benign encryption tools (benign F1 0.67) |
+
+Read together they support the design rather than undermine it. `static` is strong at "malicious or
+not" and weak at "which kind" — so it should raise, not conclude. `behaviour` is the one that answers
+the question the project is named for, and it does so while being tested against the hardest honest
+benign set the data offers. Neither model is asked to carry a decision alone: the control unit's
+threshold bands, the critical-process allow-list and the rate limit all sit between a score and an
+irreversible action.
+
 ---
 
 ## 2. Operational metrics
@@ -97,17 +154,18 @@ recovery orchestrator actually wrote. These are measurements, not configured val
 
 ### First real run — 2026-10-05
 
-The end-to-end scenario (`make e2e`) was run against a live backend and vault: 8 victim files backed
-up to the vault, damaged by the sandboxed encryptor, detected, responded to, and recovered. It
-passed every check, with 8/8 files restored **byte-identical** to their baseline.
+The end-to-end scenario (`make e2e`) was run against a live backend and vault, **with all three
+models trained on real data**: 8 victim files backed up to the vault, damaged by the sandboxed
+encryptor, detected, responded to, and recovered. It passed every check, with 8/8 files restored
+**byte-identical** to their baseline and hash-verified.
 
 | | Measured |
 | --- | --- |
-| Detection score / verdict | 0.981 → `ransomware`, technique **T1486** |
-| Decide and sign a response (`detection_to_command`) | **9.5 ms** |
-| Command → agent collected it (`command_to_delivery`) | mean 77 ms, max 108 ms |
-| Command → acknowledged (`command_to_ack`) | mean 244 ms, p95 314 ms, max 324 ms |
-| **Incident opened → last file back (`incident_to_last_restore_ack`)** | **0.424 s** |
+| Detection score / verdict | **1.000** → `ransomware`, technique **T1486** |
+| Decide and sign a response (`detection_to_command`) | **11.9 ms** |
+| Command → agent collected it (`command_to_delivery`) | mean 76 ms, p95 104 ms |
+| Command → acknowledged (`command_to_ack`) | mean 190 ms, p95 226 ms |
+| **Incident opened → last file back (`incident_to_last_restore_ack`)** | **0.327 s** |
 | Autonomy rate | 1.0 (10 of 10 command-bearing actions issued without approval, `autonomous` mode) |
 | Recovery | 8/8 restored, **8/8 hash-verified**, 0 `hash_mismatch`, 0 `no_clean_version` |
 | Audit chain | **verified**, 11 entries, 11 chained |
@@ -121,9 +179,13 @@ and hash-verified in under half a second.** That is the loop the project exists 
    scenario stands in for the agent and collects commands immediately rather than waiting on
    `command_poll_seconds`. The delivery and ack figures are therefore a *floor*; the two-machine
    run over the router is the one to quote as the real result.
-2. **The detector driving it was the `--smoke` behaviour model.** The 0.981 score measures nothing
-   about detection quality — the scenario exercises the *pipeline* (detect → decide → sign → execute
-   → restore → verify), not the model. Re-run it once the real behaviour model is trained.
+2. **The detection is real, the attack is simulated.** The run above uses the RanSAP-trained
+   behaviour model and a fixture that is a *real recorded Sodinokibi write sequence*
+   (`sim/fixtures/behaviour_ransomware_ransap.json`), which the model scores 1.000 — so this is no
+   longer a smoke model agreeing with synthetic numbers. What is still simulated is the attack
+   itself: the sandboxed encryptor damages the files, and the scenario stands in for the agent.
+   The model is reacting to genuine recorded ransomware behaviour, not to the encryptor it is
+   running beside.
 3. **n = 1 incident, 8 files.** These are single-run timings, not a distribution. Repeat the run
    before putting min/p95/max in a table that implies one.
 4. **The guardrails did not fire in *this* run, because nothing triggered them.**

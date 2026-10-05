@@ -145,15 +145,21 @@ travel with these numbers, is in [`docs/evaluation.md`](docs/evaluation.md).
 | --- | --- | --- | --- | --- | --- |
 | `network` | 313,200 held-out flows | 0.997 | 0.888 | 0.003 | 1.00 |
 | `static` | 270,537 held-out PE samples | 0.968 | 0.799 | 0.018 | 0.997 |
-| `behaviour` | — | *pending the RanSAP download* | | | |
+| `behaviour` | 1,705 held-out sequences | 0.876 | 0.798 | 0.088 | 0.961 |
 
-**Read the per-class breakdown before quoting either headline.** Accuracy flatters both and macro-F1
+**Read the per-class breakdown before quoting any headline.** Accuracy flatters both and macro-F1
 is the honest number, because each model has a class with too few test samples to be reliable —
 `web_attack` for `network` (F1 0.16 on 5 samples), and `ransomware` for `static` (F1 0.46 on 964).
 The `static` errors are almost entirely ransomware-vs-malware confusion rather than anything being
 called benign: of 964 ransomware samples only 7 were missed as benign. That is an argument for the
 architecture rather than a weakness to hide — static features describe what a file *is*, and the
 `behaviour` model is what answers whether something is encrypting files *right now*.
+
+`behaviour` looks the weakest on paper and is the most interesting: RanSAP's "benign" programs
+include **AESCrypt and SDelete**, an encryption tool and a secure-deletion tool, which produce the
+same high-entropy write storm ransomware does. It is being asked to separate ransomware from
+software that legitimately encrypts and wipes — the question that actually matters on an endpoint —
+and it catches 87% of ransomware windows at 98% precision.
 
 **Operational results** from a live end-to-end run: detection to the last damaged file restored and
 hash-verified in **0.424 s**, 8/8 files recovered byte-identical, audit chain verified. Both
@@ -177,7 +183,7 @@ The project is built in the phases below. Status: ✅ done · 🚧 in progress �
 | **P6** | Operator dashboard: endpoints, alerts, incident timeline, mode switch, approvals, metrics | ✅ | React dashboard (web, by IP) + component tests |
 | **P7** | Network intrusion detection: real flow extraction, response actions, ATT&CK mapping | ✅ | flow extractor + block-source response + ATT&CK, tests |
 | **P8** | Safe test harness: simulators + one-command end-to-end scenario (sandbox-guarded) | ✅ | sandbox guard + 5 simulators + `make e2e` scenario + 53 tests |
-| **P9** | Evaluation: model + operational metrics, ATT&CK & NIST CSF tables, Defender comparison | 🚧 | [`docs/evaluation.md`](docs/evaluation.md) + `/api/v1/metrics/operational`; `network` and `static` results real, operational metrics and guardrails measured. Left: `behaviour` (pending the RanSAP download) and the Defender comparison, which needs both machines |
+| **P9** | Evaluation: model + operational metrics, ATT&CK & NIST CSF tables, Defender comparison | 🚧 | [`docs/evaluation.md`](docs/evaluation.md) + `/api/v1/metrics/operational`; **all three models trained on real data**, operational metrics and guardrails measured against a live stack. Left: the Defender comparison and a two-machine latency run, which need both machines |
 | — | Housekeeping: gitignore folder-copies & dataset downloads | ✅ | `8b8295d` |
 
 Each phase has an **acceptance check** it must pass before the next begins (kept in the team's build
