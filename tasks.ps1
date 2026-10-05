@@ -4,7 +4,7 @@
 #   powershell -ExecutionPolicy Bypass -File .\tasks.ps1 <target>
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('help', 'setup', 'run-backend', 'run-dashboard', 'gen-certs', 'test', 'test-docker', 'e2e', 'train', 'eval')]
+    [ValidateSet('help', 'setup', 'run-backend', 'run-dashboard', 'gen-certs', 'test', 'test-docker', 'e2e', 'e2e-guardrails', 'train', 'eval')]
     [string]$Task = 'help'
 )
 
@@ -52,7 +52,7 @@ function Get-GitBash {
 }
 
 switch ($Task) {
-    'help' { Write-Host 'targets: setup run-backend run-dashboard gen-certs test test-docker e2e train eval' }
+    'help' { Write-Host 'targets: setup run-backend run-dashboard gen-certs test test-docker e2e e2e-guardrails train eval' }
     'setup' {
         New-EnvFile
         Invoke-Checked 'py' @('-3.11', '-m', 'venv', '.venv')
@@ -97,6 +97,13 @@ switch ($Task) {
         New-EnvFile
         $env:SANDBOX = '1'
         Invoke-Checked $VenvPy @('-m', 'revenant_sim.scenario', '--vault-token', (Get-EnvValue 'VAULT_AGENT_TOKEN'))
+    }
+    'e2e-guardrails' {
+        # Prove the guardrails fire rather than only asserting them: a confident detection naming a
+        # critical Windows process must issue no terminate, and a sustained burst must hit the
+        # per-endpoint rate limit. Needs the backend only - no vault, so no token.
+        $env:SANDBOX = '1'
+        Invoke-Checked $VenvPy @('-m', 'revenant_sim.scenario', '--mode', 'guardrails')
     }
     'train' {
         # Pass SMOKE=1 in the environment for synthetic data (no dataset downloads).

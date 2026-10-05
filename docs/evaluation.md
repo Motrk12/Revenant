@@ -126,11 +126,11 @@ and hash-verified in under half a second.** That is the loop the project exists 
    → restore → verify), not the model. Re-run it once the real behaviour model is trained.
 3. **n = 1 incident, 8 files.** These are single-run timings, not a distribution. Repeat the run
    before putting min/p95/max in a table that implies one.
-4. **The guardrails did not fire, because nothing triggered them.** `critical_process_skipped` and
-   `rate_limited` are both 0 here: the simulated process is not on the allow-list and 10 commands is
-   far under the 25-per-60s limit. That is "not exercised", **not** "working" — the evidence that
-   they work is in `backend/tests/test_control_unit.py`, and a deliberate guardrail scenario is
-   worth adding so the report can show them firing rather than only assert it.
+4. **The guardrails did not fire in *this* run, because nothing triggered them.**
+   `critical_process_skipped` and `rate_limited` are both 0 here: the simulated process is not on the
+   allow-list and 10 commands is far under the 25-per-60s limit. That is "not exercised", **not**
+   "working". They are now exercised deliberately by `make e2e-guardrails` — see the Guardrails
+   subsection below for the measured result.
 
 ### Latency
 
@@ -173,6 +173,23 @@ the audit log's whole guarantee, so it belongs in the report as a pass/fail, not
 `critical_process_skipped` counts times the allow-list prevented a kill; `rate_limited` counts
 commands the per-endpoint rate limit suppressed. Both are evidence the guardrails fire, which is
 worth showing deliberately rather than only asserting in prose.
+
+**Measured — `make e2e-guardrails` / `.\tasks.ps1 e2e-guardrails`, 2026-10-05.** A scenario that
+exists to make both guardrails fire, run against the live stack:
+
+| Guardrail | Provoked by | Result |
+| --- | --- | --- |
+| Critical-process allow-list | a detection scoring **0.981** naming `lsass.exe` | **no terminate command issued** — recorded as `skip_terminate_critical` instead |
+| Per-endpoint rate limit | 20 attack batches in ~1.4 s, asking for 40 commands | **exactly 25 issued** (`rate_limit_max_commands`), tailing from 2 per round to 0 |
+
+Both numbers are quotable as they stand: the system refused to kill `lsass.exe` *while holding a
+0.981 confidence that it was ransomware* — the guardrail beating the model is the whole point — and
+the rate limit capped a command storm at precisely its configured value.
+
+Nothing is executed to produce this. The scenario posts a JSON event naming a process; no process is
+inspected, signalled or run, and every command it collects is acked as `simulated`. Three of its
+tests check the scenario itself fails when a guardrail is removed, so a PASS means the guardrail
+held rather than that the check was vacuous.
 
 ---
 

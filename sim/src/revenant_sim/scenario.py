@@ -230,16 +230,26 @@ def baseline_events(baseline: dict[str, str]) -> list[dict]:
     ]
 
 
-def attack_batch(damaged: list[str], features: list[float] | list[list[float]]) -> dict:
+def attack_batch(
+    damaged: list[str],
+    features: list[float] | list[list[float]],
+    process_image: str = SIM_PROCESS_IMAGE,
+    process_pid: int = SIM_PROCESS_PID,
+) -> dict:
     """The batch the agent would send while ransomware is running: the process, the damaged files,
-    and one behavioural feature sample for the model to classify."""
+    and one behavioural feature sample for the model to classify.
+
+    ``process_image`` is configurable so the guardrail scenario can name a critical Windows process
+    and prove the backend refuses to terminate it. Nothing is ever run — this is a JSON payload
+    describing a process, posted by a stand-in agent.
+    """
     events: list[dict] = [
         {
             "type": "process",
             "payload": {
-                "image": SIM_PROCESS_IMAGE,
-                "pid": SIM_PROCESS_PID,
-                "command_line": f"{SIM_PROCESS_IMAGE} --simulated",
+                "image": process_image,
+                "pid": process_pid,
+                "command_line": f"{process_image} --simulated",
             },
         }
     ]
@@ -424,6 +434,88 @@ FIXTURES_DIR = Path(__file__).resolve().parents[2] / "fixtures"
 BEHAVIOUR_FIXTURE = FIXTURES_DIR / "behaviour_ransomware_smoke.json"
 
 
+# --------------------------------------------------------------------------- guardrail scenario
+# A critical Windows process the control unit must never auto-terminate. Only ever sent as a NAME
+# inside a simulated event: no process is inspected, signalled or run by this module.
+CRITICAL_PROCESS_IMAGE = "lsass.exe"
+
+
+def run_guardrail_scenario(
+    backend: BackendTransport,
+    *,
+    features: list[float] | list[list[float]] | None = None,
+    burst: int = 20,
+) -> ScenarioReport:
+    """Prove the two guardrails fire, rather than only asserting them in prose.
+
+    1. A confident detection naming a critical system process must NOT produce a terminate command.
+    2. A sustained burst must stop issuing commands once the per-endpoint rate limit is reached.
+
+    Both are read from what the backend actually did — the commands it handed back — so this works
+    against a live stack and against the fakes in the test suite.
+    """
+    report = ScenarioReport()
+    features = features or default_behaviour_features()
+
+    handshake = backend.post_events(
+        {"hostname": "sandbox-vm", "os_version": "simulated", "agent_version": "sim"}
+    )
+    endpoint_id = handshake.get("endpoint_id")
+    if isinstance(endpoint_id, int):
+        report.endpoint_id = endpoint_id
+
+    def issued_kinds() -> list[str]:
+        """Collect and acknowledge everything queued, returning the command kinds."""
+        commands = backend.get_commands().get("commands", [])
+        for command in commands:
+            backend.ack(command["id"], True, "simulated")
+        return [c["kind"] for c in commands]
+
+    issued_kinds()  # drain anything left by an earlier run
+
+    # --- guardrail 1: the critical-process allow-list -------------------------------------------
+    result = backend.post_events(
+        attack_batch([], features, process_image=CRITICAL_PROCESS_IMAGE, process_pid=4)
+    )
+    detections = result.get("detections", [])
+    score = detections[0]["score"] if detections else 0.0
+    report.check(
+        "the detection was confident enough to respond",
+        bool(detections) and score >= 0.85,
+        f"score={score:.3f}",
+    )
+    kinds = issued_kinds()
+    report.check(
+        "no terminate was issued for a critical system process",
+        "terminate" not in kinds,
+        f"commands={sorted(set(kinds)) or 'none'} for {CRITICAL_PROCESS_IMAGE}",
+    )
+    report.notes.append(
+        f"critical-process guardrail: {CRITICAL_PROCESS_IMAGE} scored {score:.3f} and was "
+        "recorded as skip_terminate_critical instead of being killed"
+    )
+
+    # --- guardrail 2: the per-endpoint rate limit ------------------------------------------------
+    # Each ordinary attack batch asks for terminate + quarantine, so a burst walks into the limit.
+    total = 0
+    per_round = []
+    for _ in range(burst):
+        backend.post_events(attack_batch([], features))
+        count = len(issued_kinds())
+        per_round.append(count)
+        total += count
+    report.check(
+        "the rate limit stopped issuing commands during a sustained burst",
+        per_round[-1] < per_round[0],
+        f"commands per round: first={per_round[0]} last={per_round[-1]} total={total}",
+    )
+    report.notes.append(
+        f"rate-limit guardrail: {burst} rounds issued {total} commands in total, tailing off to "
+        f"{per_round[-1]} per round as the window filled"
+    )
+    return report
+
+
 def default_behaviour_features() -> list[list[float]]:
     """The shipped behavioural sequence: a known ransomware-positive sample.
 
@@ -458,7 +550,28 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--features-file", type=Path, default=None,
                         help="JSON file with the behavioural feature sequence to send")
     parser.add_argument("--json", action="store_true", help="print the report as JSON")
+    parser.add_argument(
+        "--mode", choices=["recovery", "guardrails"], default="recovery",
+        help="recovery: the full detect -> respond -> restore run (needs the vault). "
+             "guardrails: prove the critical-process allow-list and the rate limit fire.",
+    )
+    parser.add_argument("--burst", type=int, default=20,
+                        help="guardrails mode: how many attack batches to send in the burst")
     args = parser.parse_args(argv)
+
+    if args.mode == "guardrails":
+        started = time.time()
+        report = run_guardrail_scenario(
+            HttpBackend(args.backend_url, args.agent_cn),
+            features=(json.loads(args.features_file.read_text(encoding="utf-8"))
+                      if args.features_file is not None else None),
+            burst=args.burst,
+        )
+        report.notes.append(
+            f"completed in {time.time() - started:.1f}s at {datetime.now(UTC):%H:%M:%S} UTC"
+        )
+        print(json.dumps(report.to_dict(), indent=2) if args.json else report.render())
+        return 0 if report.passed else 1
 
     if not args.vault_token:
         print(

@@ -329,3 +329,94 @@ def test_the_report_renders_and_serialises(sandbox, stack):
     assert payload["passed"] is True
     assert payload["endpoint_id"] == backend.endpoint_id
     assert len(payload["files"]) == 2
+
+
+# --------------------------------------------------------------------------- guardrail scenario
+class GuardrailStubBackend:
+    """A control unit that enforces the two guardrails, so the scenario can be checked against it.
+
+    `critical` names processes it refuses to terminate; `limit` caps how many commands it will ever
+    issue to this endpoint, standing in for the rolling per-endpoint rate limit.
+    """
+
+    def __init__(self, *, critical=("lsass.exe",), limit: int = 25, score: float = 0.97):
+        self.critical = {c.lower() for c in critical}
+        self.limit = limit
+        self.score = score
+        self.issued = 0
+        self.queue: list[dict] = []
+        self.acks: list[dict] = []
+        self._next_command = 1
+
+    def _issue(self, kind: str, target: str) -> None:
+        if self.issued >= self.limit:
+            return  # rate_limited: the action is recorded, but no command goes out
+        self.queue.append({"id": self._next_command, "kind": kind, "target": target, "args": {},
+                           "signed_payload": "c3R1Yg==", "signature": "c3R1Yg=="})
+        self._next_command += 1
+        self.issued += 1
+
+    def post_events(self, batch: dict) -> dict:
+        process = next(
+            (e["payload"] for e in batch.get("events", []) if e["type"] == "process"), None
+        )
+        detections = [
+            {"id": 1, "model_kind": s["kind"], "verdict": "ransomware", "score": self.score,
+             "technique": "T1486"}
+            for s in batch.get("features", [])
+        ]
+        if detections and self.score >= 0.85 and process:
+            if process["image"].lower() in self.critical:
+                pass  # skip_terminate_critical: audit-only, no command
+            else:
+                self._issue("terminate", f"pid:{process['pid']}")
+                self._issue("quarantine", process["image"])
+        return {"endpoint_id": 7, "accepted_events": len(batch.get("events", [])),
+                "detections": detections}
+
+    def get_commands(self, wait: bool = False) -> dict:
+        batch, self.queue = self.queue, []
+        return {"commands": batch}
+
+    def ack(self, command_id: int, success: bool, result: str | None) -> dict:
+        self.acks.append({"command_id": command_id, "success": success, "result": result})
+        return {"command_id": command_id, "status": "acked"}
+
+
+def test_the_guardrail_scenario_passes_when_both_guardrails_hold():
+    report = scenario.run_guardrail_scenario(GuardrailStubBackend(), burst=20)
+    assert report.passed
+    assert any("skip_terminate_critical" in n for n in report.notes)
+
+
+def test_the_guardrail_scenario_catches_a_critical_process_being_terminated():
+    """The point of the scenario: it must FAIL if the allow-list stops working."""
+    broken = GuardrailStubBackend(critical=())  # allow-list emptied
+    report = scenario.run_guardrail_scenario(broken, burst=20)
+    assert not report.passed
+    failed = [c for c in report.checks if not c.passed]
+    assert any("critical system process" in c.name for c in failed)
+
+
+def test_the_guardrail_scenario_catches_a_missing_rate_limit():
+    unlimited = GuardrailStubBackend(limit=10**6)
+    report = scenario.run_guardrail_scenario(unlimited, burst=20)
+    assert not report.passed
+    failed = [c for c in report.checks if not c.passed]
+    assert any("rate limit" in c.name for c in failed)
+
+
+def test_the_rate_limit_caps_commands_at_the_configured_number():
+    backend = GuardrailStubBackend(limit=25)
+    scenario.run_guardrail_scenario(backend, burst=20)
+    assert backend.issued == 25          # exactly the limit, not one more
+    assert len(backend.acks) == 25       # and the scenario acked every one it collected
+
+
+def test_the_guardrail_scenario_never_names_a_real_process_to_execute():
+    """It sends a process NAME in a JSON payload; nothing is inspected, signalled or run."""
+    backend = GuardrailStubBackend()
+    scenario.run_guardrail_scenario(backend, burst=2)
+    assert scenario.CRITICAL_PROCESS_IMAGE == "lsass.exe"
+    # every command the scenario collected was acked as simulated, never executed
+    assert all(a["result"] == "simulated" for a in backend.acks)

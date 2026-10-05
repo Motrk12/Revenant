@@ -54,7 +54,26 @@ make gen-certs                 # once: CA, backend cert, Ed25519 signing key
 make train SMOKE=1             # once: export ONNX models the inference host can load
 REVENANT_DEV_TRUST_CN_HEADER=1 make run-backend    # stack up, in dev-identity mode
 make e2e                       # the scenario
+make e2e-guardrails            # prove the guardrails fire (backend only, no vault token)
 ```
+
+### The guardrail scenario
+
+`make e2e-guardrails` (`.	asks.ps1 e2e-guardrails`) exists so the report can *show* the two
+guardrails working rather than only assert them:
+
+1. A detection confident enough to respond, naming a **critical Windows process**, must produce
+   **no terminate command** — the control unit records `skip_terminate_critical` instead.
+2. A sustained burst must stop issuing commands once the per-endpoint rate limit is reached.
+
+Measured against the live stack: `lsass.exe` scored 0.981 and received no commands at all, and 20
+batches asking for 40 commands were capped at exactly 25. The guardrail beating a 0.981-confidence
+detection is the point — a model is allowed to be wrong, the allow-list is not.
+
+It needs the backend only, not the vault, so it takes no token. **Nothing is executed:** the
+scenario posts a JSON event *naming* a process; no process is inspected, signalled or run, and every
+command it collects is acked as `simulated`. Its tests check that the scenario itself fails when a
+guardrail is removed, so a PASS means the guardrail held rather than that the check was vacuous.
 
 `REVENANT_DEV_TRUST_CN_HEADER=1` is needed because the scenario has no client certificate, so it
 supplies its identity in the `X-Client-Cert-CN` header. That flag defaults to off and **must stay

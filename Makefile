@@ -11,10 +11,10 @@ PYTHON ?= python3.11
 VENV_PY := .venv/bin/python
 endif
 
-.PHONY: help setup run-backend run-dashboard gen-certs test test-docker e2e train eval
+.PHONY: help setup run-backend run-dashboard gen-certs test test-docker e2e-guardrails e2e train eval
 
 help:
-	@echo "targets: setup run-backend run-dashboard gen-certs test test-docker e2e train eval"
+	@echo "targets: setup run-backend run-dashboard gen-certs test test-docker e2e e2e-guardrails train eval"
 
 setup: infra/.env
 	$(PYTHON) -m venv .venv
@@ -61,6 +61,12 @@ test-docker: infra/.env
 e2e: infra/.env
 	SANDBOX=1 $(VENV_PY) -m revenant_sim.scenario \
 	  --vault-token "$$(grep -E '^VAULT_AGENT_TOKEN=' infra/.env | cut -d= -f2)"
+
+# Prove the guardrails fire rather than only asserting them: a confident detection naming a critical
+# Windows process must issue no terminate, and a sustained burst must hit the per-endpoint rate
+# limit. Needs the backend only - no vault, so no token.
+e2e-guardrails:
+	SANDBOX=1 $(VENV_PY) -m revenant_sim.scenario --mode guardrails
 
 # Train the ONNX models and evaluate them. Pass SMOKE=1 to use synthetic data (no downloads);
 # otherwise the real datasets must be present in ml/data (see ml/DATASETS.md).
