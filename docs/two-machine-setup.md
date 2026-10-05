@@ -104,6 +104,57 @@ the machine can reach.
 
 ---
 
+## 2.5 · Option: a VM on this laptop instead of a second physical machine
+
+A Windows VM in VMware Workstation on the laptop is a legitimate way to run this, and it is the
+safer one — the agent terminates processes and deletes files for real, and a VM gives you a snapshot
+to roll back to.
+
+**Use the host-only adapter.** In the VM's settings, Network Adapter → *Host-only (VMnet1)*, and
+remove or disable any NAT/Bridged adapter. Host-only means the VM can reach this laptop and nothing
+else: no internet, no access to the rest of the house network. That is what "offline VM" means here.
+
+It also changes the address the agent dials. On host-only the laptop is **not** `192.168.1.3` — that
+is the physical LAN, which the VM cannot see. The laptop answers on its VMnet1 address:
+
+```powershell
+Get-NetIPAddress -AddressFamily IPv4 | Where-Object InterfaceAlias -match 'VMnet|Host-Only'
+```
+
+Typically `192.168.188.1` for VMnet1. Issue the certificate for that address (listing several is
+fine, so one certificate serves both the VM test now and a real second machine later):
+
+```bash
+BACKEND_HOSTS="DNS:localhost,IP:127.0.0.1,IP:192.168.188.1,IP:192.168.1.3" FORCE=1   bash infra/gen-certs/gen-certs.sh
+.	asks.ps1 agent-bundle        # then give it the VMnet1 address
+```
+
+**The firewall rules must cover the host-only network.** Windows usually classifies VMnet1 as a
+*Public* network, and the default rules are least permissive there — this is the most common reason
+the agent sees nothing while everything looks healthy on the laptop:
+
+```powershell
+New-NetFirewallRule -DisplayName "Revenant agent API (VM)" -Direction Inbound -LocalPort 8443 `
+  -Protocol TCP -Action Allow -Profile Any -RemoteAddress 192.168.188.0/24
+New-NetFirewallRule -DisplayName "Revenant vault (VM)" -Direction Inbound -LocalPort 8100 `
+  -Protocol TCP -Action Allow -Profile Any -RemoteAddress 192.168.188.0/24
+```
+
+**Getting the bundle in** without a network: a VMware shared folder, drag-and-drop with VMware Tools
+installed, or mount `dist/agent-bundle` as an ISO. Any of these is fine in a lab; the "USB stick, not
+the network" rule is about not sending certificates across an untrusted network, and a shared folder
+from the host is not one.
+
+**Take a snapshot before the first simulator run**, with the agent installed and connected but
+nothing attacked yet. Rolling back is much faster than rebuilding, and you will want to run the
+scenario more than once.
+
+**One honest limitation for the report.** A VM on the same laptop is two operating systems with real
+network separation and real mutual TLS — the security boundary is genuine. It is *not* two physical
+machines on a switch, so the latency figures it produces are still not the real-network numbers. Say
+"host-only VM" rather than "two machines" when quoting them, or run the final timing pass against a
+second physical PC.
+
 ## 3 · On the PC
 
 Put the three copied files in `certs/` beside the agent, then edit `appsettings.json`:
