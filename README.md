@@ -161,10 +161,14 @@ same high-entropy write storm ransomware does. It is being asked to separate ran
 software that legitimately encrypts and wipes — the question that actually matters on an endpoint —
 and it catches 87% of ransomware windows at 98% precision.
 
-**Operational results** from a live end-to-end run: detection to the last damaged file restored and
-hash-verified in **0.424 s**, 8/8 files recovered byte-identical, audit chain verified. Both
-guardrails demonstrated firing (`make e2e-guardrails`): a critical process scoring 0.981 received no
-terminate command, and a command burst was capped at exactly the configured 25.
+**Operational results** over **ten consecutive end-to-end runs**, all passing: detection to the last
+damaged file restored and hash-verified in a median of **0.476 s** (min 0.340 s, max 0.518 s), with
+**80/80 files recovered byte-identical and hash-verified**, zero mismatches, and the audit chain
+verified across all 110 entries. Deciding and signing a response takes a median of 12 ms.
+
+Both guardrails are demonstrated firing by their own scenario (`make e2e-guardrails`): a critical
+process scoring 0.981 received no terminate command, and a command burst was capped at exactly the
+configured 25.
 
 ---
 

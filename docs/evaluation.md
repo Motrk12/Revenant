@@ -154,21 +154,39 @@ recovery orchestrator actually wrote. These are measurements, not configured val
 
 ### First real run — 2026-10-05
 
-The end-to-end scenario (`make e2e`) was run against a live backend and vault, **with all three
-models trained on real data**: 8 victim files backed up to the vault, damaged by the sandboxed
-encryptor, detected, responded to, and recovered. It passed every check, with 8/8 files restored
-**byte-identical** to their baseline and hash-verified.
+The end-to-end scenario (`make e2e`) was run against a live backend and vault **ten times**, with
+all three models trained on real data. Each run backs 8 victim files into the vault, damages them
+with the sandboxed encryptor, and must detect, respond and recover. Every file was restored
+**byte-identical** to its baseline and hash-verified.
+
+**Ten consecutive runs**, 80 files in total. Every run passed every check.
+
+| Latency | n | min | median | mean | p95 | max |
+| --- | --- | --- | --- | --- | --- | --- |
+| Decide and sign a response | 100 | 2 ms | **12 ms** | 13 ms | 23 ms | 29 ms |
+| Command → agent collected it | 180 | 10 ms | 139 ms | 118 ms | 189 ms | 203 ms |
+| Command → acknowledged | 180 | 119 ms | 301 ms | 285 ms | 370 ms | 376 ms |
+| **Incident opened → last file back** | 10 | 340 ms | **476 ms** | 474 ms | 518 ms | 518 ms |
 
 | | Measured |
 | --- | --- |
-| Detection score / verdict | **1.000** → `ransomware`, technique **T1486** |
-| Decide and sign a response (`detection_to_command`) | **11.9 ms** |
-| Command → agent collected it (`command_to_delivery`) | mean 76 ms, p95 104 ms |
-| Command → acknowledged (`command_to_ack`) | mean 190 ms, p95 226 ms |
-| **Incident opened → last file back (`incident_to_last_restore_ack`)** | **0.327 s** |
-| Autonomy rate | 1.0 (10 of 10 command-bearing actions issued without approval, `autonomous` mode) |
-| Recovery | 8/8 restored, **8/8 hash-verified**, 0 `hash_mismatch`, 0 `no_clean_version` |
-| Audit chain | **verified**, 11 entries, 11 chained |
+| Runs passed | **10 / 10** |
+| Detection score / verdict | **0.9999** → `ransomware`, technique **T1486**, on all ten |
+| Autonomy rate | 1.0 — 100 of 100 command-bearing actions issued without approval |
+| Recovery | **80/80 restored and 80/80 hash-verified**, 0 `hash_mismatch`, 0 `no_clean_version` |
+| Audit chain | **verified across 110 entries**, all chained |
+| Guardrails | 0 `rate_limited`, 0 `critical_process_skipped` — see below |
+
+Two things to read carefully before quoting the table. The **detection score is identical on every
+run** because the model is deterministic and every run sends the same fixture; the variation being
+measured is in the *system*, not the detector. And **p95 equals max for the 10-sample series**, which
+is what a p95 does at n=10 — that column is only meaningful for the 100- and 180-sample rows.
+
+The runs were spaced 66 seconds apart on purpose. Each scenario issues 18 commands against a limit
+of 25 per 60 seconds, so back-to-back runs would be throttled by the rate limit and the later ones
+would fail their restore checks. Waiting keeps the real configured guardrail in force rather than
+measuring a system with its safety turned off — which is why `rate_limited` reads 0 here and the
+guardrails get their own scenario below.
 
 The headline for the report is the last-but-two row: **detection to the last damaged file restored
 and hash-verified in under half a second.** That is the loop the project exists to demonstrate.
@@ -186,8 +204,9 @@ and hash-verified in under half a second.** That is the loop the project exists 
    itself: the sandboxed encryptor damages the files, and the scenario stands in for the agent.
    The model is reacting to genuine recorded ransomware behaviour, not to the encryptor it is
    running beside.
-3. **n = 1 incident, 8 files.** These are single-run timings, not a distribution. Repeat the run
-   before putting min/p95/max in a table that implies one.
+3. **n = 10 incidents, 80 files** — enough for a median, not enough for a tail. The p95 on the
+   per-incident series is pinned to the maximum at this sample size, and all ten runs happened on
+   one machine within about eleven minutes, so nothing here captures day-to-day variance.
 4. **The guardrails did not fire in *this* run, because nothing triggered them.**
    `critical_process_skipped` and `rate_limited` are both 0 here: the simulated process is not on the
    allow-list and 10 commands is far under the 25-per-60s limit. That is "not exercised", **not**
