@@ -26,6 +26,13 @@ WRITE_CSV = "ata_write.csv"
 WRITE_ZIP = "ata_write.zip"
 _WRITE_COLUMNS = ["sec", "nsec", "lba", "size", "entropy", "entropy2"]
 
+# The write side of RanSAP is ~31 GB, so the fetcher (ransap_fetch.py) computes a run's window
+# features, caches them, then truncates the raw trace to a small studyable sample and drops this
+# marker beside it. `discover()` still finds the run and `trace_windows()` still serves the cache —
+# but reading a truncated trace must FAIL, or a cleared cache would silently train the behaviour
+# model on a fraction of each recording and report metrics for it. See ml/DATASETS.md.
+TRUNCATED_MARKER = ".truncated"
+
 BENIGN_PROGRAMS = frozenset({"aescrypt", "excel", "firefox", "sdelete", "zip"})
 FEATURES = (
     "write_ops_log",  # log1p(write operations per second)
@@ -35,6 +42,10 @@ FEATURES = (
 )
 HIGH_ENTROPY = 0.9
 _RUN_RE = re.compile(r"^(?P<program>.+)-(?P<ts>\d{8}_\d{2}-\d{2}-\d{2})$")
+
+
+class TruncatedTrace(RuntimeError):
+    """Raised when a run's full write trace was deleted and its window cache is gone too."""
 
 
 @dataclass(frozen=True)
@@ -100,6 +111,12 @@ def read_writes(trace_dir: Path) -> pd.DataFrame:
     source = write_trace_path(trace_dir)
     if source is None:
         raise FileNotFoundError(f"no {WRITE_CSV} or {WRITE_ZIP} in {trace_dir}")
+    if (trace_dir / TRUNCATED_MARKER).exists():
+        raise TruncatedTrace(
+            f"{trace_dir} holds only a sample of its write trace (the full file was deleted to "
+            f"save disk) and its window cache is missing. Re-fetch it:\n"
+            f"  python -m revenant_ml.datasets.ransap_fetch fetch --only {trace_dir.name}"
+        )
     read_kwargs = dict(header=None, names=_WRITE_COLUMNS, usecols=[0, 1, 2, 3, 4])
     if source.suffix == ".zip":
         with zipfile.ZipFile(source) as archive:

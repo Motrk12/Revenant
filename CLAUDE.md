@@ -9,6 +9,10 @@ attacker cannot reach.
 - Windows-only protected endpoint; one native Windows agent (.NET 8 worker service).
 - Autonomous response above a confidence threshold, with a hash-chained audit log and a
   manual-approval mode for high-impact actions. A critical-process allow-list is never auto-killed.
+  Three modes exist (`autonomous`, `semi_auto`, `manual`) and the mode/action table lives in exactly
+  one place, `backend/services/policy.py`, on one rule: everything reversible happens immediately,
+  only irreversible destruction (`delete`) waits for a human. An unrecognised mode must fail to the
+  most cautious behaviour — never silently authorise destruction.
 - Two machines on one home router: protected Windows PC (agent) and management laptop (everything
   else). All agent↔backend traffic is mutual TLS. Commands from the backend are Ed25519-signed and
   verified by the agent.
@@ -35,6 +39,9 @@ actions(id, incident_id, kind, target, result, autonomous, ts)   -- append-only,
 file_versions(id, endpoint_id, path, sha256, ts)                 -- bytes live in the vault
 recovery_jobs(id, incident_id, status)
 alerts(id, detection_id, severity)
+commands(id, endpoint_id, action_id, kind, target, args, signed_payload, signature, status)
+                                                                 -- the signed agent channel
+recovery_files(id, job_id, path, clean_version, clean_sha256, status, restored_sha256)
 
 ## Tech
 Agent: C# / .NET 8 (net8.0-windows), FileSystemWatcher, WMI/ETW.
@@ -46,6 +53,19 @@ Certs/mTLS: local CA in /infra/gen-certs; Ed25519 command signing keypair on the
 ## Datasets
 EMBER2024 (static PE) · RanSAP/RanSMAP (behavioural storage/memory) · CIC-IDS2017 corrected (network).
 Time-based train/test splits. Report accuracy, precision, recall, F1, FPR, ROC-AUC, per-class F1.
+Report macro-F1 as the headline, never accuracy alone: a rare class with a handful of test samples
+makes accuracy flattering and macro-F1 honest.
+Both big sets are fetched run-by-run and truncated after their features are cached, because neither
+fits on the disk whole (`datasets.ember fetch`, `datasets.ransap_fetch fetch`). A truncated source
+must raise rather than train on a fraction of itself.
+
+## Local LLM (incident assistant)
+Optional, explanatory, and strictly non-acting: it describes an incident in plain English for a
+non-technical teammate. It runs locally through Ollama so nothing leaves the laptop and the offline
+VM still works. It gets no tools and no function calling, no route lets it act, and its output is
+display text that never gates a decision. Telemetry (file paths, command lines) is attacker-chosen
+text, so it is fenced as untrusted data in the prompt — that fencing is hygiene, and the
+architectural rule (output cannot act) is the defence that actually holds.
 
 ## Conventions
 Small, reviewable commits per phase. Tests with every phase. Document schemas in /docs.
@@ -53,7 +73,7 @@ No secrets in the repo. Never weaken a constraint above to make something pass �
 
 ## Repo layout & commands
 - `agent/` .NET solution (`Revenant.Agent.sln`, projects under `agent/src`, tests under `agent/tests`).
-- `backend/`, `vault/`, `ml/` are separate Python packages (src layout, pinned deps in each
+- `backend/`, `vault/`, `ml/`, `sim/` are separate Python packages (src layout, pinned deps in each
   `pyproject.toml`) installed editable into one shared root `.venv`. Run pytest per package.
 - `dashboard/` Vite app; `package-lock.json` is committed, install with `npm ci`.
 - `infra/docker-compose.yml` runs backend + postgres + vault; secrets come from `infra/.env`

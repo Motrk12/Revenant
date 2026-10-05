@@ -70,11 +70,29 @@ python -m revenant_ml.datasets.cicids summary        # row counts per class
 
 ## behaviour — RanSAP
 
+The write side alone is ~31 GB over 1495 runs, which does not fit next to the EMBER feature files.
+So the fetcher takes one run at a time and reclaims the disk as it goes — download the write trace,
+cache its window features, truncate the raw file to a 500-line studyable sample, move on. It needs
+**no Kaggle account**: the files are served straight from the authors' GitHub repository.
+
 ```bash
-# Download from Kaggle, unzip into ml/data/ransap/ so paths look like:
-#   ml/data/ransap/dataset/original/win7-120gb-hdd/WannaCry/WannaCry-20200422_15-26-42/ata_write.csv
-python -m revenant_ml.train --models behaviour       # windows are cached under ml/data/ransap/.window_cache
+python -m revenant_ml.datasets.ransap_fetch fetch     # resumable; ~31 GB downloaded, ~60 MB kept
+python -m revenant_ml.datasets.ransap_fetch status    # how many runs are done
+python -m revenant_ml.train --models behaviour        # reads ml/data/ransap/.window_cache
 ```
+
+`discover()` still finds a truncated run and `trace_windows()` still serves its cache, so training
+is unaffected. But `read_writes()` on a truncated run **raises `TruncatedTrace`** rather than
+returning a fraction of the recording — if the window cache is ever cleared, training must fail
+loudly instead of quietly reporting metrics for 500 lines per run. Re-fetch with
+`fetch --only <run-dir-name>`.
+
+Alternatively the whole dataset is on Kaggle
+(<https://www.kaggle.com/datasets/hiranomanabu/ransap-2022-ransomware-behavioral-features/>);
+unzip it into `ml/data/ransap/` so paths look like
+`ml/data/ransap/dataset/original/win7-120gb-hdd/WannaCry/WannaCry-20200422_15-26-42/ata_write.csv`.
+
+These are **storage access traces**, not binaries — the download contains no executable malware.
 
 - Each run directory has `ata_write.csv` (sec, nsec, LBA, size, entropy) and `ata_read.csv`
   (no header rows). Only the **write side** is used, because those are the quantities the Windows

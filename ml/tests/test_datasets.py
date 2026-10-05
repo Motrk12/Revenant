@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from revenant_ml.datasets import cicids, ransap
+from revenant_ml.datasets import cicids, ransap, ransap_fetch
 
 
 @pytest.mark.parametrize(
@@ -246,3 +246,72 @@ def test_ransap_discovers_csv_and_zip_runs(tmp_path):
     assert list(writes["size"]) == [4096, 4096, 4096]
     windows = ransap.window_features(writes, window_seconds=1.0)
     assert windows.shape == (2, len(ransap.FEATURES))
+
+
+# --------------------------------------------------------------------------- ransap_fetch
+def test_ransap_fetch_lists_only_write_side_entries(tmp_path):
+    """The read side is never downloaded: the model only uses writes the agent can also see."""
+    (tmp_path / "ransap").mkdir()
+    (tmp_path / "ransap" / ransap_fetch.LISTING).write_text(
+        "\ufeffdataset/original/win7-120gb-hdd/WannaCry/WannaCry-20200422_15-26-42/ata_read.csv\n"
+        "dataset/original/win7-120gb-hdd/WannaCry/WannaCry-20200422_15-26-42/ata_write.csv\n"
+        "dataset/extra/win7-250gb-ssd/Darkside/Darkside-20210714_19-15-11/ata_write.zip\n"
+        "dataset/extra/win7-250gb-ssd/Darkside/Darkside-20210714_19-15-11/ata_read.zip\n"
+        "README.md\n",
+        encoding="utf-8",
+    )
+    entries = ransap_fetch.write_entries(tmp_path / "ransap")
+    assert entries == [
+        "dataset/original/win7-120gb-hdd/WannaCry/WannaCry-20200422_15-26-42/ata_write.csv",
+        "dataset/extra/win7-250gb-ssd/Darkside/Darkside-20210714_19-15-11/ata_write.zip",
+    ]
+
+
+def test_ransap_truncation_keeps_the_run_discoverable_and_cached(tmp_path):
+    """After truncation: discover() still sees the run and the cache still serves its windows."""
+    rows = [(100 + i // 4, i * 1000, i * 8, 0.95) for i in range(40)]
+    run_dir = _ransap_run(tmp_path, "original/win7-120gb-hdd", "WannaCry", "20200422_15-26-42",
+                          rows, False)
+    trace = ransap.discover(tmp_path)[0]
+    cache = tmp_path / ".window_cache"
+    windows = ransap.trace_windows(trace, 1.0, cache)
+    assert len(windows)
+
+    kept = ransap_fetch._truncate(run_dir / ransap.WRITE_CSV, keep_lines=5)
+    assert kept < len(",".join(str(r) for r in rows))          # the file really did shrink
+    assert (run_dir / ransap.TRUNCATED_MARKER).exists()
+
+    assert len(ransap.discover(tmp_path)) == 1                 # still enumerated
+    assert ransap.trace_windows(trace, 1.0, cache).shape == windows.shape  # served from cache
+
+
+def test_reading_a_truncated_trace_without_a_cache_raises(tmp_path):
+    """The guard that stops a cleared cache from silently training on 500 lines per run."""
+    rows = [(100 + i // 4, i * 1000, i * 8, 0.95) for i in range(40)]
+    run_dir = _ransap_run(tmp_path, "original/win7-120gb-hdd", "WannaCry", "20200422_15-26-42",
+                          rows, False)
+    ransap_fetch._truncate(run_dir / ransap.WRITE_CSV, keep_lines=5)
+
+    trace = ransap.discover(tmp_path)[0]
+    with pytest.raises(ransap.TruncatedTrace, match="only a sample"):
+        ransap.read_writes(trace.path)
+    # and going through trace_windows with no cache surfaces the same failure, not bad data
+    with pytest.raises(ransap.TruncatedTrace):
+        ransap.trace_windows(trace, 1.0, tmp_path / "empty_cache")
+
+
+def test_ransap_fetch_status_counts_processed_runs(tmp_path):
+    root = tmp_path / "ransap"
+    root.mkdir()
+    (root / ransap_fetch.LISTING).write_text(
+        "dataset/original/win7-120gb-hdd/WannaCry/WannaCry-20200422_15-26-42/ata_write.csv\n"
+        "dataset/original/win7-120gb-hdd/Excel/Excel-20210701_23-35-36/ata_write.csv\n",
+        encoding="utf-8",
+    )
+    assert ransap_fetch.status(root) == {
+        "runs": 2, "done": 0, "remaining": 2, "cached_window_files": 0}
+
+    done = root / "dataset/original/win7-120gb-hdd/WannaCry/WannaCry-20200422_15-26-42"
+    done.mkdir(parents=True)
+    (done / ransap.TRUNCATED_MARKER).write_text("done\n", encoding="utf-8")
+    assert ransap_fetch.status(root)["done"] == 1
