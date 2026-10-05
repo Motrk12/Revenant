@@ -80,7 +80,13 @@ def test_symlink_out_of_the_sandbox_is_refused(sandbox, tmp_path):
     outside = tmp_path / "outside"
     outside.mkdir()
     link = sandbox / "escape"
-    link.symlink_to(outside, target_is_directory=True)
+    try:
+        link.symlink_to(outside, target_is_directory=True)
+    except (OSError, NotImplementedError) as exc:
+        # Windows refuses symlink creation unless the process is elevated or Developer Mode is on.
+        # The property under test is still covered on Linux and in the dev container; skipping
+        # keeps the suite green for the team on Windows instead of demanding Administrator.
+        pytest.skip(f"this system will not let us create a symlink to test with: {exc}")
     with pytest.raises(SandboxViolation):
         ensure_within_sandbox(link / "victim.txt", sandbox)
 

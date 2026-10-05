@@ -182,8 +182,12 @@ def test_naive_and_aware_timestamps_can_be_mixed(session, endpoint, settings, si
     """SQLite hands back naive datetimes and PostgreSQL aware ones; both must subtract cleanly."""
     _respond(session, endpoint, settings, signer, target_process={"image": "evil.exe", "pid": 1})
     command = session.scalars(select(Command).order_by(Command.id)).first()
-    command.issued_at = datetime.now()  # naive, as SQLite returns
-    command.acked_at = datetime.now(UTC) + timedelta(seconds=2)  # aware
+    # Naive, as SQLite returns: the tzinfo is stripped but the value is still UTC wall-clock,
+    # which is the convention every writer in the backend follows (always datetime.now(UTC)).
+    # Using a bare datetime.now() here would fabricate a naive *local* time the system never
+    # produces, and the test would then fail on any machine not set to UTC.
+    command.issued_at = datetime.now(UTC).replace(tzinfo=None)
+    command.acked_at = datetime.now(UTC) + timedelta(seconds=2)  # aware, as PostgreSQL returns
     session.flush()
 
     series = evaluation.latency_metrics(session)["command_to_ack_seconds"]

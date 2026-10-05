@@ -24,8 +24,10 @@ services:
   backend:
     build: ../backend
     environment:
-      # Settings uses env_prefix="REVENANT_"; psycopg 3 needs the +psycopg driver prefix
-      # (a bare postgresql:// URL resolves to the psycopg2 dialect, which is not installed).
+      # Settings uses env_prefix="REVENANT_" — a bare DATABASE_URL is never read, which is the bug
+      # this name fixes. The +psycopg prefix names psycopg 3 explicitly: a bare postgresql:// URL
+      # means whatever SQLAlchemy defaults to, and that default CHANGED (psycopg2 in 2.0, psycopg 3
+      # in the 2.1.1 we pin). Explicit is version-proof; it is hardening, not the bug.
       REVENANT_DATABASE_URL: postgresql+psycopg://revenant:${POSTGRES_PASSWORD}@postgres:5432/revenant
       # Vault, restore role. Without these the backend's vault client is None and recovery never
       # runs, even in autonomous mode.
@@ -108,7 +110,8 @@ services:
     working_dir: /src
     environment:
       # Unused by the suites today (backend/tests/conftest.py builds its own temporary SQLite
-      # engine); kept driver-correct so wiring it up later does not hit the psycopg2 dialect.
+      # engine); the driver is named explicitly so wiring it up later cannot depend on whichever
+      # dialect a future SQLAlchemy picks for a bare postgresql:// URL.
       TEST_DATABASE_URL: postgresql+psycopg://revenant:${POSTGRES_PASSWORD}@postgres:5432/revenant_test
     depends_on:
       postgres:
