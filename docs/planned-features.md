@@ -1,7 +1,8 @@
 # Planned features
 
-Two agreed features, **both now implemented**. Their designs are kept below as the record of what
-was agreed and why.
+Three agreed features. The first two are **implemented**; their designs are kept below as the record
+of what was agreed and why. The third — an appliance-style redesign of the operator console — is
+**specified and not started**.
 
 ---
 
@@ -167,7 +168,125 @@ report: an AI feature that reads attacker-influenced data is itself an attack su
 
 ---
 
+## 3. Appliance console — the dashboard as router/firewall firmware — ⬜ not started
+
+**Not started.** Agreed in discussion: the operator console should look and behave like the
+configuration page of a home router or a firewall appliance, rather than like a web app.
+
+### Goal
+
+Today's dashboard is five tabs that mostly *display* things. A router admin page is a different kind
+of interface: it is dense, it is organised by subsystem, and above all it is a place where you
+**change settings and apply them**. Adopting that model is not a reskin — it tells us which controls
+the console is missing.
+
+The test to design against: *someone who has configured a home router should be able to sit down at
+Revenant and know where to look.*
+
+### What the metaphor actually buys us
+
+Every convention on the left is something a router page has and we currently lack:
+
+| Router/firewall convention | What it becomes in Revenant | Real or cosmetic? |
+| --- | --- | --- |
+| Status landing page (uptime, firmware, clients) | backend uptime, agent version, endpoints as "connected clients", which ONNX models loaded, vault + database reachable | **real** — we have all of it, it is just not shown together |
+| Status LEDs (green / amber / red) | endpoint health, model availability, vault reachability, certificate expiry | **real** |
+| Firewall → Rules table | the blocked sources from P7's `block_ip` actions, with hit counts and an Unblock button | **real** — the data exists, there is no page for it |
+| Firewall → Policy | the response policy: mode, `alert_threshold`, `respond_threshold`, rate limit, critical-process allow-list | **real**, and currently only editable by editing env vars |
+| Staged edits with **Apply / Revert** | nothing changes until Apply; a pending-changes bar shows what will change | **real** — and safer than today's instant switches |
+| System Log page | detections, actions and the audit chain in one dense filterable table with an auto-refresh toggle | **real** |
+| Diagnostics | verify the audit chain, test vault connectivity, check signing key and certificate expiry, run the sim scenario | **real** |
+| Backup / Restore config | export and import settings — **never the audit log** (see below) | **real, with a hard limit** |
+| Reboot / Factory reset | deliberately **not** built — see below | — |
+
+### The security problems this creates, and they are the interesting part
+
+A router page invites "edit a value and press Apply". Three of those values are security-critical,
+so this feature is not just a UI task:
+
+1. **Editable thresholds are a privilege-escalation path.** An operator — or anyone who gets the
+   operator token — who lowers `respond_threshold` to 0.1 turns the system into one that terminates
+   processes constantly; who raises it to 0.99 turns detection off. Who adds `enc.exe` to the
+   critical-process allow-list makes ransomware unkillable. Therefore: every settings change is
+   **appended to the hash-chained audit log** with the old value, the new value and who made it, and
+   the critical-process allow-list is treated as the most sensitive field on the page.
+2. **Settings become runtime state.** Thresholds live in `Settings` (env / `.env`) today, which is
+   why they cannot be edited live. Making them editable needs a `settings` table, a precedence rule
+   (database overrides environment), and a documented default. Do not scatter the values — keep the
+   single-source-of-truth property that `policy.py` already has.
+3. **A shared operator token is too weak for a page that can do this.** Today
+   `require_operator` compares one token for every operator. A console that can retune the detector
+   needs per-operator identity to make "who changed it" meaningful, and the comparison should use
+   `hmac.compare_digest` rather than `!=`.
+
+And two limits to state plainly:
+
+- **No factory reset, and restore must never touch the audit log.** The router metaphor ends here.
+  Settings may be exported and re-imported; `actions`, `detections` and `incidents` may not be
+  cleared from the UI at all. The evidence is the product.
+- **Firewall rules are still endpoint actions.** Unblocking an IP from the rules table must issue a
+  signed command through the normal path — never a direct database write that leaves the agent's
+  real firewall state out of step with what the page shows.
+
+### Design
+
+**Chrome.** A fixed top banner (product name, firmware-style version string, endpoint name, logged-in
+operator, Logout) over a fixed left navigation column. Content is a stack of bordered panels, each
+with its own title bar — the classic appliance layout, not cards floating on a page.
+
+**Navigation**, in router order:
+
+```
+Status      Overview · Endpoints · Models · Certificates
+Protection  Mode · Thresholds · Critical processes · Rate limit
+Firewall    Blocked sources · Isolation
+Incidents   Active · History · Approvals
+Logs        Detections · Audit trail
+Tools       Diagnostics · Backup & restore · Simulator scenario
+```
+
+**Visual rules.** Dense rows (~24 px), 1 px borders on everything, a tabular/monospace face for all
+numbers, paths and hashes so columns line up. Status is a coloured dot plus a word — never colour
+alone, which fails for a colour-blind reader and in a printed report. Keep the existing dark theme
+as an option but make the default a light "appliance" grey: it screenshots far better in the
+dissertation.
+
+**Behaviour.** Any field edit stages a change and reveals a pinned bar: `3 unsaved changes
+[Apply] [Revert]`. Apply posts once, writes one audit entry per change, and reports the result.
+Nothing on a settings page takes effect on keystroke.
+
+### Cost
+
+Medium, and almost entirely front-end — except item 2 above, which needs a `settings` table, a
+migration, a precedence rule and an audit entry per change. The Firewall and Logs pages need no new
+backend work; the data is already there and unexposed.
+
+### Tests to write
+
+- Changing a threshold through the API appends an audit entry recording old value, new value and operator.
+- The audit chain still verifies after a settings change.
+- Staged changes do nothing until Apply; Revert discards them.
+- Unblocking a source issues a **signed command**, and does not simply delete a row.
+- A settings import cannot modify or clear `actions`, `detections` or `incidents`.
+- The critical-process allow-list cannot be emptied silently — removing an entry is audited like any
+  other change.
+- Status dots carry a text label, asserted in the component test.
+
+### Worth writing up
+
+The honest framing for the report: this is a **usability and operability** feature, like the incident
+assistant, and should be presented as one — it does not improve detection. What it does contribute is
+a defensible observation that an administrative interface powerful enough to be useful is also
+powerful enough to disable the product, which is why every settings change joins the same tamper-
+evident log as every response action.
+
+---
+
 ## Order
 
-Both are done. The assistant is a usability feature and should be labelled as one in the report;
-the evaluation (P9) is what the report actually depends on, and it is what remains.
+Features 1 and 2 are done. The assistant is a usability feature and should be labelled as one in the
+report; the evaluation (P9) is what the report actually depends on, and it is what remains.
+
+Feature 3 comes after P9. If it has to be cut for time, build the **Firewall → Blocked sources** and
+**Logs → Audit trail** pages alone: they expose data the system already produces, need no schema
+change, and demonstrate the response and evidence paths better than the current tabs do.
