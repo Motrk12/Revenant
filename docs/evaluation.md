@@ -95,6 +95,43 @@ threshold bands (log / alert / respond) and guardrails rather than terminating o
 `GET /api/v1/metrics/operational` (operator token) derives everything from what the control unit and
 recovery orchestrator actually wrote. These are measurements, not configured values.
 
+### First real run — 2026-10-05
+
+The end-to-end scenario (`make e2e`) was run against a live backend and vault: 8 victim files backed
+up to the vault, damaged by the sandboxed encryptor, detected, responded to, and recovered. It
+passed every check, with 8/8 files restored **byte-identical** to their baseline.
+
+| | Measured |
+| --- | --- |
+| Detection score / verdict | 0.981 → `ransomware`, technique **T1486** |
+| Decide and sign a response (`detection_to_command`) | **9.5 ms** |
+| Command → agent collected it (`command_to_delivery`) | mean 77 ms, max 108 ms |
+| Command → acknowledged (`command_to_ack`) | mean 244 ms, p95 314 ms, max 324 ms |
+| **Incident opened → last file back (`incident_to_last_restore_ack`)** | **0.424 s** |
+| Autonomy rate | 1.0 (10 of 10 command-bearing actions issued without approval, `autonomous` mode) |
+| Recovery | 8/8 restored, **8/8 hash-verified**, 0 `hash_mismatch`, 0 `no_clean_version` |
+| Audit chain | **verified**, 11 entries, 11 chained |
+
+The headline for the report is the last-but-two row: **detection to the last damaged file restored
+and hash-verified in under half a second.** That is the loop the project exists to demonstrate.
+
+**Four caveats, and they must travel with the numbers:**
+
+1. **Both ends were the same laptop over loopback.** No switch, no real network RTT, and the
+   scenario stands in for the agent and collects commands immediately rather than waiting on
+   `command_poll_seconds`. The delivery and ack figures are therefore a *floor*; the two-machine
+   run over the router is the one to quote as the real result.
+2. **The detector driving it was the `--smoke` behaviour model.** The 0.981 score measures nothing
+   about detection quality — the scenario exercises the *pipeline* (detect → decide → sign → execute
+   → restore → verify), not the model. Re-run it once the real behaviour model is trained.
+3. **n = 1 incident, 8 files.** These are single-run timings, not a distribution. Repeat the run
+   before putting min/p95/max in a table that implies one.
+4. **The guardrails did not fire, because nothing triggered them.** `critical_process_skipped` and
+   `rate_limited` are both 0 here: the simulated process is not on the allow-list and 10 commands is
+   far under the 25-per-60s limit. That is "not exercised", **not** "working" — the evidence that
+   they work is in `backend/tests/test_control_unit.py`, and a deliberate guardrail scenario is
+   worth adding so the report can show them firing rather than only assert it.
+
 ### Latency
 
 Each figure is the gap between two recorded timestamps, reported as count/mean/min/median/p95/max in
