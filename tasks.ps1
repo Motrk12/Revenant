@@ -4,7 +4,7 @@
 #   powershell -ExecutionPolicy Bypass -File .\tasks.ps1 <target>
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('help', 'setup', 'run-backend', 'run-agent-api', 'run-dashboard', 'gen-certs', 'test', 'test-docker', 'e2e', 'e2e-guardrails', 'train', 'eval')]
+    [ValidateSet('help', 'setup', 'run-backend', 'run-agent-api', 'run-dashboard', 'gen-certs', 'agent-bundle', 'test', 'test-docker', 'e2e', 'e2e-guardrails', 'train', 'eval')]
     [string]$Task = 'help'
 )
 
@@ -52,7 +52,7 @@ function Get-GitBash {
 }
 
 switch ($Task) {
-    'help' { Write-Host 'targets: setup run-backend run-agent-api run-dashboard gen-certs test test-docker e2e e2e-guardrails train eval' }
+    'help' { Write-Host 'targets: setup run-backend run-agent-api run-dashboard gen-certs agent-bundle test test-docker e2e e2e-guardrails train eval' }
     'setup' {
         New-EnvFile
         Invoke-Checked 'py' @('-3.11', '-m', 'venv', '.venv')
@@ -70,6 +70,14 @@ switch ($Task) {
     }
     'gen-certs' {
         Invoke-Checked (Get-GitBash) @('infra/gen-certs/gen-certs.sh')
+    }
+    'agent-bundle' {
+        # Everything the protected PC needs, in one folder to carry on a USB stick: a self-contained
+        # agent build, the three certificate files it is allowed to have, a configured
+        # appsettings.json and the prompt for Claude on that machine. Pass the laptop's LAN IP:
+        #   .	asks.ps1 agent-bundle   (then enter the IP), or call the script directly.
+        $ip = Read-Host 'laptop LAN IP the agent will dial (e.g. 192.168.1.3)'
+        Invoke-Checked 'powershell' @('-ExecutionPolicy','Bypass','-File','infra\make-agent-bundle.ps1','-LaptopIp',$ip)
     }
     'test' {
         Invoke-Checked $VenvPy @('-m', 'ruff', 'check', 'backend', 'vault', 'ml', 'sim')

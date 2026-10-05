@@ -14,7 +14,7 @@ endif
 .PHONY: help setup run-backend run-agent-api run-dashboard gen-certs test test-docker e2e-guardrails e2e train eval
 
 help:
-	@echo "targets: setup run-backend run-agent-api run-dashboard gen-certs test test-docker e2e e2e-guardrails train eval"
+	@echo "targets: setup run-backend run-agent-api run-dashboard gen-certs agent-bundle test test-docker e2e e2e-guardrails train eval"
 
 setup: infra/.env
 	$(PYTHON) -m venv .venv
