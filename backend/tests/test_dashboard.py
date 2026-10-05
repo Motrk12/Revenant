@@ -79,3 +79,38 @@ def test_operator_token_required(tmp_path):
         assert ok.status_code == 200
     finally:
         Base.metadata.drop_all(db.get_engine())
+
+
+def test_incident_list_reports_actions_awaiting_approval(client, session, settings, signer):
+    """A semi_auto incident is "responding" while its deletes wait, so state alone would hide them.
+
+    The dashboard filters its approvals list on this count, so it is the field that decides whether
+    a held delete is visible to the operator at all.
+    """
+    from revenant_backend.models import Endpoint as Ep
+    from revenant_backend.services import control_unit
+    from revenant_backend.services.runtime import Runtime
+
+    endpoint = Ep(hostname="PC-semi", client_cn="cn-semi", status="healthy")
+    session.add(endpoint)
+    session.flush()
+    detection = Detection(endpoint_id=endpoint.id, model_kind="behaviour", verdict="ransomware",
+                          score=0.97, technique="T1486")
+    session.add(detection)
+    session.flush()
+    control_unit.handle_detection(
+        session, Runtime(mode="semi_auto"), signer, settings, endpoint, detection,
+        target_process={"image": "evil.exe", "pid": 1},
+        target_files=["C:/a.txt", "C:/b.txt"],
+    )
+    session.commit()
+
+    incident = client.get("/api/v1/incidents").json()[0]
+
+    assert incident["state"] == "responding"  # the attack was stopped
+    assert incident["actions_awaiting_approval"] == 2  # ...but both deletes are held
+
+
+def test_incident_list_reports_zero_when_nothing_is_held(client, session):
+    _seed(session)
+    assert client.get("/api/v1/incidents").json()[0]["actions_awaiting_approval"] == 0

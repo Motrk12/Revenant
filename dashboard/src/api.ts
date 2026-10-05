@@ -55,6 +55,9 @@ export interface Incident {
   title: string
   opened_at: string
   resolved_at: string | null
+  // How many actions are held for approval. Filter the approvals list on this, not on state: a
+  // semi_auto incident is "responding" (the attack was stopped) while its deletes still wait.
+  actions_awaiting_approval: number
 }
 
 export interface IncidentDetail extends Incident {
@@ -85,7 +88,40 @@ async function getJson<T>(path: string): Promise<T> {
   return res.json() as Promise<T>
 }
 
+// The incident assistant's reply. `answer` is display text from a local model: it is advisory
+// only, the model has no tools, and it can never act on the system. `context` is the sanitised
+// metadata the explanation was built from, returned even when the model is unavailable so the
+// incident view always has the audit log as its source of truth.
+export interface AssistantReply {
+  incident_id: number
+  available: boolean
+  answer: string | null
+  reason: string
+  model: string
+  disclaimer: string
+  context: Record<string, unknown>
+}
+
+export interface AssistantTurn {
+  role: 'user' | 'assistant'
+  content: string
+}
+
+async function postJson<T>(path: string, body?: unknown): Promise<T> {
+  const res = await fetch(path, {
+    method: 'POST',
+    headers: headers(),
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  if (!res.ok) throw new Error(`${path} -> ${res.status}`)
+  return res.json() as Promise<T>
+}
+
 export const api = {
+  explainIncident: (id: number) =>
+    postJson<AssistantReply>(`/api/v1/assistant/incidents/${id}/explain`),
+  askAboutIncident: (id: number, question: string, history: AssistantTurn[] = []) =>
+    postJson<AssistantReply>(`/api/v1/assistant/incidents/${id}/chat`, { question, history }),
   endpoints: () => getJson<Endpoint[]>('/api/v1/endpoints'),
   alerts: () => getJson<Alert[]>('/api/v1/alerts'),
   incidents: () => getJson<Incident[]>('/api/v1/incidents'),

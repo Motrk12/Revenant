@@ -38,12 +38,22 @@ services:
       # elsewhere or off. Defaults to off; the end-to-end scenario is the one thing that needs it
       # (see `make e2e`). MUST stay off wherever the real mTLS listener is in front.
       REVENANT_DEV_TRUST_CN_HEADER: ${REVENANT_DEV_TRUST_CN_HEADER:-0}
+      # Incident assistant (optional, off by default). Ollama runs on the laptop host, not in a
+      # container, so the default URL reaches the host through the extra_hosts entry below. The
+      # assistant can only produce text: it has no tools and its output never gates a decision.
+      REVENANT_LLM_ENABLED: ${REVENANT_LLM_ENABLED:-0}
+      REVENANT_LLM_URL: ${REVENANT_LLM_URL:-http://host.docker.internal:11434}
+      REVENANT_LLM_MODEL: ${REVENANT_LLM_MODEL:-llama3.1:8b}
       # PKI, mounted read-only below. Without the signing key the backend cannot issue any command,
       # so every response and restore fails. Run `make gen-certs` once before the first `up`.
       REVENANT_SIGNING_KEY_PATH: /app/certs/signing/command-signing.key
       REVENANT_TLS_CERT_PATH: /app/certs/backend/backend.crt
       REVENANT_TLS_KEY_PATH: /app/certs/backend/backend.key
       REVENANT_CA_CERT_PATH: /app/certs/ca/ca.crt
+    extra_hosts:
+      # Lets the container reach Ollama on the laptop. Docker Desktop provides this name already;
+      # on Linux, host-gateway is what makes it resolve.
+      - "host.docker.internal:host-gateway"
     # gen-certs writes the signing key 0600 (umask 077), so the container has to run as its owner to
     # read it. Loosening the key instead would be the wrong trade. `make run-backend` / `.\tasks.ps1
     # run-backend` pass the invoking user's ids; the default is the image's own non-root revenant

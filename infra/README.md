@@ -44,6 +44,20 @@ invoking user's ids. Loosening the key's permissions instead would be the wrong 
 `X-Client-Cert-CN` header for the agent identity, which only the end-to-end scenario needs (it has no
 client certificate). It must stay off wherever the real mTLS listener is in front.
 
+### Incident assistant (optional)
+
+Off by default. Ollama runs on the laptop **host**, not in a container, which is why the backend
+service carries an `extra_hosts` entry for `host.docker.internal`:
+
+```bash
+ollama serve &&  ollama pull llama3.1:8b          # on the laptop
+REVENANT_LLM_ENABLED=1 make run-backend
+```
+
+`REVENANT_LLM_URL` defaults to `http://host.docker.internal:11434` and `REVENANT_LLM_MODEL` to
+`llama3.1:8b`. With the feature off or Ollama unreachable, the assistant routes still return 200 and
+report themselves unavailable, so nothing else in the dashboard breaks.
+
 ## gen-certs
 
 `gen-certs/gen-certs.sh` (bash + openssl; on Windows it runs under Git Bash via `.\tasks.ps1

@@ -123,11 +123,43 @@ class IncidentOut(BaseModel):
     title: str
     opened_at: datetime
     resolved_at: datetime | None
+    # How many of this incident's actions are held for operator approval. State alone is not enough:
+    # in semi_auto the attack is stopped (so the incident is "responding") while the delete actions
+    # still wait, and the dashboard must not hide those.
+    actions_awaiting_approval: int = 0
 
 
 class IncidentDetail(IncidentOut):
     actions: list[ActionOut] = Field(default_factory=list)
     recovery_jobs: list[RecoveryJobOut] = Field(default_factory=list)
+
+
+class AssistantTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(max_length=2000)
+
+
+class AssistantAskIn(BaseModel):
+    """A question about an incident. Sanitised before it reaches the model."""
+
+    question: str = Field(max_length=500)
+    history: list[AssistantTurn] = Field(default_factory=list, max_length=16)
+
+
+class AssistantOut(BaseModel):
+    """The assistant's reply. ``answer`` is display text only and never gates a decision.
+
+    ``context`` is the sanitised, metadata-only view the explanation was built from, returned even
+    when the model is unavailable so the incident view can always show the audit log.
+    """
+
+    incident_id: int
+    available: bool
+    answer: str | None = None
+    reason: str = ""
+    model: str = ""
+    disclaimer: str = ""
+    context: dict[str, Any] = Field(default_factory=dict)
 
 
 class ModeOut(BaseModel):

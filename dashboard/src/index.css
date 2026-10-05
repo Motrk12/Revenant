@@ -268,3 +268,74 @@ button.reject {
   border-color: var(--bad-fg);
   color: var(--bad-fg);
 }
+
+/* --- response mode hint (three-mode switch) --- */
+.mode-hint {
+  margin: 0.4rem 0 0.8rem;
+  font-size: 0.85rem;
+}
+
+/* --- incident detail: audit log first, assistant beside it as advisory --- */
+.incident-detail {
+  display: grid;
+  gap: 1rem;
+}
+@media (min-width: 60rem) {
+  .incident-detail {
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+  }
+}
+
+/* --- incident assistant --- */
+.assistant {
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.assistant-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.6rem;
+}
+.assistant-head h4 {
+  margin: 0;
+  flex: 1;
+}
+.assistant-answer {
+  white-space: pre-wrap;
+  line-height: 1.5;
+}
+.assistant-disclaimer {
+  font-size: 0.8rem;
+  border-left: 2px solid var(--border);
+  padding-left: 0.6rem;
+}
+.assistant-history {
+  list-style: none;
+  padding: 0;
+  margin: 0.8rem 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.assistant-history .turn {
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+.assistant-history .turn-assistant {
+  color: var(--muted);
+}
+.assistant-ask {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.8rem;
+}
+.assistant-ask input {
+  flex: 1;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+}

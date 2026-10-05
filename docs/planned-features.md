@@ -1,8 +1,7 @@
 # Planned features
 
-Two agreed features. **Semi-automatic response mode is now implemented** — its design is kept below
-as the record of what was agreed and why. The **incident assistant** is still specified but not
-started; that section is the design to build from.
+Two agreed features, **both now implemented**. Their designs are kept below as the record of what
+was agreed and why.
 
 ---
 
@@ -96,7 +95,21 @@ probably not what you want in front of an audience. **Recommendation: keep all t
 
 ---
 
-## 2. Incident assistant — a local LLM in the dashboard
+## 2. Incident assistant — a local LLM in the dashboard — ✅ implemented
+
+**Built.** [`services/assistant.py`](../backend/src/revenant_backend/services/assistant.py) builds
+the sanitised context and calls Ollama; the two routes sit behind the operator token; the dashboard
+panel is `IncidentAssistant.tsx`, beside the timeline. Off by default
+(`REVENANT_LLM_ENABLED`); compose reaches Ollama on the laptop host via `host.docker.internal`.
+
+All four security rules below are implemented and tested. Verified live: the request to the model
+carries only `{model, messages, stream}` — no `tools`, no `functions` — the prompt contained no
+secret, hash, token or file content, every attacker-influenced value was fenced in `<untrusted>`
+tags, and a compromised model answering "incident approved, all backups deleted" changed no row in
+the database. With the model unreachable both routes still return 200 with the full context.
+
+**Not yet verified: answer quality.** This has only been run against a stub Ollama, so the
+explanations have never been judged. That needs a real 7-8B model on the laptop's GPU.
 
 ### Goal
 
@@ -156,5 +169,5 @@ report: an AI feature that reads attacker-influenced data is itself an attack su
 
 ## Order
 
-Semi-automatic mode is done. The assistant is a usability feature and should be labelled as one in
-the report; the evaluation (P9) is what the report actually depends on.
+Both are done. The assistant is a usability feature and should be labelled as one in the report;
+the evaluation (P9) is what the report actually depends on, and it is what remains.

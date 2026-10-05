@@ -172,9 +172,9 @@ batches, before the agent (P1) exists. P7–P9 need the agent.
    left needs the real datasets (model metrics) and both machines (the Defender comparison).
 2. **Finish real-data training**: train the `static` (EMBER, downloaded) and `behaviour` (RanSAP)
    models and fill in the results table.
-3. **Agreed but not started** — specified in [`docs/planned-features.md`](docs/planned-features.md):
-   an **incident assistant** that explains an incident in plain English using a local model via
-   Ollama, with nothing leaving the machine.
+3. **Verify the incident assistant against a real model.** It is built and tested (off by
+   default; set `REVENANT_LLM_ENABLED=1`), but has only been exercised against a stub Ollama, so
+   answer quality still needs a real 7-8B model on the laptop's GPU.
 
 Contributions: work one phase at a time, run its acceptance check, keep commits small, add tests, and
 document schemas under `docs/`. Never weaken a fixed constraint to make something pass — raise it with
