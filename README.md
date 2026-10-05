@@ -34,8 +34,9 @@ These are settled and must not be changed (they are what make the design defensi
 
 1. **Windows-only protected endpoint** — one native Windows agent (.NET 8 worker service).
 2. **Autonomous response above a confidence threshold**, with a tamper-evident (hash-chained) audit
-   log and a manual-approval mode for high-impact actions. Critical system processes are never
-   auto-terminated.
+   log and an approval mode for high-impact actions. Three modes — `autonomous`, `semi_auto`,
+   `manual` — decided per action by one rule: everything reversible happens immediately, only
+   irreversible destruction waits for a human. Critical system processes are never auto-terminated.
 3. **Two machines on one home router** — a protected Windows PC (the agent) and a management laptop
    (everything else), talking only over mutual TLS.
 4. **The laptop is the sole authority** — it runs the AI, holds the backups, and issues every
@@ -152,8 +153,8 @@ The project is built in the phases below. Status: ✅ done · 🚧 in progress �
 | **P5** | Vault (immutable store) + recovery flow (last known-clean version, hash-verified) | ✅ | two-role vault + recovery orchestrator + tests |
 | **P6** | Operator dashboard: endpoints, alerts, incident timeline, mode switch, approvals, metrics | ✅ | React dashboard (web, by IP) + component tests |
 | **P7** | Network intrusion detection: real flow extraction, response actions, ATT&CK mapping | ✅ | flow extractor + block-source response + ATT&CK, tests |
-| **P8** | Safe test harness: simulators + one-command end-to-end scenario (sandbox-guarded) | ⬜ | — |
-| **P9** | Evaluation: model + operational metrics, ATT&CK & NIST CSF tables, Defender comparison | ⬜ | — |
+| **P8** | Safe test harness: simulators + one-command end-to-end scenario (sandbox-guarded) | ✅ | sandbox guard + 5 simulators + `make e2e` scenario + 53 tests |
+| **P9** | Evaluation: model + operational metrics, ATT&CK & NIST CSF tables, Defender comparison | 🚧 | [`docs/evaluation.md`](docs/evaluation.md) + `/api/v1/metrics/operational`; needs real datasets and the two machines |
 | — | Housekeeping: gitignore folder-copies & dataset downloads | ✅ | `8b8295d` |
 
 Each phase has an **acceptance check** it must pass before the next begins (kept in the team's build
@@ -166,7 +167,9 @@ plan). Commits are small and per-phase; tests ship with every phase.
 Order chosen so work isn't blocked: P3 → P4 → P5 → P6 can be built and tested with synthetic event
 batches, before the agent (P1) exists. P7–P9 need the agent.
 
-1. **P8 — simulators & end-to-end scenario** (sandbox-guarded); **P9 — evaluation** for the report.
+1. **P9 — evaluation** for the report. The methodology, the ATT&CK and NIST CSF tables and the
+   operational-metrics endpoint are in place ([`docs/evaluation.md`](docs/evaluation.md)); what is
+   left needs the real datasets (model metrics) and both machines (the Defender comparison).
 2. **Finish real-data training**: train the `static` (EMBER, downloaded) and `behaviour` (RanSAP)
    models and fill in the results table.
 3. **Agreed but not started** — specified in [`docs/planned-features.md`](docs/planned-features.md):

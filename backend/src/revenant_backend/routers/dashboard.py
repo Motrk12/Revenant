@@ -15,7 +15,7 @@ from revenant_backend.schemas import (
     ModeOut,
 )
 from revenant_backend.security.signing import CommandSigner
-from revenant_backend.services import control_unit
+from revenant_backend.services import control_unit, evaluation
 from revenant_backend.services.runtime import Runtime
 
 router = APIRouter(prefix="/api/v1", tags=["dashboard"])
@@ -109,6 +109,17 @@ def approve_incident(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="incident not found")
     control_unit.approve_incident(session, signer, incident)
     return incident
+
+
+@router.get("/metrics/operational", dependencies=[Depends(require_operator)])
+def operational_metrics(session: Session = Depends(get_session)) -> dict:
+    """Operational metrics for the evaluation chapter: latency, autonomy, recovery, integrity.
+
+    Derived entirely from what the control unit and recovery orchestrator recorded, so these are
+    measurements of real runs rather than configured values. The model-quality half of the
+    evaluation comes from `ml/reports/metrics.json` instead.
+    """
+    return evaluation.operational_report(session)
 
 
 @router.get("/mode", response_model=ModeOut, dependencies=[Depends(require_operator)])
