@@ -38,7 +38,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from revenant_sim import encryptor
-from revenant_sim.sandbox import ensure_within_sandbox, open_sandbox
+from revenant_sim.sandbox import ensure_within_sandbox, open_sandbox, sandbox_root
 
 # The simulated ransomware process. A name that is obviously fake and is not on the critical-process
 # allow-list, so the control unit is expected to terminate rather than skip it.
@@ -201,6 +201,29 @@ class ScenarioReport:
 
 
 # --------------------------------------------------------------------------- phases
+def clear_sandbox(root: Path) -> int:
+    """Delete everything inside the sandbox so a run starts from a known state.
+
+    Without this a second run fails on the first rename, because `document_000.txt.locked` from the
+    previous run already exists — which reads like a broken pipeline rather than leftovers.
+
+    This function deletes files, so it does not trust its own argument: `root` is checked against
+    the *configured* sandbox root, and every path under it is re-checked before removal. Pointing it
+    at a directory outside the sandbox raises instead of deleting anything.
+    """
+    root = Path(root).resolve()
+    ensure_within_sandbox(root, sandbox_root())  # the caller does not get to choose what we delete
+    removed = 0
+    for path in sorted(root.rglob("*"), key=lambda p: len(p.parts), reverse=True):
+        ensure_within_sandbox(path, root)
+        if path.is_file() or path.is_symlink():
+            path.unlink()
+            removed += 1
+        elif path.is_dir():
+            path.rmdir()
+    return removed
+
+
 def establish_baseline(
     root: Path, vault: VaultTransport, endpoint_id: int, count: int
 ) -> dict[str, str]:
@@ -341,6 +364,9 @@ def run_scenario(
     """
     root = open_sandbox(sandbox)
     report = ScenarioReport()
+    leftovers = clear_sandbox(root)  # a run must not inherit the previous run's .locked files
+    if leftovers:
+        report.notes.append(f"cleared {leftovers} file(s) left in the sandbox by an earlier run")
 
     # Phase 0 - learn the endpoint id the backend assigns this agent identity, before any push, so
     # the vault versions are indexed under the row recovery will look up.

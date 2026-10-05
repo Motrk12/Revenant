@@ -456,3 +456,29 @@ def test_the_fixtures_are_distinct():
     real = json.loads(scenario.BEHAVIOUR_FIXTURE_REAL.read_text(encoding="utf-8"))["values"]
     smoke = json.loads(scenario.BEHAVIOUR_FIXTURE_SMOKE.read_text(encoding="utf-8"))["values"]
     assert real != smoke
+
+
+# --------------------------------------------------------------------------- repeatability
+def test_the_sandbox_is_cleared_so_a_second_run_works(sandbox, stack):
+    """Running twice used to fail on the first rename: document_000.txt.locked already existed."""
+    backend, vault = stack
+    first = scenario.run_scenario(backend, vault, sandbox=sandbox, file_count=3)
+    assert first.passed
+
+    leftovers = list(sandbox.rglob("*"))
+    assert leftovers, "the first run should leave files behind"
+
+    second = scenario.run_scenario(backend, vault, sandbox=sandbox, file_count=3)
+    assert second.passed, "a second run must not trip over the first run's output"
+    assert any("cleared" in note for note in second.notes)
+
+
+def test_clear_sandbox_refuses_a_path_outside_the_sandbox(sandbox, tmp_path):
+    """It deletes files, so it re-checks its argument rather than trusting the caller."""
+    outside = tmp_path / "not-the-sandbox"
+    outside.mkdir()
+    (outside / "precious.txt").write_text("do not delete me", encoding="utf-8")
+
+    with pytest.raises(SandboxViolation):
+        scenario.clear_sandbox(outside)
+    assert (outside / "precious.txt").exists()
