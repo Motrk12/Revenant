@@ -24,6 +24,7 @@ their last known-clean version.
 - [Build phases & commits](#build-phases--commits)
 - [Roadmap — what's next](#roadmap--whats-next)
 - [Getting started](#getting-started)
+- [Running on two machines](docs/two-machine-setup.md)
 - [Safety rules](#safety-rules)
 
 ---
@@ -231,6 +232,15 @@ make test-docker    # Python suites in a container, if Python 3.11 is not instal
 On Windows, if PowerShell blocks scripts: `powershell -ExecutionPolicy Bypass -File .\tasks.ps1 <target>`.
 
 Health checks: backend `http://localhost:8000/health`, vault `http://localhost:8100/health`.
+
+**Running it for real, on two machines** — a protected Windows PC and this laptop as the admin —
+is a different setup: mutual TLS instead of the development identity header, and the agent dialling
+`https://<laptop-ip>:8443`. Follow [`docs/two-machine-setup.md`](docs/two-machine-setup.md):
+
+```bash
+make gen-certs       # with BACKEND_HOSTS naming the laptop's LAN IP
+make run-agent-api   # the mutual-TLS listener the agent connects to
+```
 
 **Train / evaluate the models:**
 ```bash

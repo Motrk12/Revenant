@@ -1,0 +1,217 @@
+# Running Revenant on two real machines
+
+How to take the system off one laptop and run it the way it is designed: a **protected Windows PC**
+with the agent, and a **management laptop** that holds the AI, the backups and the authority to act.
+
+Everything before this ran on one machine over loopback with the development identity header on.
+This guide turns that off and uses the real boundary — mutual TLS with a client certificate.
+
+> **Run the PC side inside an offline VM.** With `SandboxMode` off the agent really does terminate
+> processes and delete files on the machine it runs on. `CLAUDE.md` requires simulators only, inside
+> an isolated VM, and nothing in this guide changes that.
+
+---
+
+## 1 · What goes where
+
+| | **Laptop** (management, "the admin") | **PC** (protected endpoint) |
+| --- | --- | --- |
+| Runs | PostgreSQL, vault, backend, dashboard, the ONNX models | the .NET agent only |
+| Decides | everything — detection, response, recovery | nothing; it reports and obeys |
+| Holds | CA key, backend key, **Ed25519 signing key**, vault **backend** token | `agent.pfx`, `ca.crt`, `command-signing.pub`, vault **write-only** token |
+| Ports it opens | 8443 (agent API, mTLS) · 8100 (vault) · 8000 (dashboard) | none |
+
+The asymmetry is the design. The PC can push a new file version and it can obey a signed command.
+It cannot list the backups, read them, delete them, or issue a command — because it never receives
+the credentials that would let it.
+
+---
+
+## 2 · On the laptop
+
+### 2.1 Find the address the PC will dial
+
+```powershell
+ipconfig | Select-String "IPv4"
+```
+
+Use the LAN address your router gave this machine, e.g. `192.168.1.3`. Everything below assumes it;
+substitute your own.
+
+### 2.2 Issue the certificates, naming that address
+
+The backend's certificate must list the address the agent dials, or the agent will reject it — a
+certificate for `localhost` says nothing about `192.168.1.3`.
+
+```bash
+BACKEND_HOSTS="DNS:localhost,IP:127.0.0.1,IP:192.168.1.3" AGENT_ID=agent-pc01 FORCE=1 \
+  bash infra/gen-certs/gen-certs.sh
+```
+
+`FORCE=1` regenerates the CA too, so **every machine must then be given the new files**. Leave it
+off to keep the existing CA and only re-issue the leaf certificates.
+
+This writes into `infra/certs/` (gitignored):
+
+| File | Stays on the laptop? | Why |
+| --- | --- | --- |
+| `ca/ca.key` | **yes, always** | signs certificates; whoever holds it can mint an agent identity |
+| `backend/backend.key` | **yes** | the backend's own TLS identity |
+| `signing/command-signing.key` | **yes** | signs commands; this key *is* the authority to act |
+| `agent/agent.pfx` | copy to the PC | the agent's client certificate and key, bundled for .NET |
+| `agent/ca.crt` | copy to the PC | lets the agent verify it is talking to *your* backend |
+| `agent/command-signing.pub` | copy to the PC | lets the agent verify commands; public half only |
+
+Copy those three to the PC **on a USB stick, not over the network** — you have no secure channel
+until the certificates are in place, which is the thing you are setting up.
+
+### 2.3 Start the services
+
+```powershell
+.\tasks.ps1 run-backend      # PostgreSQL + vault + the dashboard's HTTP API
+.\tasks.ps1 run-agent-api    # the mutual-TLS listener on 8443 — what the agent connects to
+.\tasks.ps1 run-dashboard    # the console
+```
+
+`run-agent-api` **refuses to start** if `REVENANT_DEV_TRUST_CN_HEADER` is on, because that setting
+lets any caller claim an endpoint identity with a header and would make the certificate pointless.
+Make sure your environment has:
+
+```powershell
+$env:REVENANT_DEV_TRUST_CN_HEADER = "false"
+```
+
+It prints what it is enforcing when it starts:
+
+```
+mutual TLS listener on https://0.0.0.0:8443
+  server cert : infra\certs\backend\backend.crt
+  trusted CA  : infra\certs\ca\ca.crt (only certificates this CA signed are accepted)
+  client cert : REQUIRED — a peer without one cannot complete the handshake
+```
+
+### 2.4 Open the firewall
+
+Windows will silently drop the agent's connections otherwise, which looks exactly like a hung agent.
+
+```powershell
+New-NetFirewallRule -DisplayName "Revenant agent API" -Direction Inbound -LocalPort 8443 -Protocol TCP -Action Allow
+New-NetFirewallRule -DisplayName "Revenant vault"     -Direction Inbound -LocalPort 8100 -Protocol TCP -Action Allow
+```
+
+Scope them to your LAN (`-RemoteAddress 192.168.1.0/24`) rather than leaving them open to anything
+the machine can reach.
+
+---
+
+## 3 · On the PC
+
+Put the three copied files in `certs/` beside the agent, then edit `appsettings.json`:
+
+```json
+{
+  "Agent": {
+    "ProtectedFolders": ["C:\\ProtectedData"],
+    "BackendUrl": "https://192.168.1.3:8443",
+    "VaultUrl":   "http://192.168.1.3:8100",
+    "ClientCertPath": "certs/agent.pfx",
+    "ClientCertPassword": "",
+    "CaCertPath": "certs/ca.crt",
+    "CommandPublicKeyPath": "certs/command-signing.pub",
+    "VaultToken": "<VAULT_AGENT_TOKEN from the laptop's infra/.env>",
+    "SandboxMode": false
+  }
+}
+```
+
+Four things to get right:
+
+- **`BackendUrl` must match a name in the certificate.** Use the IP you put in `BACKEND_HOSTS`.
+- **`VaultToken` is the `VAULT_AGENT_TOKEN`**, never `VAULT_BACKEND_TOKEN`. The agent token can only
+  push. Giving the PC the backend token would let a compromised machine read and destroy its own
+  backups — the one thing the vault design exists to prevent.
+- **`SandboxMode: false`** makes the agent act for real. Leave it `true` until you are in the VM and
+  ready.
+- **`ProtectedFolders`** is what gets backed up and restored. Point it at a test folder with files
+  you do not mind losing.
+
+Then run it:
+
+```powershell
+cd agent\src\Revenant.Agent
+dotnet run -c Release
+```
+
+---
+
+## 4 · Checks, in order
+
+Work down this list; each one tells you something different.
+
+| # | Check | Expected |
+| --- | --- | --- |
+| 1 | Laptop: `curl.exe https://127.0.0.1:8443/health` with no client certificate | **fails at the handshake** — that is the boundary working |
+| 2 | PC: agent log on start | connects, no certificate errors |
+| 3 | Laptop dashboard → **Status** | the PC appears under *Connected endpoints*, `last seen` ticking |
+| 4 | Dashboard → **Status → Security** | *Mutual TLS: enforced* (not "dev header") |
+| 5 | PC: change a file in a protected folder | a version appears; **Self-healing** counts it |
+| 6 | PC: run a simulator in the VM | a detection appears, an incident opens |
+| 7 | Dashboard → **Logs → Audit trail** | the response steps, chain verified |
+| 8 | PC: the damaged files | restored, and **hash-verified** in the dashboard |
+
+If check 3 never happens but check 1 passes, the agent is reaching TLS and being refused afterwards —
+go to the 403 entry below.
+
+---
+
+## 5 · When it does not work
+
+**`403 no client certificate identity (mutual TLS required)`** — the handshake succeeded but the
+backend saw no identity. This is the failure mode the project hit: uvicorn does not implement the
+ASGI TLS extension, so the verified certificate never reached the application. `run-agent-api` fixes
+it by wrapping uvicorn's protocol
+([`security/uvicorn_tls.py`](../backend/src/revenant_backend/security/uvicorn_tls.py)). If you see
+this, you are almost certainly running plain `uvicorn revenant_backend.main:app` instead of
+`run-agent-api`.
+
+**The agent cannot verify the server** — `BackendUrl` is not in the certificate. Re-run `gen-certs`
+with that address in `BACKEND_HOSTS` and redeploy `ca.crt`.
+
+**`Failed to import cert file` / no certificate loaded** — the agent needs `agent.pfx`, a PKCS#12
+bundle. The `.crt` and `.key` pair will not load. `gen-certs` produces the `.pfx`; copy that one.
+
+**Connection times out with no log on the laptop** — firewall. See 2.4.
+
+**Everything works but nothing is ever restored** — `REVENANT_VAULT_URL` is unset on the laptop, so
+the backend has no vault client and recovery never starts. The dashboard's **Tools → Diagnostics**
+says so directly.
+
+---
+
+## 6 · Known limitations — state these in the report
+
+**The vault is plain HTTP.** The backend API is mutual TLS; the vault is not, and the agent's vault
+client sends its token as a bearer header over an unencrypted connection. Anyone on the LAN who can
+see that traffic learns the write-only token. What that buys them is bounded — the token cannot
+list, read or delete versions, only push new ones — but it is a real weakness and the honest
+mitigation today is to run the test on an isolated network segment. Putting the vault behind TLS is
+the obvious next piece of work.
+
+**The dashboard's API is not mutual TLS either.** It is protected by an operator token (or nothing,
+if `REVENANT_OPERATOR_TOKEN` is empty). Set it before the console is reachable from the LAN.
+
+**Certificate revocation is not implemented.** A leaked `agent.pfx` is valid until it expires (397
+days). Re-running `gen-certs` with `FORCE=1` rotates the CA and invalidates everything, which is the
+blunt instrument available.
+
+---
+
+## 7 · What this run is for
+
+Two numbers in [`evaluation.md`](evaluation.md) can only be produced here:
+
+1. **Real latency.** Every timing so far was measured over loopback on one machine, which makes them
+   a floor rather than a result. Delivery and acknowledgement will be higher across a switch and
+   with the agent's real poll interval.
+2. **The Microsoft Defender comparison** (§5 of that document), which needs Defender running on a
+   real protected Windows machine.

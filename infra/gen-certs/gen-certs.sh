@@ -52,6 +52,13 @@ issue agent "$OUT/agent" "/CN=$AGENT_ID" \
   "basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=clientAuth"
 cp "$OUT/ca/ca.crt" "$OUT/agent/ca.crt"
 
+# The agent is .NET and loads its client certificate with X509Certificate2(path, password), which
+# needs a PKCS#12 bundle — it cannot read a PEM cert plus a separate key file. Without this the
+# agent starts, finds no certificate, and is refused by the mTLS handshake with no obvious cause.
+# Password-less on purpose: a password here would have to be deployed beside the file it protects.
+echo "==> bundling agent.pfx for the .NET agent"
+openssl pkcs12 -export -inkey "$OUT/agent/agent.key" -in "$OUT/agent/agent.crt"   -certfile "$OUT/ca/ca.crt" -name "$AGENT_ID" -passout pass: -out "$OUT/agent/agent.pfx"
+
 if [[ ! -f "$OUT/signing/command-signing.key" ]]; then
   echo "==> creating Ed25519 command-signing keypair"
   openssl genpkey -algorithm ed25519 -out "$OUT/signing/command-signing.key"
@@ -62,5 +69,8 @@ cat <<EOF
 
 Done. Output in $OUT
   laptop only : ca/ca.key  backend/backend.key  signing/command-signing.key
-  copy to PC  : agent/agent.crt  agent/agent.key  agent/ca.crt  agent/command-signing.pub
+  copy to PC  : agent/agent.pfx  agent/ca.crt  agent/command-signing.pub
+
+  The PC needs agent.pfx (not the .crt/.key pair) and must NEVER receive ca.key,
+  command-signing.key, or the vault's backend token. See docs/two-machine-setup.md.
 EOF

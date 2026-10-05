@@ -62,3 +62,105 @@ def test_build_server_ssl_context_missing_material(tmp_path):
     )
     with pytest.raises(FileNotFoundError):
         mtls.build_server_ssl_context(settings)
+
+
+# --------------------------------------------------------------------------- the mTLS listener
+def test_serve_refuses_to_start_with_the_dev_header_enabled(tmp_path):
+    """The dev header is a complete bypass of the listener: both on at once is not a configuration
+    we should ever serve to a network."""
+    from revenant_backend import serve
+
+    settings = Settings(
+        database_url=f"sqlite:///{(tmp_path / 'x.db').as_posix()}",
+        vault_url="http://127.0.0.1:8100",
+        dev_trust_cn_header=True,
+    )
+    problems = serve.check_settings(settings)
+    assert any("X-Client-Cert-CN" in p for p in problems)
+
+
+def test_serve_warns_when_the_database_or_vault_is_missing(tmp_path):
+    from revenant_backend import serve
+
+    problems = serve.check_settings(Settings(dev_trust_cn_header=False))
+    assert any("REVENANT_DATABASE_URL" in p for p in problems)
+    assert any("REVENANT_VAULT_URL" in p for p in problems)
+
+
+def test_serve_accepts_a_deployment_configuration(tmp_path):
+    from revenant_backend import serve
+
+    settings = Settings(
+        database_url=f"sqlite:///{(tmp_path / 'x.db').as_posix()}",
+        vault_url="http://127.0.0.1:8100",
+        dev_trust_cn_header=False,
+    )
+    assert serve.check_settings(settings) == []
+
+
+# --------------------------------------------------------------------------- the ASGI TLS bridge
+def test_tls_extension_is_built_from_a_verified_peer_certificate():
+    """uvicorn does not implement the ASGI TLS extension, so we populate it ourselves — without
+    this the handshake succeeds and every route answers 403."""
+    from revenant_backend.security import uvicorn_tls
+
+    peer_cert = {"subject": ((("commonName", "agent-pc01"),),), "serialNumber": "01"}
+    tls = uvicorn_tls._tls_extension(peer_cert)
+    assert tls["client_cert_name"] == "agent-pc01"
+    assert tls["client_cert_error"] is None
+
+
+def test_no_tls_extension_without_a_peer_certificate():
+    from revenant_backend.security import uvicorn_tls
+
+    assert uvicorn_tls._tls_extension(None) is None
+    assert uvicorn_tls._tls_extension({}) is None            # {} = peer sent no certificate
+    assert uvicorn_tls._tls_extension({"subject": ()}) is None  # present but no common name
+
+
+def test_the_protocol_wrapper_injects_the_extension_into_each_scope():
+    """The wrapper intercepts uvicorn's scope assignment rather than copying protocol internals."""
+    from revenant_backend.security import uvicorn_tls
+
+    class FakeBase:
+        def __init__(self):
+            self.scope = None
+
+        def connection_made(self, transport):
+            self.transport = transport
+
+    class FakeSSLObject:
+        @staticmethod
+        def getpeercert():
+            return {"subject": ((("commonName", "agent-pc01"),),)}
+
+    class FakeTransport:
+        @staticmethod
+        def get_extra_info(name):
+            return FakeSSLObject() if name == "ssl_object" else None
+
+    protocol = uvicorn_tls.with_client_certificate(FakeBase)()
+    protocol.connection_made(FakeTransport())
+    protocol.scope = {"type": "http", "path": "/api/v1/events"}
+    assert protocol.scope["extensions"]["tls"]["client_cert_name"] == "agent-pc01"
+
+
+def test_the_protocol_wrapper_leaves_a_plain_http_scope_alone():
+    from revenant_backend.security import uvicorn_tls
+
+    class FakeBase:
+        def __init__(self):
+            self.scope = None
+
+        def connection_made(self, transport):
+            self.transport = transport
+
+    class PlainTransport:
+        @staticmethod
+        def get_extra_info(name):
+            return None  # no TLS on this connection
+
+    protocol = uvicorn_tls.with_client_certificate(FakeBase)()
+    protocol.connection_made(PlainTransport())
+    protocol.scope = {"type": "http"}
+    assert "extensions" not in protocol.scope

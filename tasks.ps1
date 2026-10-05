@@ -4,7 +4,7 @@
 #   powershell -ExecutionPolicy Bypass -File .\tasks.ps1 <target>
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('help', 'setup', 'run-backend', 'run-dashboard', 'gen-certs', 'test', 'test-docker', 'e2e', 'e2e-guardrails', 'train', 'eval')]
+    [ValidateSet('help', 'setup', 'run-backend', 'run-agent-api', 'run-dashboard', 'gen-certs', 'test', 'test-docker', 'e2e', 'e2e-guardrails', 'train', 'eval')]
     [string]$Task = 'help'
 )
 
@@ -52,7 +52,7 @@ function Get-GitBash {
 }
 
 switch ($Task) {
-    'help' { Write-Host 'targets: setup run-backend run-dashboard gen-certs test test-docker e2e e2e-guardrails train eval' }
+    'help' { Write-Host 'targets: setup run-backend run-agent-api run-dashboard gen-certs test test-docker e2e e2e-guardrails train eval' }
     'setup' {
         New-EnvFile
         Invoke-Checked 'py' @('-3.11', '-m', 'venv', '.venv')
@@ -97,6 +97,13 @@ switch ($Task) {
         New-EnvFile
         $env:SANDBOX = '1'
         Invoke-Checked $VenvPy @('-m', 'revenant_sim.scenario', '--vault-token', (Get-EnvValue 'VAULT_AGENT_TOKEN'))
+    }
+    'run-agent-api' {
+        # The mutual-TLS listener the agent on the other machine connects to (port 8443). Serves the
+        # same app as run-backend, but the TLS handshake is the authentication boundary: a peer
+        # without a certificate our CA signed cannot connect at all. Needs gen-certs first, and
+        # refuses to start while REVENANT_DEV_TRUST_CN_HEADER is on. See docs/two-machine-setup.md.
+        Invoke-Checked $VenvPy @('-m', 'revenant_backend.serve')
     }
     'e2e-guardrails' {
         # Prove the guardrails fire rather than only asserting them: a confident detection naming a

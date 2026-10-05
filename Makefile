@@ -11,10 +11,10 @@ PYTHON ?= python3.11
 VENV_PY := .venv/bin/python
 endif
 
-.PHONY: help setup run-backend run-dashboard gen-certs test test-docker e2e-guardrails e2e train eval
+.PHONY: help setup run-backend run-agent-api run-dashboard gen-certs test test-docker e2e-guardrails e2e train eval
 
 help:
-	@echo "targets: setup run-backend run-dashboard gen-certs test test-docker e2e e2e-guardrails train eval"
+	@echo "targets: setup run-backend run-agent-api run-dashboard gen-certs test test-docker e2e e2e-guardrails train eval"
 
 setup: infra/.env
 	$(PYTHON) -m venv .venv
@@ -67,6 +67,13 @@ e2e: infra/.env
 # limit. Needs the backend only - no vault, so no token.
 e2e-guardrails:
 	SANDBOX=1 $(VENV_PY) -m revenant_sim.scenario --mode guardrails
+
+# The mutual-TLS listener the agent on the other machine connects to (port 8443). Serves the SAME
+# app as run-backend, but the TLS handshake is the authentication boundary: a peer without a
+# certificate our CA signed cannot connect at all. Needs `make gen-certs` first, and refuses to
+# start while REVENANT_DEV_TRUST_CN_HEADER is on. See docs/two-machine-setup.md.
+run-agent-api:
+	$(VENV_PY) -m revenant_backend.serve
 
 # Train the ONNX models and evaluate them. Pass SMOKE=1 to use synthetic data (no downloads);
 # otherwise the real datasets must be present in ml/data (see ml/DATASETS.md).
