@@ -123,6 +123,12 @@ export const api = {
   askAboutIncident: (id: number, question: string, history: AssistantTurn[] = []) =>
     postJson<AssistantReply>(`/api/v1/assistant/incidents/${id}/chat`, { question, history }),
   endpoints: () => getJson<Endpoint[]>('/api/v1/endpoints'),
+  config: () => getJson<AppConfig>('/api/v1/config'),
+  operational: () => getJson<OperationalMetrics>('/api/v1/metrics/operational'),
+  actions: (kind?: string, limit = 200) =>
+    getJson<ActionLogEntry[]>(
+      `/api/v1/actions?limit=${limit}${kind ? `&kind=${encodeURIComponent(kind)}` : ''}`,
+    ),
   alerts: () => getJson<Alert[]>('/api/v1/alerts'),
   incidents: () => getJson<Incident[]>('/api/v1/incidents'),
   incident: (id: number) => getJson<IncidentDetail>(`/api/v1/incidents/${id}`),
@@ -144,6 +150,76 @@ export const api = {
     if (!res.ok) throw new Error(`approve -> ${res.status}`)
     return res.json()
   },
+}
+
+export interface ActionLogEntry {
+  id: number
+  incident_id: number
+  kind: string
+  target: string
+  result: string
+  autonomous: boolean
+  ts: string
+  detection_id: number | null
+  prev_hash: string | null
+  entry_hash: string | null
+}
+
+export interface SystemInfo {
+  version: string
+  models_loaded: string[]
+  signing_key_loaded: boolean
+  vault_configured: boolean
+  mtls_enforced: boolean
+  operator_auth_enabled: boolean
+  database_ok: boolean
+}
+
+export interface Policy {
+  mode: Mode
+  alert_threshold: number
+  respond_threshold: number
+  rate_limit_max_commands: number
+  rate_limit_window_seconds: number
+  critical_processes: string[]
+  irreversible_actions: string[]
+  // Read-only for now: editing thresholds from the web needs a settings table and an audit entry
+  // per change, because lowering respond_threshold or extending the allow-list disables the
+  // product. See docs/planned-features.md, feature 3.
+  editable: boolean
+}
+
+export interface AppConfig {
+  system: SystemInfo
+  policy: Policy
+}
+
+export interface OperationalMetrics {
+  generated_at: string
+  endpoints: { total: number; by_status: Record<string, number> }
+  incidents: { total: number; by_state: Record<string, number>; by_severity: Record<string, number> }
+  detections: {
+    total: number
+    by_verdict: Record<string, number>
+    by_technique: Record<string, number>
+    alerts_raised: number
+  }
+  response: {
+    actions_total: number
+    autonomy_rate: number
+    awaiting_approval: number
+    guardrail_blocks: { critical_process_skipped: number; rate_limited: number }
+  }
+  latency: Record<string, { count: number; mean: number | null; p95: number | null }>
+  recovery: {
+    files_total: number
+    files_restored: number
+    files_hash_verified: number
+    restore_success_rate: number
+    hash_mismatch: number
+    no_clean_version: number
+  }
+  integrity: { audit_chain_verified: boolean; audit_entries: number; chained_entries: number }
 }
 
 export interface UpdateMessage {

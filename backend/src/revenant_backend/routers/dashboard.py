@@ -1,6 +1,6 @@
 """Dashboard-facing API (operator session, not mTLS)."""
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -8,16 +8,21 @@ from revenant_backend.config import Settings
 from revenant_backend.deps import get_runtime, get_session, get_settings, get_signer
 from revenant_backend.models import Action, Alert, Detection, Endpoint, Incident
 from revenant_backend.schemas import (
+    ActionOutWithIncident,
     AlertOut,
     AssistantAskIn,
     AssistantOut,
+    ConfigOut,
     EndpointOut,
     IncidentDetail,
     IncidentOut,
     ModeOut,
+    PolicyOut,
+    SystemOut,
 )
 from revenant_backend.security.signing import CommandSigner
 from revenant_backend.services import assistant, control_unit, evaluation
+from revenant_backend.services import policy as policy_svc
 from revenant_backend.services.runtime import Runtime
 
 router = APIRouter(prefix="/api/v1", tags=["dashboard"])
@@ -192,6 +197,68 @@ def operational_metrics(session: Session = Depends(get_session)) -> dict:
     evaluation comes from `ml/reports/metrics.json` instead.
     """
     return evaluation.operational_report(session)
+
+
+@router.get(
+    "/actions", response_model=list[ActionOutWithIncident],
+    dependencies=[Depends(require_operator)],
+)
+def list_actions(
+    session: Session = Depends(get_session),
+    kind: str | None = None,
+    limit: int = 200,
+) -> list[Action]:
+    """The audit log, newest first, optionally filtered by action kind.
+
+    Serves two console pages from one route: Logs -> Audit trail (unfiltered) and
+    Firewall -> Blocked sources (`kind=block_ip`). Read-only — the log is append-only and nothing
+    here can edit or delete an entry.
+    """
+    query = select(Action).order_by(Action.id.desc()).limit(max(1, min(limit, 1000)))
+    if kind:
+        query = query.where(Action.kind == kind)
+    return list(session.scalars(query))
+
+
+@router.get("/config", response_model=ConfigOut, dependencies=[Depends(require_operator)])
+def get_config(
+    request: Request,
+    settings: Settings = Depends(get_settings),
+    runtime: Runtime = Depends(get_runtime),
+    signer: CommandSigner | None = Depends(get_signer),
+) -> ConfigOut:
+    """What this laptop is running and the policy it is enforcing, for the console's Status and
+    Protection pages.
+
+    Read-only by design. Making thresholds editable from the web needs a settings table and an audit
+    entry per change, because an operator who can lower respond_threshold or extend the
+    critical-process allow-list can disable the product — see docs/planned-features.md, feature 3.
+    """
+    host = request.app.state.inference_host
+    from revenant_backend.main import database_ok
+
+    return ConfigOut(
+        system=SystemOut(
+            version=request.app.version,
+            models_loaded=list(getattr(host, "available", []) or []),
+            signing_key_loaded=signer is not None,
+            vault_configured=request.app.state.vault is not None,
+            # The dev header is the only way an agent identity is accepted without a client
+            # certificate, so "mTLS enforced" is exactly "that escape hatch is off".
+            mtls_enforced=not settings.dev_trust_cn_header,
+            operator_auth_enabled=bool(settings.operator_token),
+            database_ok=database_ok(),
+        ),
+        policy=PolicyOut(
+            mode=runtime.mode,
+            alert_threshold=settings.alert_threshold,
+            respond_threshold=settings.respond_threshold,
+            rate_limit_max_commands=settings.rate_limit_max_commands,
+            rate_limit_window_seconds=settings.rate_limit_window_seconds,
+            critical_processes=sorted(settings.critical_processes),
+            irreversible_actions=sorted(policy_svc.IRREVERSIBLE),
+        ),
+    )
 
 
 @router.get("/mode", response_model=ModeOut, dependencies=[Depends(require_operator)])

@@ -166,3 +166,52 @@ class ModeOut(BaseModel):
     # semi_auto sits between the two: everything reversible is immediate, only irreversible
     # deletion waits for approval. See services/policy.py for the per-action table.
     mode: Literal["autonomous", "semi_auto", "manual"]
+
+
+# --------------------------------------------------------------------------- appliance console
+class ActionOutWithIncident(BaseModel):
+    """An audit-log entry, with the incident it belongs to, for the console's Logs and Firewall
+    pages. Carries the chain fields so the operator can see the log really is chained."""
+
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    incident_id: int
+    kind: str
+    target: str
+    result: str
+    autonomous: bool
+    ts: datetime
+    detection_id: int | None = None
+    prev_hash: str | None = None
+    entry_hash: str | None = None
+
+
+class PolicyOut(BaseModel):
+    """The response policy as the console displays it. Read-only: editing thresholds from the web
+    needs a settings table and an audit entry per change (docs/planned-features.md, feature 3)."""
+
+    mode: Literal["autonomous", "semi_auto", "manual"]
+    alert_threshold: float
+    respond_threshold: float
+    rate_limit_max_commands: int
+    rate_limit_window_seconds: int
+    critical_processes: list[str]
+    irreversible_actions: list[str]
+    editable: bool = False
+
+
+class SystemOut(BaseModel):
+    """Status-page facts: what is loaded, reachable and configured on this laptop."""
+
+    version: str
+    models_loaded: list[str]
+    signing_key_loaded: bool
+    vault_configured: bool
+    mtls_enforced: bool
+    operator_auth_enabled: bool
+    database_ok: bool
+
+
+class ConfigOut(BaseModel):
+    system: SystemOut
+    policy: PolicyOut
