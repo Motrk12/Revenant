@@ -1,8 +1,9 @@
-"""Wait for the RanSAP fetch to finish, then train and evaluate the behaviour model.
+r"""Wait for the RanSAP fetch to finish, then train and evaluate the behaviour model.
 
 Run detached so the pipeline completes without supervision:
 
-    Start-Process .venv\\Scripts\\python.exe -ArgumentList 'ml\\finish_behaviour.py' -WindowStyle Hidden
+    Start-Process .venv\Scripts\python.exe `
+        -ArgumentList 'ml\finish_behaviour.py' -WindowStyle Hidden
 
 It refuses to train on a partial dataset. The behaviour split holds out the *latest* recording of
 each program, so a missing run silently changes which recordings land in train, validation and test
