@@ -34,8 +34,9 @@ These are settled and must not be changed (they are what make the design defensi
 
 1. **Windows-only protected endpoint** — one native Windows agent (.NET 8 worker service).
 2. **Autonomous response above a confidence threshold**, with a tamper-evident (hash-chained) audit
-   log and a manual-approval mode for high-impact actions. Critical system processes are never
-   auto-terminated.
+   log and an approval mode for high-impact actions. Three modes — `autonomous`, `semi_auto`,
+   `manual` — decided per action by one rule: everything reversible happens immediately, only
+   irreversible destruction waits for a human. Critical system processes are never auto-terminated.
 3. **Two machines on one home router** — a protected Windows PC (the agent) and a management laptop
    (everything else), talking only over mutual TLS.
 4. **The laptop is the sole authority** — it runs the AI, holds the backups, and issues every
@@ -66,8 +67,8 @@ These are settled and must not be changed (they are what make the design defensi
 - **Detection.** Agent computes features → backend runs them through the ONNX models → a *detection*
   (verdict + threat score + MITRE ATT&CK technique) is stored.
 - **Response.** The control unit compares the score to thresholds: below *alert* → log only; between
-  *alert* and *respond* → raise an alert (wait for approval in manual mode); at/above *respond* →
-  act autonomously: open an incident, issue signed commands, start recovery, and record every step in
+  *alert* and *respond* → raise an alert; at/above *respond* → open an incident, issue signed
+  commands, start recovery, and record every step in
   the hash-chained audit log.
 - **Recovery.** For each damaged file, the backend picks the newest vault version from before the
   attack, sends a signed restore command, and verifies the restored file's SHA-256.
@@ -89,7 +90,7 @@ Each component is a self-contained package with its own README.
 | [`backend/`](backend/) | FastAPI service (Python 3.11) | Agent + dashboard APIs, ONNX inference host, control unit, recovery orchestrator, PostgreSQL via SQLAlchemy/Alembic |
 | [`ml/`](ml/) | Model training & evaluation (Python) | Dataset loaders, time-based splits, LightGBM + PyTorch models, ONNX export, evaluation metrics, inference wrapper |
 | [`vault/`](vault/) | Backup store (Python) | Append-only versioned store, two-role access (agent write-only / backend restore), SHA-256 integrity |
-| [`dashboard/`](dashboard/) | Operator UI (React + TS + Vite) | Endpoints, alerts, incident timeline, autonomous/manual switch, approve/reject, metrics, live WebSocket |
+| [`dashboard/`](dashboard/) | Operator UI (React + TS + Vite) | Endpoints, alerts, incident timeline, three-mode response switch, approve/reject, metrics, live WebSocket |
 | [`sim/`](sim/) | Safe test harness | Benign encryptor, mass-delete & benign-binary simulators, flow replayer, end-to-end scenario — all sandbox-guarded |
 | [`infra/`](infra/) | Deployment & PKI | docker-compose (backend + postgres + vault), mTLS cert generation, dev/test container |
 | [`docs/`](docs/) | Documentation | Architecture, API contract, threat model, evaluation results, [library notebooks](docs/notebooks/) |
@@ -156,8 +157,8 @@ The project is built in the phases below. Status: ✅ done · 🚧 in progress �
 | **P5** | Vault (immutable store) + recovery flow (last known-clean version, hash-verified) | ✅ | two-role vault + recovery orchestrator + tests |
 | **P6** | Operator dashboard: endpoints, alerts, incident timeline, mode switch, approvals, metrics | ✅ | React dashboard (web, by IP) + component tests |
 | **P7** | Network intrusion detection: real flow extraction, response actions, ATT&CK mapping | ✅ | flow extractor + block-source response + ATT&CK, tests |
-| **P8** | Safe test harness: simulators + one-command end-to-end scenario (sandbox-guarded) | ⬜ | — |
-| **P9** | Evaluation: model + operational metrics, ATT&CK & NIST CSF tables, Defender comparison | ⬜ | — |
+| **P8** | Safe test harness: simulators + one-command end-to-end scenario (sandbox-guarded) | ✅ | sandbox guard + 5 simulators + `make e2e` scenario + 53 tests |
+| **P9** | Evaluation: model + operational metrics, ATT&CK & NIST CSF tables, Defender comparison | 🚧 | [`docs/evaluation.md`](docs/evaluation.md) + `/api/v1/metrics/operational`; needs real datasets and the two machines |
 | — | Housekeeping: gitignore folder-copies & dataset downloads | ✅ | `8b8295d` |
 
 Each phase has an **acceptance check** it must pass before the next begins (kept in the team's build
@@ -170,13 +171,14 @@ plan). Commits are small and per-phase; tests ship with every phase.
 Order chosen so work isn't blocked: P3 → P4 → P5 → P6 can be built and tested with synthetic event
 batches, before the agent (P1) exists. P7–P9 need the agent.
 
-1. **P8 — simulators & end-to-end scenario** (sandbox-guarded); **P9 — evaluation** for the report.
+1. **P9 — evaluation** for the report. The methodology, the ATT&CK and NIST CSF tables and the
+   operational-metrics endpoint are in place ([`docs/evaluation.md`](docs/evaluation.md)); what is
+   left needs the real datasets (model metrics) and both machines (the Defender comparison).
 2. **Finish real-data training**: train the `static` (EMBER, downloaded) and `behaviour` (RanSAP)
    models and fill in the results table.
-3. **Agreed but not started** — specified in [`docs/planned-features.md`](docs/planned-features.md):
-   a **semi-automatic response mode** (everything reversible happens immediately; only irreversible
-   deletion waits for approval) and an **incident assistant** that explains an incident in plain
-   English using a local model via Ollama, with nothing leaving the machine.
+3. **Verify the incident assistant against a real model.** It is built and tested (off by
+   default; set `REVENANT_LLM_ENABLED=1`), but has only been exercised against a stub Ollama, so
+   answer quality still needs a real 7-8B model on the laptop's GPU.
 
 Contributions: work one phase at a time, run its acceptance check, keep commits small, add tests, and
 document schemas under `docs/`. Never weaken a fixed constraint to make something pass — raise it with

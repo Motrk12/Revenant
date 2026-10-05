@@ -67,6 +67,15 @@ class Settings(BaseSettings):
     # Left empty for local dev; a real session login belongs to the dashboard deployment.
     operator_token: str = ""
 
+    # Incident assistant (optional, off by default). Explains an incident in plain English for a
+    # non-technical reader, using a local model through Ollama so nothing ever leaves the laptop.
+    # The assistant can only ever produce text: it has no tools, and its output never gates a
+    # decision. See services/assistant.py for the rules that are not optional.
+    llm_enabled: bool = False
+    llm_url: str = "http://localhost:11434"
+    llm_model: str = "llama3.1:8b"
+    llm_timeout_seconds: float = 60.0
+
     # Local dev only: when TLS is terminated elsewhere (or off), trust this header for the agent's
     # client-cert common name. MUST be false in deployment, where the CN comes from the verified
     # peer certificate. See security/mtls.py.

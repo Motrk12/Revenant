@@ -11,6 +11,7 @@ import {
 import { Alerts } from './components/Alerts'
 import { Controls } from './components/Controls'
 import { Endpoints } from './components/Endpoints'
+import { IncidentAssistant } from './components/IncidentAssistant'
 import { IncidentTimeline } from './components/IncidentTimeline'
 import { Metrics } from './components/Metrics'
 
@@ -67,7 +68,9 @@ export default function App() {
   const reject = (id: number) =>
     setIncidents((prev) => prev.map((i) => (i.id === id ? { ...i, state: 'rejected' } : i)))
 
-  const pending = incidents.filter((i) => i.state === 'open')
+  // Anything actually waiting on a human, whatever the incident's state. In semi_auto the incident
+  // is "responding" because the attack was stopped, yet its delete actions are still held.
+  const pending = incidents.filter((i) => i.actions_awaiting_approval > 0)
 
   return (
     <div className="app">
@@ -104,7 +107,13 @@ export default function App() {
                 </li>
               ))}
             </ul>
-            {selected && <IncidentTimeline incident={selected} />}
+            {selected && (
+              <div className="incident-detail">
+                {/* Timeline first: the audit log is the source of truth, the assistant is advisory. */}
+                <IncidentTimeline incident={selected} />
+                <IncidentAssistant incidentId={selected.id} />
+              </div>
+            )}
           </div>
         )}
         {tab === 'controls' && (

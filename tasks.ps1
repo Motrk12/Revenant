@@ -4,7 +4,7 @@
 #   powershell -ExecutionPolicy Bypass -File .\tasks.ps1 <target>
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('help', 'setup', 'run-backend', 'run-dashboard', 'gen-certs', 'test', 'test-docker', 'train', 'eval')]
+    [ValidateSet('help', 'setup', 'run-backend', 'run-dashboard', 'gen-certs', 'test', 'test-docker', 'e2e', 'train', 'eval')]
     [string]$Task = 'help'
 )
 
@@ -20,15 +20,28 @@ function Invoke-Checked {
     if ($LASTEXITCODE -ne 0) { throw "$Exe $($Arguments -join ' ') failed with exit code $LASTEXITCODE" }
 }
 
+function New-Secret {
+    $bytes = New-Object byte[] 24
+    [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+    -join ($bytes | ForEach-Object { $_.ToString('x2') })
+}
+
 function New-EnvFile {
     $envFile = Join-Path $PSScriptRoot 'infra\.env'
     if (Test-Path $envFile) { return }
-    $bytes = New-Object byte[] 24
-    [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
-    $password = -join ($bytes | ForEach-Object { $_.ToString('x2') })
-    $content = (Get-Content (Join-Path $PSScriptRoot 'infra\.env.example') -Raw) -replace '(?m)^POSTGRES_PASSWORD=.*$', "POSTGRES_PASSWORD=$password"
+    # Fill every empty KEY= in .env.example with its own random hex secret.
+    $content = (Get-Content (Join-Path $PSScriptRoot 'infra\.env.example') -Raw) `
+        -replace '(?m)^([A-Z_]+)=$', { "$($_.Groups[1].Value)=$(New-Secret)" }
     [IO.File]::WriteAllText($envFile, $content)  # UTF-8 without BOM, which docker compose expects
     Write-Host "created infra\.env"
+}
+
+function Get-EnvValue {
+    param([string]$Key)
+    $envFile = Join-Path $PSScriptRoot 'infra\.env'
+    $line = Select-String -Path $envFile -Pattern "^$Key=(.*)$" | Select-Object -First 1
+    if (-not $line) { throw "$Key not found in infra\.env" }
+    $line.Matches[0].Groups[1].Value
 }
 
 function Get-GitBash {
@@ -39,12 +52,12 @@ function Get-GitBash {
 }
 
 switch ($Task) {
-    'help' { Write-Host 'targets: setup run-backend run-dashboard gen-certs test test-docker' }
+    'help' { Write-Host 'targets: setup run-backend run-dashboard gen-certs test test-docker e2e train eval' }
     'setup' {
         New-EnvFile
         Invoke-Checked 'py' @('-3.11', '-m', 'venv', '.venv')
         Invoke-Checked $VenvPy @('-m', 'pip', 'install', '--upgrade', 'pip')
-        Invoke-Checked $VenvPy @('-m', 'pip', 'install', '-e', 'backend[dev]', '-e', 'vault[dev]', '-e', 'ml[dev]')
+        Invoke-Checked $VenvPy @('-m', 'pip', 'install', '-e', 'backend[dev]', '-e', 'vault[dev]', '-e', 'ml[dev]', '-e', 'sim[dev]')
         Push-Location dashboard; try { Invoke-Checked 'npm' @('ci') } finally { Pop-Location }
         Invoke-Checked 'dotnet' @('restore', 'agent')
     }
@@ -59,16 +72,31 @@ switch ($Task) {
         Invoke-Checked (Get-GitBash) @('infra/gen-certs/gen-certs.sh')
     }
     'test' {
+        Invoke-Checked $VenvPy @('-m', 'ruff', 'check', 'backend', 'vault', 'ml', 'sim')
         Invoke-Checked $VenvPy @('-m', 'pytest', 'backend')
         Invoke-Checked $VenvPy @('-m', 'pytest', 'vault')
         Invoke-Checked $VenvPy @('-m', 'pytest', 'ml')
+        Invoke-Checked $VenvPy @('-m', 'pytest', 'sim')
         Invoke-Checked 'dotnet' @('test', 'agent')
-        Push-Location dashboard; try { Invoke-Checked 'npm' @('run', 'build') } finally { Pop-Location }
+        Push-Location dashboard
+        try {
+            Invoke-Checked 'npm' @('run', 'lint')
+            Invoke-Checked 'npm' @('run', 'test')
+            Invoke-Checked 'npm' @('run', 'build')
+        } finally { Pop-Location }
     }
     'test-docker' {
         # Python suites inside the dev container (no local Python 3.11 needed).
         New-EnvFile
-        Invoke-Checked 'docker' ($Compose + @('run', '--rm', '--build', 'dev', 'sh', '-c', 'pytest backend && pytest vault && pytest ml'))
+        Invoke-Checked 'docker' ($Compose + @('run', '--rm', '--build', 'dev', 'sh', '-c', 'pytest backend && pytest vault && pytest ml && pytest sim'))
+    }
+    'e2e' {
+        # One-command end-to-end scenario: ransomware -> detected -> stopped -> files restored.
+        # OFFLINE VM ONLY. Needs the stack up (run-backend) and exported models (train SMOKE=1),
+        # brought up with REVENANT_DEV_TRUST_CN_HEADER=1 so the scenario can stand in for the agent.
+        New-EnvFile
+        $env:SANDBOX = '1'
+        Invoke-Checked $VenvPy @('-m', 'revenant_sim.scenario', '--vault-token', (Get-EnvValue 'VAULT_AGENT_TOKEN'))
     }
     'train' {
         # Pass SMOKE=1 in the environment for synthetic data (no dataset downloads).

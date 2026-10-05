@@ -73,9 +73,17 @@ command unique so a captured command cannot be replayed. Command kinds: `termina
 | GET | `/api/v1/alerts` | Recent alerts with detection verdict, score and ATT&CK technique. |
 | GET | `/api/v1/incidents` | Incidents, newest first. |
 | GET | `/api/v1/incidents/{id}` | One incident with its action timeline and recovery jobs. |
-| POST | `/api/v1/incidents/{id}/approve` | Approve an incident's pending destructive actions (manual mode). |
-| GET | `/api/v1/mode` | Current response mode (`autonomous` \| `manual`). |
+| POST | `/api/v1/incidents/{id}/approve` | Approve an incident's actions that are awaiting approval. |
+| POST | `/api/v1/assistant/incidents/{id}/explain` | Plain-English explanation of an incident from the local model. Text only. |
+| POST | `/api/v1/assistant/incidents/{id}/chat` | Follow-up question about an incident. Text only. |
+| GET | `/api/v1/mode` | Current response mode (`autonomous` \| `semi_auto` \| `manual`). |
 | POST | `/api/v1/mode` | Switch the response mode. |
+
+Response modes are an escalation ladder, decided per action by one rule: **everything reversible
+happens immediately, only irreversible destruction waits for a human.** So `autonomous` issues
+everything, `manual` holds everything, and `semi_auto` stops the attack and restores files
+unattended while holding back only `delete`. The per-action table lives in
+`backend/src/revenant_backend/services/policy.py`, which is the single place that decides.
 | WS | `/ws/updates` | Live detection/incident updates for the dashboard. |
 
 ## Certificate & key rotation
@@ -101,3 +109,29 @@ Schema changes are Alembic migrations under `backend/src/revenant_backend/migrat
 ```bash
 cd backend && REVENANT_DATABASE_URL=postgresql+psycopg://revenant:…@127.0.0.1:5432/revenant alembic upgrade head
 ```
+
+---
+
+## Incident assistant
+
+`POST /api/v1/assistant/incidents/{id}/explain` and `.../chat` return
+`{incident_id, available, answer, reason, model, disclaimer, context}`.
+
+The assistant explains; it cannot act. It has no tools and no function calling (the request to
+Ollama never carries a `tools` key), and there is no route under `/assistant/` that mutates
+anything. Its `answer` is display text only and never gates a decision, so a prompt injection
+hidden in an attacker-chosen file path can change what a human reads but never what the system
+does. Attacker-influenced values are fenced in `<untrusted>` tags and stripped of newlines and
+control characters before they enter the prompt; that is hygiene on top of the architectural
+guarantee, not a substitute for it.
+
+Only incident metadata is sent — never file contents, vault bytes, certificates or keys.
+
+The feature is **off by default** (`REVENANT_LLM_ENABLED`). When it is disabled or Ollama cannot be
+reached, both routes still return **200** with `available: false`, a human-readable `reason`, and
+the full sanitised `context`, so the incident view keeps working with the audit log as its source
+of truth.
+
+`GET /api/v1/incidents` additionally carries `actions_awaiting_approval` per incident. Filter the
+dashboard's approvals list on that count rather than on `state`: a `semi_auto` incident reads
+`responding` because the attack was stopped, while its `delete` actions are still held.

@@ -1,7 +1,8 @@
 """Benign ransomware-behaviour simulator.
 
 Mimics ransomware's *observable behaviour* — rapidly rewriting many files with high-entropy content
-and renaming them — without any encryption, key, ransom note or network activity, and touching nothing
+and renaming them — without any encryption, key, ransom note or network activity, and
+touching nothing
 outside the sandbox. It exists to exercise the agent's behavioural detection and the recovery path.
 """
 

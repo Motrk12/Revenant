@@ -1,7 +1,6 @@
 """Mass-delete simulator — removes files, sandbox only (mimics destructive wiper behaviour)."""
 
 import os
-from pathlib import Path
 
 from revenant_sim.sandbox import ensure_within_sandbox, open_sandbox
 

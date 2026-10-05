@@ -4,7 +4,8 @@ Two independent locks:
 1. ``SANDBOX=1`` must be set in the environment — nothing runs otherwise.
 2. Every path a simulator touches must resolve to inside the dedicated sandbox folder.
 
-Together these make it impossible for a simulator to run on a real machine by accident or to escape its
+Together these make it impossible for a simulator to run on a real machine by accident or to
+escape its
 folder, which is what keeps this harness harmless.
 """
 
