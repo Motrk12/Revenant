@@ -37,11 +37,56 @@ write-up.
 | Model | Dataset | State |
 | --- | --- | --- |
 | `network` | CIC-IDS2017 (corrected) | **Real results**: accuracy 0.997, macro-F1 0.89, FPR 0.003, ROC-AUC 1.00 on 313,200 held-out flows. `web_attack` has too few samples to be reliable — say so in the write-up rather than quoting its F1. |
-| `static` | EMBER2024 | Pending the download (~22 GB of zips) |
-| `behaviour` | RanSAP | Pending the download (~59 GB) |
+| `static` | EMBER2024 | **Real results** on 270,537 held-out PE samples: accuracy 0.968, macro-F1 0.799, FPR 0.018, ROC-AUC 0.997. Trained on 418,140 samples, 2568 features. Read the per-class breakdown below before quoting it. |
+| `behaviour` | RanSAP | Downloading run-by-run via `datasets.ransap_fetch` (1495 runs, ~31 GB fetched, ~60 MB kept). Trains once that finishes. |
 
-Both pending models need the datasets and a GPU, so they are laptop work, not something the harness
-can produce.
+Neither needs a GPU — `models/gbm.py` is LightGBM on CPU, and `models/sequence.py` contains no
+device handling at all (a 30×4 GRU with a 32-unit hidden state trains on CPU in minutes). The real
+constraints are disk and RAM, which is why both datasets are fetched in pieces and truncated once
+their features are cached.
+
+**Until the behaviour run finishes, `ml/artifacts/behaviour/` is the `--smoke` model** — its card
+carries `"synthetic": true` and a 32-feature input shape, and its numbers must not appear in the
+report. `ml/reports/metrics.json` correctly marks the whole report `"synthetic": true` for that
+reason; check each model's own flag before quoting a figure.
+
+### What the static result actually says — read this before quoting 0.968
+
+The headline accuracy is not the interesting number. The per-class breakdown is:
+
+| Class | F1 | Support |
+| --- | --- | --- |
+| `benign` | 0.973 | 135,159 |
+| `malware` | 0.968 | 134,414 |
+| `ransomware` | **0.456** | 964 |
+
+Confusion matrix (rows true, columns predicted — `benign`, `malware`, `ransomware`):
+
+```
+benign      [132785    2365       9]
+malware     [  4874  128538    1002]
+ransomware  [     7     373     584]
+```
+
+Two honest conclusions:
+
+1. **As a malware detector it is strong.** ROC-AUC 0.997 on the binary threat view, and of 964
+   ransomware samples only **7** were called benign. Almost nothing malicious is waved through.
+2. **As a ransomware *classifier* it is weak**, and the errors say why: 373 of 964 ransomware were
+   called `malware`, and 1002 `malware` were called `ransomware`. The confusion is almost entirely
+   between the two malicious classes, not with benign. Static PE features describe what a file *is*;
+   whether it will encrypt your documents is a statement about what it *does*.
+
+That is an argument for the architecture rather than an embarrassment, and it should be presented
+that way: the `static` model answers "is this file malicious?", and the `behaviour` model answers "is
+something encrypting files right now?". Quoting macro-F1 0.799 without this paragraph would invite
+the examiner to conclude the detector is poor; quoting accuracy 0.968 without it would be
+flattering and equally uninformative. The 964-sample ransomware class is also small enough that its
+F1 is noisy — the same caveat that applies to `web_attack` in the network model.
+
+**A limitation to state, not hide:** FPR 0.018 means roughly 1 benign file in 57 is flagged. On a
+real endpoint that is far too many to act on directly, and it is exactly why the control unit has
+threshold bands (log / alert / respond) and guardrails rather than terminating on any positive.
 
 ---
 
