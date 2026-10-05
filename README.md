@@ -90,7 +90,7 @@ Each component is a self-contained package with its own README.
 | [`backend/`](backend/) | FastAPI service (Python 3.11) | Agent + dashboard APIs, ONNX inference host, control unit, recovery orchestrator, PostgreSQL via SQLAlchemy/Alembic |
 | [`ml/`](ml/) | Model training & evaluation (Python) | Dataset loaders, time-based splits, LightGBM + PyTorch models, ONNX export, evaluation metrics, inference wrapper |
 | [`vault/`](vault/) | Backup store (Python) | Append-only versioned store, two-role access (agent write-only / backend restore), SHA-256 integrity |
-| [`dashboard/`](dashboard/) | Operator UI (React + TS + Vite) | Endpoints, alerts, incident timeline, three-mode response switch, approve/reject, metrics, live WebSocket |
+| [`dashboard/`](dashboard/) | Operator console (React + TS + Vite) | Appliance-style console laid out like firewall firmware: Status, Protection, Firewall, Incidents, Logs, Tools. Three-mode response switch with staged **Apply/Revert**, approvals, blocked-source rules, the hash-chained audit trail, diagnostics, live WebSocket |
 | [`sim/`](sim/) | Safe test harness | Benign encryptor, mass-delete & benign-binary simulators, flow replayer, end-to-end scenario — all sandbox-guarded |
 | [`infra/`](infra/) | Deployment & PKI | docker-compose (backend + postgres + vault), mTLS cert generation, dev/test container |
 | [`docs/`](docs/) | Documentation | Architecture, API contract, threat model, evaluation results, [library notebooks](docs/notebooks/) |
@@ -136,10 +136,29 @@ You can build and test the whole pipeline with **`--smoke`** (synthetic data, cl
 no downloads. For big machines, [`ml/colab/`](ml/colab/) has a Colab notebook that trains on the real
 data and downloads the models.
 
-**Current real results** — the `network` model on the held-out CIC-IDS2017 test split (313,200
-flows): accuracy **0.997**, macro-F1 **0.89**, false-positive rate **0.003**, ROC-AUC **1.00**.
-(`web_attack` has too few samples to be reliable — noted for the write-up.) `static` and `behaviour`
-baselines are produced once their datasets finish downloading.
+### Current real results
+
+Both tree models are trained on their real datasets. Full analysis, with the caveats that must
+travel with these numbers, is in [`docs/evaluation.md`](docs/evaluation.md).
+
+| Model | Test set | Accuracy | macro-F1 | FPR | ROC-AUC |
+| --- | --- | --- | --- | --- | --- |
+| `network` | 313,200 held-out flows | 0.997 | 0.888 | 0.003 | 1.00 |
+| `static` | 270,537 held-out PE samples | 0.968 | 0.799 | 0.018 | 0.997 |
+| `behaviour` | — | *pending the RanSAP download* | | | |
+
+**Read the per-class breakdown before quoting either headline.** Accuracy flatters both and macro-F1
+is the honest number, because each model has a class with too few test samples to be reliable —
+`web_attack` for `network` (F1 0.16 on 5 samples), and `ransomware` for `static` (F1 0.46 on 964).
+The `static` errors are almost entirely ransomware-vs-malware confusion rather than anything being
+called benign: of 964 ransomware samples only 7 were missed as benign. That is an argument for the
+architecture rather than a weakness to hide — static features describe what a file *is*, and the
+`behaviour` model is what answers whether something is encrypting files *right now*.
+
+**Operational results** from a live end-to-end run: detection to the last damaged file restored and
+hash-verified in **0.424 s**, 8/8 files recovered byte-identical, audit chain verified. Both
+guardrails demonstrated firing (`make e2e-guardrails`): a critical process scoring 0.981 received no
+terminate command, and a command burst was capped at exactly the configured 25.
 
 ---
 
@@ -158,7 +177,7 @@ The project is built in the phases below. Status: ✅ done · 🚧 in progress �
 | **P6** | Operator dashboard: endpoints, alerts, incident timeline, mode switch, approvals, metrics | ✅ | React dashboard (web, by IP) + component tests |
 | **P7** | Network intrusion detection: real flow extraction, response actions, ATT&CK mapping | ✅ | flow extractor + block-source response + ATT&CK, tests |
 | **P8** | Safe test harness: simulators + one-command end-to-end scenario (sandbox-guarded) | ✅ | sandbox guard + 5 simulators + `make e2e` scenario + 53 tests |
-| **P9** | Evaluation: model + operational metrics, ATT&CK & NIST CSF tables, Defender comparison | 🚧 | [`docs/evaluation.md`](docs/evaluation.md) + `/api/v1/metrics/operational`; needs real datasets and the two machines |
+| **P9** | Evaluation: model + operational metrics, ATT&CK & NIST CSF tables, Defender comparison | 🚧 | [`docs/evaluation.md`](docs/evaluation.md) + `/api/v1/metrics/operational`; `network` and `static` results real, operational metrics and guardrails measured. Left: `behaviour` (pending the RanSAP download) and the Defender comparison, which needs both machines |
 | — | Housekeeping: gitignore folder-copies & dataset downloads | ✅ | `8b8295d` |
 
 Each phase has an **acceptance check** it must pass before the next begins (kept in the team's build
@@ -174,8 +193,9 @@ batches, before the agent (P1) exists. P7–P9 need the agent.
 1. **P9 — evaluation** for the report. The methodology, the ATT&CK and NIST CSF tables and the
    operational-metrics endpoint are in place ([`docs/evaluation.md`](docs/evaluation.md)); what is
    left needs the real datasets (model metrics) and both machines (the Defender comparison).
-2. **Finish real-data training**: train the `static` (EMBER, downloaded) and `behaviour` (RanSAP)
-   models and fill in the results table.
+2. **Finish real-data training**: `static` and `network` are done; `behaviour` trains as soon as
+   `python -m revenant_ml.datasets.ransap_fetch fetch` completes (it is resumable, and keeps ~44 MB
+   on disk out of the ~31 GB it pulls).
 3. **Verify the incident assistant against a real model.** It is built and tested (off by
    default; set `REVENANT_LLM_ENABLED=1`), but has only been exercised against a stub Ollama, so
    answer quality still needs a real 7-8B model on the laptop's GPU.
