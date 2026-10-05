@@ -30,6 +30,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import zipfile
 from pathlib import Path
 
 from revenant_ml.config import DATA_DIR
@@ -90,28 +91,84 @@ def _download(url: str, destination: Path, attempts: int = 4) -> int:
     raise AssertionError("unreachable")
 
 
+def _head_of_zip(source: Path, keep_lines: int) -> list[bytes]:
+    with zipfile.ZipFile(source) as archive:
+        member = next(n for n in archive.namelist() if n.endswith(".csv"))
+        with archive.open(member) as handle:
+            return [line for _, line in zip(range(keep_lines), handle, strict=False)]
+
+
 def _truncate(source: Path, keep_lines: int = KEEP_SAMPLE_LINES) -> int:
-    """Replace a processed trace with its first lines, then mark the run as truncated."""
+    """Replace a processed trace with its first lines, then mark the run as truncated.
+
+    A zipped trace is replaced by a plain ``ata_write.csv`` sample and the archive is deleted. Zips
+    average ~27 MB, so keeping 636 of them whole would cost ~17 GB — the whole point of fetching
+    run-by-run. ``discover()`` scans for the CSV first, so the run stays discoverable, and the
+    sample is easier to study unzipped anyway.
+    """
     if source.suffix == ".zip":
-        # Keep zipped traces whole: they are already compressed, and rebuilding the archive to
-        # save a few MB is not worth the chance of writing a corrupt one.
-        (source.parent / ransap.TRUNCATED_MARKER).write_text(
-            "zip kept whole; window features are cached\n", encoding="utf-8"
-        )
-        return source.stat().st_size
-    head: list[bytes] = []
-    with source.open("rb") as handle:
-        for _ in range(keep_lines):
-            line = handle.readline()
-            if not line:
-                break
-            head.append(line)
-    source.write_bytes(b"".join(head))
+        head = _head_of_zip(source, keep_lines)
+        sample = source.parent / ransap.WRITE_CSV
+        sample.write_bytes(b"".join(head))
+        source.unlink()
+        kept = sample.stat().st_size
+    else:
+        head = []
+        with source.open("rb") as handle:
+            for _ in range(keep_lines):
+                line = handle.readline()
+                if not line:
+                    break
+                head.append(line)
+        source.write_bytes(b"".join(head))
+        kept = source.stat().st_size
+
     (source.parent / ransap.TRUNCATED_MARKER).write_text(
         f"first {len(head)} lines kept for study; the full trace is in the window cache\n",
         encoding="utf-8",
     )
-    return source.stat().st_size
+    return kept
+
+
+def _is_whole(source: Path, keep_lines: int = KEEP_SAMPLE_LINES) -> bool:
+    """Whether this trace is still a full recording rather than a kept sample.
+
+    Decided by line count, not file size: a short recording can be smaller than a long sample, so a
+    byte threshold both misses real traces and re-truncates samples. A zip is always whole, because
+    truncation replaces it with a plain CSV.
+    """
+    if source.suffix == ".zip":
+        return True
+    with source.open("rb") as handle:
+        for count, _ in enumerate(handle, 1):
+            if count > keep_lines:
+                return True
+    return False
+
+
+def shrink(root: Path | None = None) -> dict:
+    """Re-truncate processed runs that still hold a full raw trace (e.g. zips kept by an older
+    version of this module). Only touches runs already marked done, never one mid-download."""
+    base = root_dir(root)
+    reclaimed = 0
+    shrunk = 0
+    for marker in sorted(base.rglob(ransap.TRUNCATED_MARKER)):
+        run_dir = marker.parent
+        if any(run_dir.glob("*.part")):
+            continue  # a download is in flight here; leave it to the fetcher
+        source = ransap.write_trace_path(run_dir)
+        if source is None:
+            continue
+        if not _is_whole(source):
+            continue
+        size = source.stat().st_size
+        try:
+            reclaimed += size - _truncate(source)
+            shrunk += 1
+        except Exception as exc:
+            print(f"  {run_dir.name}: FAILED {type(exc).__name__}: {exc}", flush=True)
+    print(f"shrank {shrunk} runs, reclaimed {reclaimed / 1e9:.2f} GB", flush=True)
+    return {"shrunk": shrunk, "reclaimed_bytes": reclaimed}
 
 
 def _trace_for(run_dir: Path, root: Path) -> ransap.Trace | None:
@@ -194,7 +251,7 @@ def status(root: Path | None = None) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("command", choices=["fetch", "status"])
+    parser.add_argument("command", choices=["fetch", "status", "shrink"])
     parser.add_argument("--data-root", type=Path, default=None)
     parser.add_argument("--limit", type=int, default=None, help="process only the first N runs")
     parser.add_argument("--only", default=None, help="substring filter on the listing path")
@@ -202,6 +259,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "status":
         status(args.data_root)
+        return 0
+    if args.command == "shrink":
+        shrink(args.data_root)
         return 0
     result = fetch(args.data_root, limit=args.limit, only=args.only)
     return 1 if result["failed"] and not result["fetched"] else 0

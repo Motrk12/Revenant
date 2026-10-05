@@ -315,3 +315,49 @@ def test_ransap_fetch_status_counts_processed_runs(tmp_path):
     done.mkdir(parents=True)
     (done / ransap.TRUNCATED_MARKER).write_text("done\n", encoding="utf-8")
     assert ransap_fetch.status(root)["done"] == 1
+
+
+def test_ransap_truncating_a_zip_leaves_a_csv_sample_and_reclaims_the_space(tmp_path):
+    """Zips average ~27 MB; keeping 636 of them whole would defeat fetching run-by-run."""
+    rows = [(100 + i // 4, i * 1000, i * 8, 0.95) for i in range(400)]
+    run_dir = _ransap_run(tmp_path, "extra/win7-250gb-ssd", "Ryuk", "20201216_20-18-25", rows, True)
+    zip_path = run_dir / ransap.WRITE_ZIP
+    before = zip_path.stat().st_size
+
+    trace = ransap.discover(tmp_path)[0]
+    cache = tmp_path / ".window_cache"
+    windows = ransap.trace_windows(trace, 1.0, cache)
+
+    kept = ransap_fetch._truncate(zip_path, keep_lines=5)
+    assert not zip_path.exists()                                  # the archive is gone
+    assert (run_dir / ransap.WRITE_CSV).exists()                  # a plain sample replaces it
+    assert kept < before
+    assert (run_dir / ransap.TRUNCATED_MARKER).exists()
+
+    # Still discoverable, still served from cache, still guarded.
+    assert len(ransap.discover(tmp_path)) == 1
+    assert ransap.trace_windows(trace, 1.0, cache).shape == windows.shape
+    with pytest.raises(ransap.TruncatedTrace):
+        ransap.read_writes(run_dir)
+
+
+def test_ransap_shrink_reclaims_runs_left_whole_and_skips_in_flight_downloads(tmp_path):
+    """Repairs runs an older fetcher marked done while keeping their full trace."""
+    rows = [(100 + i // 4, i * 1000, i * 8, 0.95) for i in range(400)]
+    done = _ransap_run(tmp_path, "extra/win7-250gb-ssd", "Ryuk", "20201216_20-18-25", rows, True)
+    (done / ransap.TRUNCATED_MARKER).write_text("kept whole by an older fetcher\n",
+                                                encoding="utf-8")
+
+    in_flight = _ransap_run(tmp_path, "extra/win7-250gb-ssd", "Conti", "20210101_10-00-00",
+                            rows, False)
+    (in_flight / ransap.TRUNCATED_MARKER).write_text("done\n", encoding="utf-8")
+    (in_flight / "ata_write.csv.part").write_bytes(b"partial download in progress")
+    before_in_flight = (in_flight / ransap.WRITE_CSV).stat().st_size
+
+    result = ransap_fetch.shrink(tmp_path)
+
+    assert result["shrunk"] == 1 and result["reclaimed_bytes"] > 0
+    assert not (done / ransap.WRITE_ZIP).exists()                 # reclaimed
+    assert (done / ransap.WRITE_CSV).exists()
+    # the run with a download in flight was left completely alone
+    assert (in_flight / ransap.WRITE_CSV).stat().st_size == before_in_flight

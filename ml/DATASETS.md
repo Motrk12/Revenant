@@ -78,8 +78,13 @@ cache its window features, truncate the raw file to a 500-line studyable sample,
 ```bash
 python -m revenant_ml.datasets.ransap_fetch fetch     # resumable; ~31 GB downloaded, ~60 MB kept
 python -m revenant_ml.datasets.ransap_fetch status    # how many runs are done
+python -m revenant_ml.datasets.ransap_fetch shrink    # reclaim any run left whole by an older run
 python -m revenant_ml.train --models behaviour        # reads ml/data/ransap/.window_cache
 ```
+
+A zipped trace is replaced by a plain `ata_write.csv` sample and the archive is deleted — 636 of the
+1495 runs are zipped and average ~27 MB, so keeping them whole would cost ~17 GB and defeat the
+point. `discover()` scans for the CSV first, so the run stays discoverable.
 
 `discover()` still finds a truncated run and `trace_windows()` still serves its cache, so training
 is unaffected. But `read_writes()` on a truncated run **raises `TruncatedTrace`** rather than
