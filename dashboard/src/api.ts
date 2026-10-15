@@ -117,6 +117,32 @@ async function postJson<T>(path: string, body?: unknown): Promise<T> {
   return res.json() as Promise<T>
 }
 
+/** The operator token lives in this browser only (localStorage), and is sent as X-Operator-Token. */
+export const operatorToken = {
+  get(): string {
+    try {
+      return localStorage.getItem(OPERATOR_TOKEN_KEY) ?? ''
+    } catch {
+      return ''
+    }
+  },
+  set(token: string) {
+    try {
+      if (token) localStorage.setItem(OPERATOR_TOKEN_KEY, token)
+      else localStorage.removeItem(OPERATOR_TOKEN_KEY)
+    } catch {
+      // storage unavailable: the token simply is not remembered
+    }
+  },
+}
+
+function qs(params: Record<string, string | number | undefined | null>): string {
+  const parts = Object.entries(params)
+    .filter(([, v]) => v !== undefined && v !== null && v !== '')
+    .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`)
+  return parts.length ? `?${parts.join('&')}` : ''
+}
+
 export const api = {
   explainIncident: (id: number) =>
     postJson<AssistantReply>(`/api/v1/assistant/incidents/${id}/explain`),
@@ -142,6 +168,19 @@ export const api = {
     if (!res.ok) throw new Error(`set mode -> ${res.status}`)
     return (await res.json()).mode
   },
+  // ---- monitoring (read-only, operator-gated; backend routers/monitor.py)
+  systemStatus: () => getJson<SystemStatus>('/api/v1/system/status'),
+  timeline: (minutes = 60) => getJson<Timeline>(`/api/v1/stats/timeline${qs({ minutes })}`),
+  threatStats: () => getJson<ThreatStats>('/api/v1/stats/threats'),
+  detections: (p: { limit?: number; verdict?: string; min_score?: number } = {}) =>
+    getJson<DetectionRow[]>(`/api/v1/detections${qs(p)}`),
+  events: (p: { limit?: number; type?: string } = {}) =>
+    getJson<EventRow[]>(`/api/v1/events${qs(p)}`),
+  commandLog: (p: { limit?: number; status?: string } = {}) =>
+    getJson<CommandRow[]>(`/api/v1/command-log${qs(p)}`),
+  recoveryJobs: (limit = 50) => getJson<RecoveryJobRow[]>(`/api/v1/recovery-jobs${qs({ limit })}`),
+  vaultInventory: (limit = 500) => getJson<VaultInventory>(`/api/v1/vault/inventory${qs({ limit })}`),
+  policyTable: () => getJson<PolicyTable>('/api/v1/policy/table'),
   approve: async (incidentId: number): Promise<IncidentDetail> => {
     const res = await fetch(`/api/v1/incidents/${incidentId}/approve`, {
       method: 'POST',
@@ -220,6 +259,159 @@ export interface OperationalMetrics {
     no_clean_version: number
   }
   integrity: { audit_chain_verified: boolean; audit_entries: number; chained_entries: number }
+}
+
+// ---------------------------------------------------------------- monitoring types
+export interface Usage {
+  total_bytes: number
+  used_bytes: number
+  percent: number
+}
+
+export interface SystemStatus {
+  hostname: string
+  platform: string
+  python: string
+  cpu_count: number | null
+  started_at: string
+  uptime_seconds: number
+  cpu_percent: number | null
+  memory: Usage | null
+  disk: Usage | null
+  row_counts: Record<string, number>
+}
+
+export interface TimelinePoint {
+  t: string
+  events: number
+  threats: number
+  benign: number
+  alerts: number
+  actions: number
+  commands: number
+}
+
+export interface Timeline {
+  since: string
+  until: string
+  bucket_seconds: number
+  points: TimelinePoint[]
+}
+
+export interface ThreatRow {
+  verdict: string
+  technique: string | null
+  model_kind: string
+  count: number
+  max_score: number
+  last_seen: string | null
+  endpoints: number
+}
+
+export interface EndpointThreatRow {
+  endpoint_id: number
+  hostname: string
+  detections: number
+  threats: number
+  max_score: number
+  last_seen: string | null
+  incidents: number
+}
+
+export interface ThreatStats {
+  totals: { detections: number; threats: number; benign: number }
+  threats: ThreatRow[]
+  endpoints: EndpointThreatRow[]
+}
+
+export interface DetectionRow {
+  id: number
+  ts: string
+  endpoint_id: number
+  hostname: string
+  model_kind: string
+  verdict: string
+  score: number
+  technique: string | null
+  event_id: number | null
+}
+
+export interface EventRow {
+  id: number
+  ts: string
+  endpoint_id: number
+  hostname: string
+  type: string
+  // Attacker-influenced text (paths, command lines): rendered as plain text, never as markup.
+  payload: Record<string, unknown>
+}
+
+export interface CommandRow {
+  id: number
+  endpoint_id: number
+  hostname: string
+  action_id: number | null
+  kind: string
+  target: string
+  arg_names: string[] // values are withheld by the backend: a restore carries the file's bytes
+  status: string
+  success: boolean | null
+  result: string | null
+  signature_prefix: string
+  issued_at: string
+  delivered_at: string | null
+  acked_at: string | null
+  ack_seconds: number | null
+}
+
+export interface RecoveryFileRow {
+  path: string
+  clean_version: number | null
+  clean_sha256: string | null
+  restored_sha256: string | null
+  status: string
+  verified: boolean
+}
+
+export interface RecoveryJobRow {
+  id: number
+  incident_id: number
+  status: string
+  total_files: number
+  restored_files: number
+  created_at: string
+  files: RecoveryFileRow[]
+}
+
+export interface VaultItem {
+  endpoint_id: number
+  hostname: string
+  path: string
+  versions: number
+  latest_sha256: string
+  latest_size_bytes: number
+  latest_ts: string | null
+  first_ts: string | null
+}
+
+export interface VaultInventory {
+  files: number
+  versions: number
+  total_bytes: number
+  items: VaultItem[]
+}
+
+export interface PolicyRule {
+  id: number
+  action: string
+  irreversible: boolean
+  decision: Record<Mode, 'immediate' | 'approval'>
+  hits: number
+}
+
+export interface PolicyTable {
+  modes: Mode[]
+  rules: PolicyRule[]
 }
 
 export interface UpdateMessage {

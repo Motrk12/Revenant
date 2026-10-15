@@ -10,7 +10,7 @@ from sqlalchemy import text
 from revenant_backend import db
 from revenant_backend.config import Settings, get_settings
 from revenant_backend.inference_host import InferenceHost
-from revenant_backend.routers import agent, dashboard, ws
+from revenant_backend.routers import agent, dashboard, monitor, ws
 from revenant_backend.security.mtls import AgentIdentityMiddleware
 from revenant_backend.security.signing import CommandSigner
 from revenant_backend.services.runtime import Runtime
@@ -52,6 +52,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(AgentIdentityMiddleware, settings=settings)
     app.include_router(agent.router)
     app.include_router(dashboard.router)
+    app.include_router(monitor.router)
     app.include_router(ws.router)
 
     @app.get("/health")

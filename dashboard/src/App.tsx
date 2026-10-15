@@ -1,8 +1,10 @@
-/** The operator console, laid out like router/firmware configuration rather than a web app.
+/** The operator console, laid out like a firewall appliance's management GUI.
  *
- * Banner + left navigation grouped by subsystem (Status, Protection, Firewall, Incidents, Logs,
- * Tools), dense bordered panels, status LEDs that carry a word as well as a colour, and settings
- * that stage and then Apply. See docs/planned-features.md, feature 3.
+ * A dark navigation tree grouped by subsystem (Dashboard, Threat View, Incidents, Policy & Objects,
+ * Firewall, Recovery, Log & Report, System), a top bar with breadcrumb, menu search, notifications
+ * and the administrator menu, and widget dashboards over the backend's real measurements. Status is
+ * always a coloured dot plus a word, and settings stage and then Apply. See
+ * docs/planned-features.md, feature 3.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
@@ -17,41 +19,43 @@ import {
   type Mode,
   type OperationalMetrics,
 } from './api'
-import { Led } from './components/Appliance'
+import { NAV, Sidebar, TopBar, labelOf, type Page } from './components/Shell'
+import { PageTitle } from './components/Widget'
+import { DashboardSecurity } from './components/pages/DashboardSecurity'
+import { DashboardStatus } from './components/pages/DashboardStatus'
+import { DashboardTelemetry } from './components/pages/DashboardTelemetry'
 import { Firewall } from './components/pages/Firewall'
 import { Incidents } from './components/pages/Incidents'
+import { LogViewer } from './components/pages/LogViewer'
 import { Logs } from './components/pages/Logs'
+import { PolicyTable } from './components/pages/PolicyTable'
 import { Protection } from './components/pages/Protection'
+import { RecoveryJobs, VaultInventory } from './components/pages/Recovery'
 import { Status } from './components/pages/Status'
+import { ThreatView } from './components/pages/ThreatView'
 import { Tools } from './components/pages/Tools'
 
-type Page =
-  | 'status'
-  | 'protection'
-  | 'firewall'
-  | 'incidents'
-  | 'history'
-  | 'logs'
-  | 'tools'
 type Connection = 'connecting' | 'online' | 'offline'
 
-const NAV: { group: string; items: { id: Page; label: string }[] }[] = [
-  { group: 'Status', items: [{ id: 'status', label: 'Overview' }] },
-  { group: 'Protection', items: [{ id: 'protection', label: 'Response policy' }] },
-  { group: 'Firewall', items: [{ id: 'firewall', label: 'Blocked sources' }] },
-  {
-    group: 'Incidents',
-    items: [
-      { id: 'incidents', label: 'Active' },
-      { id: 'history', label: 'History' },
-    ],
-  },
-  { group: 'Logs', items: [{ id: 'logs', label: 'System log' }] },
-  { group: 'Tools', items: [{ id: 'tools', label: 'Diagnostics' }] },
-]
+const PAGES = new Set<string>(NAV.flatMap((g) => g.items.map((i) => i.id)))
+const SIDEBAR_KEY = 'revenant.sidebarCollapsed'
+
+function pageFromHash(): Page {
+  const h = location.hash.replace(/^#\/?/, '')
+  return PAGES.has(h) ? (h as Page) : 'dash-status'
+}
+
+function readCollapsed(): boolean {
+  try {
+    return localStorage.getItem(SIDEBAR_KEY) === '1'
+  } catch {
+    return false
+  }
+}
 
 export default function App() {
-  const [page, setPage] = useState<Page>('status')
+  const [page, setPage] = useState<Page>(pageFromHash)
+  const [collapsed, setCollapsed] = useState(readCollapsed)
   const [connection, setConnection] = useState<Connection>('connecting')
   const [endpoints, setEndpoints] = useState<Endpoint[]>([])
   const [alerts, setAlerts] = useState<Alert[]>([])
@@ -63,8 +67,29 @@ export default function App() {
   const [selected, setSelected] = useState<IncidentDetail | null>(null)
   const [autoRefresh, setAutoRefresh] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
+  // Bumped on every refresh: widgets that load their own data refetch when it changes.
+  const [tick, setTick] = useState(0)
   const autoRef = useRef(autoRefresh)
   autoRef.current = autoRefresh
+
+  const navigate = useCallback((p: Page) => {
+    setPage(p)
+    if (location.hash !== `#/${p}`) history.replaceState(null, '', `#/${p}`)
+  }, [])
+
+  useEffect(() => {
+    const onHash = () => setPage(pageFromHash())
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SIDEBAR_KEY, collapsed ? '1' : '0')
+    } catch {
+      // not remembered
+    }
+  }, [collapsed])
 
   const refresh = useCallback(async () => {
     setRefreshing(true)
@@ -95,6 +120,7 @@ export default function App() {
       setConnection('offline')
     } finally {
       setRefreshing(false)
+      setTick((t) => t + 1)
     }
   }, [])
 
@@ -124,94 +150,108 @@ export default function App() {
     setIncidents((prev) => prev.map((i) => (i.id === id ? { ...i, actions_awaiting_approval: 0 } : i)))
 
   const pending = incidents.filter((i) => i.actions_awaiting_approval > 0)
-  const primaryEndpoint = endpoints[0]
 
   return (
-    <div className="ap">
-      <div className="ap-banner">
-        <span className="ap-brand">REVENANT</span>
-        <span className="ap-firmware">
-          {config ? `v${config.system.version}` : 'v—'} · intrusion detection &amp; self-healing
-        </span>
-        <span className="ap-banner-spacer" />
-        {pending.length > 0 && (
-          <span className="ap-banner-item">
-            <Led level="warn">{pending.length} awaiting approval</Led>
-          </span>
-        )}
-        <span className="ap-banner-item">
-          <b>endpoint</b> {primaryEndpoint ? primaryEndpoint.hostname : 'none'}
-        </span>
-        <span className="ap-banner-item">
-          <b>mode</b> {mode}
-        </span>
-        <span className="ap-banner-item">
-          <Led
-            level={connection === 'online' ? 'ok' : connection === 'offline' ? 'bad' : 'warn'}
-          >
-            {connection}
-          </Led>
-        </span>
-      </div>
-
-      <div className="ap-body">
-        <nav className="ap-nav">
-          {NAV.map((section) => (
-            <div key={section.group}>
-              <div className="ap-nav-group">{section.group}</div>
-              {section.items.map((item) => (
-                <button
-                  key={item.id}
-                  className={page === item.id ? 'active' : ''}
-                  aria-current={page === item.id ? 'page' : undefined}
-                  onClick={() => setPage(item.id)}
-                >
-                  {item.label}
-                </button>
-              ))}
+    <div className={`fx ${collapsed ? 'fx-collapsed' : ''}`}>
+      <Sidebar
+        page={page}
+        onNavigate={navigate}
+        collapsed={collapsed}
+        host={endpoints[0] ? `protecting ${endpoints[0].hostname}` : 'no endpoint'}
+        version={config?.system.version ?? '—'}
+      />
+      <div className="fx-main">
+        <TopBar
+          page={page}
+          onNavigate={navigate}
+          onToggleSidebar={() => setCollapsed((c) => !c)}
+          mode={mode}
+          connection={connection}
+          pending={pending}
+          alerts={alerts}
+          onTokenChange={refresh}
+          operatorAuth={config ? config.system.operator_auth_enabled : null}
+        />
+        <main className="fx-content ap">
+          {connection === 'offline' && (
+            <div className="fx-banner-bad" role="alert">
+              The backend is unreachable or refused the operator token. Check that it is running, or set
+              the token in the administrator menu (top right).
             </div>
-          ))}
-        </nav>
-
-        <main className="ap-main">
-          {page === 'status' && (
-            <Status config={config} metrics={metrics} endpoints={endpoints} />
           )}
-          {page === 'protection' && (
-            <Protection
+          {page === 'dash-status' && (
+            <DashboardStatus
               config={config}
-              mode={mode}
-              onSetMode={changeMode}
-              pending={pending}
-              onApprove={approve}
-              onReject={reject}
-            />
-          )}
-          {page === 'firewall' && <Firewall actions={actions} />}
-          {(page === 'incidents' || page === 'history') && (
-            <Incidents
+              metrics={metrics}
+              endpoints={endpoints}
               incidents={incidents}
-              selected={selected}
-              onSelect={openIncident}
-              history={page === 'history'}
+              mode={mode}
+              pending={pending}
+              tick={tick}
+              onNavigate={navigate}
             />
           )}
-          {page === 'logs' && (
-            <Logs
-              alerts={alerts}
-              actions={actions}
-              metrics={metrics}
-              autoRefresh={autoRefresh}
-              onToggleAutoRefresh={setAutoRefresh}
-            />
+          {page === 'dash-security' && (
+            <DashboardSecurity metrics={metrics} alerts={alerts} incidents={incidents} tick={tick} onNavigate={navigate} />
           )}
-          {page === 'tools' && (
-            <Tools
-              config={config}
-              metrics={metrics}
-              onRefresh={refresh}
-              refreshing={refreshing}
-            />
+          {page === 'dash-telemetry' && <DashboardTelemetry tick={tick} onNavigate={navigate} />}
+          {(page === 'tv-threats' || page === 'tv-endpoints') && (
+            <ThreatView view={page === 'tv-threats' ? 'threats' : 'endpoints'} endpoints={endpoints} tick={tick} />
+          )}
+          {(page === 'incidents' || page === 'history') && (
+            <>
+              <PageTitle title={labelOf(page) + ' incidents'} sub="every step is an entry in the audit log" />
+              <Incidents incidents={incidents} selected={selected} onSelect={openIncident} history={page === 'history'} />
+            </>
+          )}
+          {page === 'policy-mode' && (
+            <>
+              <PageTitle title="Response policy" sub="mode, thresholds, protected processes and approvals" />
+              <Protection
+                config={config}
+                mode={mode}
+                onSetMode={changeMode}
+                pending={pending}
+                onApprove={approve}
+                onReject={reject}
+              />
+            </>
+          )}
+          {page === 'policy-table' && <PolicyTable config={config} mode={mode} tick={tick} onNavigate={navigate} />}
+          {page === 'firewall' && (
+            <>
+              <PageTitle title="Blocked sources" sub="network responses already issued as signed commands" />
+              <Firewall actions={actions} />
+            </>
+          )}
+          {page === 'recovery-jobs' && <RecoveryJobs tick={tick} />}
+          {page === 'vault' && <VaultInventory tick={tick} />}
+          {page === 'log-detections' && <LogViewer view="detections" tick={tick} />}
+          {page === 'log-events' && <LogViewer view="events" tick={tick} />}
+          {page === 'log-commands' && <LogViewer view="commands" tick={tick} />}
+          {page === 'log-audit' && (
+            <>
+              <PageTitle title="Audit trail" sub="append-only, hash-chained" />
+              <Logs
+                alerts={alerts}
+                actions={actions}
+                metrics={metrics}
+                autoRefresh={autoRefresh}
+                onToggleAutoRefresh={setAutoRefresh}
+              />
+            </>
+          )}
+          {page === 'sys-status' && (
+            <>
+              <PageTitle title="System status" sub="what is loaded, reachable and enforced" />
+              <Status config={config} metrics={metrics} endpoints={endpoints} />
+            </>
+          )}
+          {page === 'sys-diagnostics' && (
+            <>
+              <PageTitle title="Diagnostics" />
+              <Tools config={config} metrics={metrics} onRefresh={refresh} refreshing={refreshing} />
+            </>
           )}
         </main>
       </div>

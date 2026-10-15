@@ -168,9 +168,23 @@ report: an AI feature that reads attacker-influenced data is itself an attack su
 
 ---
 
-## 3. Appliance console — the dashboard as router/firewall firmware — ⬜ not started
+## 3. Appliance console — the dashboard as router/firewall firmware — 🚧 partly implemented
 
-**Not started.** Agreed in discussion: the operator console should look and behave like the
+**The read-only half is built.** The console now looks and is organised like a firewall
+appliance's management GUI: a dark navigation tree (Dashboard, Threat View, Incidents, Policy &
+Objects, Firewall, Recovery, Log & Report, System), a top bar with breadcrumb, menu search,
+notifications and an administrator menu, widget dashboards (system information, a live trust-link
+topology, protection services, CPU / memory / disk gauges, traffic and threat charts, top threats,
+self-healing, audit integrity, command channel), a ranked Threat View with drill-down, a
+firewall-style policy table **computed from `services/policy.py`**, recovery jobs with per-file
+verification, a vault inventory, and a log viewer for detections, endpoint events and the command
+log. The data comes from the read-only routes in `routers/monitor.py` (see `docs/api.md`).
+
+**Still not built:** editable settings (thresholds, allow-list, rate limit) with an audit entry per
+change, per-operator identity, export/import, and Unblock / un-isolate through a signed command. The
+security analysis below applies to them unchanged; until they exist, those values stay read-only.
+
+Agreed in discussion: the operator console should look and behave like the
 configuration page of a home router or a firewall appliance, rather than like a web app.
 
 ### Goal
