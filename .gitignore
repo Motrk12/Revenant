@@ -63,3 +63,6 @@ Thumbs.db
 /detections.parquet
 /metric.png
 *_demo.onnx
+
+# --- Pitch / demo video projects (HyperFrames): node_modules, renders, captures ---
+videos/

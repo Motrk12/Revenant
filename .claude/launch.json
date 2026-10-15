@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "console-preview",
+      "runtimeExecutable": "powershell",
+      "runtimeArgs": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "C:\\Users\\Mohamed\\AppData\\Local\\Temp\\claude\\D--Software-Project\\bf6d0c2d-5626-454a-8aa2-e900cbb12a16\\scratchpad\\console-preview.ps1"
+      ],
+      "port": 8000
+    }
+  ]
+}

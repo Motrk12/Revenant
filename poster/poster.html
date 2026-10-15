@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Revenant — A0 poster</title>
+<style>
+  @font-face { font-family: "Barlow"; font-weight: 400; src: url("fonts/barlow-latin-400-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Barlow"; font-weight: 600; src: url("fonts/barlow-latin-600-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Barlow"; font-weight: 700; src: url("fonts/barlow-latin-700-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Barlow"; font-weight: 800; src: url("fonts/barlow-latin-800-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Barlow"; font-weight: 900; src: url("fonts/barlow-latin-900-normal.woff2") format("woff2"); }
+  @font-face { font-family: "JetBrains Mono"; font-weight: 400; src: url("fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2"); }
+  @font-face { font-family: "JetBrains Mono"; font-weight: 500; src: url("fonts/jetbrains-mono-latin-500-normal.woff2") format("woff2"); }
+  @font-face { font-family: "JetBrains Mono"; font-weight: 700; src: url("fonts/jetbrains-mono-latin-700-normal.woff2") format("woff2"); }
+
+  /* A0 portrait, printed on white. The console's dark register is kept for the header band only;
+     on paper, the accents are darkened so they keep contrast on white. */
+  :root {
+    --ink: #0E1217;
+    --ink-2: #3D4652;
+    --muted: #5A6370;
+    --hair: #D3D8DE;
+    --panel: #F3F5F7;
+    --night: #07090C;
+    --night-2: #11161D;
+    --cream: #E6EBF1;
+    --cream-muted: #A3ACB8;
+    --ok: #15804B;          /* healed / verified, for paper */
+    --ok-bright: #3DDC84;   /* the console green, on dark only */
+    --bad: #C93A1E;         /* attack, for paper */
+    --bad-bright: #FF4D2E;  /* the console alarm, on dark only */
+    --warn: #A86A0C;
+    --body: 24pt;
+    --small: 18pt;
+    --pad: 30mm;
+    --gap: 16mm;
+  }
+  @page { size: 841mm 1189mm; margin: 0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 841mm; height: 1189mm; background: #FFFFFF; }
+  body { font-family: "Barlow", sans-serif; color: var(--ink); font-size: var(--body); line-height: 1.38;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  #poster { position: relative; width: 841mm; height: 1189mm; overflow: hidden; display: flex; flex-direction: column; }
+
+  /* ── header ─────────────────────────────────────────────────────────── */
+  header { background: var(--night); color: var(--cream); padding: 22mm var(--pad) 20mm; display: grid;
+    grid-template-columns: 1fr 205mm; gap: 20mm; align-items: end; }
+  .kicker { font-family: "JetBrains Mono", monospace; font-weight: 500; font-size: 19pt; letter-spacing: 0.14em;
+    text-transform: uppercase; color: var(--cream-muted); }
+  .wordmark { font-weight: 900; font-size: 200pt; line-height: 0.9; letter-spacing: 0.04em; margin: 7mm 0 4mm -1.5mm; }
+  .wordmark-rule { height: 2.2mm; width: 100%; background: var(--ok-bright); margin-bottom: 8mm; }
+  .title { font-weight: 700; font-size: 60pt; line-height: 1.06; letter-spacing: -0.015em; max-width: 520mm; }
+  .authors { margin-top: 9mm; font-weight: 600; font-size: 28pt; color: var(--cream); }
+  .authors .ph { color: var(--cream-muted); font-weight: 400; }
+  .affil { margin-top: 2mm; font-size: 23pt; color: var(--cream-muted); }
+  .thesis { border: 1px solid #262D36; background: var(--night-2); padding: 12mm 12mm 13mm; }
+  .thesis .k { font-family: "JetBrains Mono", monospace; font-size: 16pt; letter-spacing: 0.14em; text-transform: uppercase; color: var(--cream-muted); }
+  .thesis p { margin-top: 5mm; font-weight: 800; font-size: 40pt; line-height: 1.08; letter-spacing: -0.015em; }
+  .thesis p em { font-style: normal; color: var(--ok-bright); }
+
+  /* ── headline numbers ───────────────────────────────────────────────── */
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--gap); padding: 15mm var(--pad) 0; }
+  .stat { border-top: 1.6mm solid var(--ink); padding-top: 6mm; }
+  .stat .v { font-weight: 900; font-size: 96pt; line-height: 0.95; letter-spacing: -0.035em; font-variant-numeric: tabular-nums; }
+  .stat .v small { font-size: 54pt; font-weight: 800; margin-left: 2mm; }
+  .stat .l { margin-top: 4mm; font-size: 21pt; line-height: 1.3; color: var(--ink-2); }
+  .stat.ok { border-top-color: var(--ok); } .stat.ok .v { color: var(--ok); }
+  .stat.bad { border-top-color: var(--bad); } .stat.bad .v { color: var(--bad); }
+
+  /* ── columns ────────────────────────────────────────────────────────── */
+  main { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--gap); padding: 14mm var(--pad) 0; min-height: 0; }
+  .col { display: flex; flex-direction: column; gap: 9mm; min-height: 0; overflow: hidden; }
+  section h2 { display: flex; align-items: baseline; gap: 5mm; font-weight: 800; font-size: 40pt; line-height: 1.05;
+    letter-spacing: -0.015em; padding-bottom: 3.5mm; border-bottom: 0.5mm solid var(--ink); margin-bottom: 5mm; }
+  section h2 .arr { width: 0.62em; height: 0.62em; align-self: center; fill: none; stroke: currentColor; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
+  section h2 .n { font-family: "JetBrains Mono", monospace; font-weight: 500; font-size: 22pt; color: var(--ok); letter-spacing: 0.04em; }
+  p + p, p + ul, ul + p, p + ol, ol + p, table + p, p + table, .fig + p, p + .fig { margin-top: 4mm; }
+  .lead { font-weight: 600; font-size: 26pt; line-height: 1.3; }
+  ul, ol { padding-left: 9mm; }
+  li { margin-top: 1.6mm; }
+  li::marker { color: var(--ok); font-weight: 700; }
+  b, strong { font-weight: 700; }
+  code, .mono { font-family: "JetBrains Mono", monospace; font-size: 0.86em; letter-spacing: -0.01em; }
+  .bad { color: var(--bad); } .okc { color: var(--ok); } .warn { color: var(--warn); }
+
+  table { width: 100%; border-collapse: collapse; font-size: var(--small); line-height: 1.28; }
+  th { text-align: left; font-family: "JetBrains Mono", monospace; font-weight: 500; font-size: 14.5pt; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--muted); padding: 0 3mm 2.5mm 0; border-bottom: 0.4mm solid var(--ink); vertical-align: bottom; }
+  td { padding: 2.6mm 3mm 2.6mm 0; border-bottom: 0.25mm solid var(--hair); vertical-align: top; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  td b { font-weight: 700; }
+
+  .fig { margin-top: 2mm; }
+  .fig svg, .fig img { display: block; width: 100%; height: auto; }
+  .shot { background: var(--night); padding: 4mm; border-radius: 1.5mm; }
+  .cap { margin-top: 3mm; font-size: var(--small); line-height: 1.3; color: var(--muted); }
+  .cap b { color: var(--ink); }
+
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm; }
+  .step { background: var(--panel); padding: 5mm 5mm 5.5mm; border-radius: 1.5mm; }
+  .step .h { display: flex; align-items: center; gap: 3.5mm; font-weight: 800; font-size: 25pt; line-height: 1.1; }
+  .step .h i { font-style: normal; font-family: "JetBrains Mono", monospace; font-weight: 700; font-size: 16pt; width: 10mm; height: 10mm;
+    border-radius: 50%; background: var(--ink); color: #FFF; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+  .step.final .h i { background: var(--ok); }
+  .step p { margin-top: 2.5mm; font-size: 18.5pt; line-height: 1.3; color: var(--ink-2); }
+  .box { border: 0.5mm solid var(--ink); border-radius: 1.5mm; padding: 6mm 7mm 7mm; }
+  .box .t { font-family: "JetBrains Mono", monospace; font-weight: 700; font-size: 16pt; letter-spacing: 0.12em; text-transform: uppercase; }
+  .box ul { margin-top: 3mm; }
+
+  /* ── bottom band ────────────────────────────────────────────────────── */
+  .band { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--gap); margin: 10mm var(--pad) 0; padding-top: 8mm;
+    border-top: 0.5mm solid var(--ink); }
+  .refs { font-size: 14.5pt; line-height: 1.24; color: var(--ink-2); padding-left: 0; list-style: none; counter-reset: r; }
+  .refs li { counter-increment: r; padding-left: 9mm; text-indent: -9mm; margin-top: 1.8mm; }
+  .refs li::before { content: "[" counter(r) "] "; font-family: "JetBrains Mono", monospace; font-size: 0.9em; color: var(--muted); }
+
+  footer { display: flex; justify-content: space-between; gap: 20mm; margin: 10mm var(--pad) 0; padding: 6mm 0 16mm;
+    border-top: 0.25mm solid var(--hair); font-family: "JetBrains Mono", monospace; font-size: 14.5pt; letter-spacing: 0.04em; color: var(--muted); }
+</style>
+</head>
+<body>
+<div id="poster">
+
+  <header>
+    <div>
+      <div class="kicker">Software Engineering course project · Misr International University · 2026</div>
+      <div class="wordmark">REVENANT</div>
+      <div class="wordmark-rule"></div>
+      <div class="title">AI intrusion detection and self-healing file recovery for a Windows endpoint</div>
+      <div class="authors"><span class="ph">[Team member names]</span> &nbsp;·&nbsp; <span class="ph">Supervisor: [name]</span></div>
+      <div class="affil">Software Engineering · Misr International University, Cairo</div>
+    </div>
+    <div class="thesis">
+      <div class="k">The idea in one line</div>
+      <p>Ransomware can't win if the backup it needs is one it can <em>never reach.</em></p>
+    </div>
+  </header>
+
+  <section class="stats">
+    <div class="stat ok"><div class="v">0.476<small>s</small></div>
+      <div class="l"><b>Median</b> time from incident opened to the last damaged file restored and hash-verified (10 runs)</div></div>
+    <div class="stat ok"><div class="v">80 / 80</div>
+      <div class="l">Files restored <b>byte-identical</b> and SHA-256 verified; 0 mismatches</div></div>
+    <div class="stat ok"><div class="v">110 / 110</div>
+      <div class="l">Audit-log entries, the <b>hash chain</b> re-verified end to end</div></div>
+    <div class="stat bad"><div class="v">99.99%</div>
+      <div class="l">The model's ransomware confidence on <b class="mono">lsass.exe</b> — the guardrail <b>still refused</b> to kill it</div></div>
+  </section>
+
+  <main>
+    <!-- ── column 1 ── -->
+    <div class="col">
+      <section>
+        <h2><span class="n">01</span>The problem</h2>
+        <p>Ransomware encrypts a victim's documents in seconds, and it usually destroys the local shadow copies and backup catalogues first (MITRE ATT&amp;CK <b>T1490</b>), so nothing is left to restore from.</p>
+        <p>Detection alone arrives too late: the alert fires after the files are gone. A backup the infected machine can reach, or delete with its own credentials, fails exactly when it is needed.</p>
+      </section>
+
+      <section>
+        <h2><span class="n">02</span>Aim and contributions</h2>
+        <p class="lead">Close the whole loop on one Windows PC (detect, respond and heal) without trusting the machine under attack.</p>
+        <ul>
+          <li>Three ML detectors over <b>static</b>, <b>behavioural</b> and <b>network</b> telemetry.</li>
+          <li>Autonomous response above a confidence threshold, under limits the model cannot override.</li>
+          <li>A <b>write-only vault</b>: the PC can add file versions but never list, read or delete them.</li>
+          <li>Each damaged file restored from its last known-clean version and checked by SHA-256.</li>
+          <li>A tamper-evident, <b>hash-chained audit log</b> of every action.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2><span class="n">03</span>Design principles</h2>
+        <ol>
+          <li><b>The laptop is the sole authority.</b> It runs the AI, keeps the backups and issues every command; the PC only reports and obeys.</li>
+          <li><b>Every connection is mutual TLS</b>, and every command is Ed25519-signed by the laptop and verified by the agent.</li>
+          <li><b>One rule for autonomy:</b> reversible actions happen at once; irreversible deletion can wait for a human.</li>
+          <li><b>Critical system processes are never auto-terminated</b>, and commands are rate-limited per endpoint.</li>
+          <li><b>Harmless simulators only</b>, inside an offline VM. No real malware was used.</li>
+        </ol>
+        <table style="margin-top: 6mm">
+          <tr><th>Mode</th><th>terminate · quarantine · isolate · restore</th><th>delete</th></tr>
+          <tr><td><b>autonomous</b></td><td>immediate</td><td>immediate</td></tr>
+          <tr><td><b>semi-automatic</b></td><td>immediate</td><td>waits for approval</td></tr>
+          <tr><td><b>manual</b></td><td>waits for approval</td><td>waits for approval</td></tr>
+        </table>
+        <p class="cap">An unrecognised mode falls back to the most cautious behaviour; it never silently authorises deletion.</p>
+      </section>
+
+      <section>
+        <h2><span class="n">04</span>Detection models</h2>
+        <table>
+          <tr><th>Model</th><th>Data (time-ordered split)</th><th>Method</th><th>Answers</th></tr>
+          <tr><td><b>static</b></td><td>EMBER2024 PE features [1]; 418k train, 271k test</td><td>LightGBM [5], 2,568 features</td><td>Is this file malicious?</td></tr>
+          <tr><td><b>behaviour</b></td><td>RanSAP storage-write traces [2]; 13.4k / 1.7k sequences</td><td>GRU [6] over 30 one-second windows</td><td>Is something encrypting files now?</td></tr>
+          <tr><td><b>network</b></td><td>CIC-IDS2017, corrected [3, 4]; 313k test flows</td><td>LightGBM</td><td>Is this traffic an intrusion?</td></tr>
+        </table>
+        <p>All three are exported to ONNX and served on the laptop's CPU. A threat score of 1 − P(benign) falls into three bands: below <b>0.50</b> log only, <b>0.50–0.85</b> alert, <b>0.85</b> and above respond. Every test set was recorded after its training set.</p>
+      </section>
+    </div>
+
+    <!-- ── column 2 ── -->
+    <div class="col">
+      <section>
+        <h2><span class="n">05</span>Architecture</h2>
+        <div class="fig">
+          <svg viewBox="0 0 1000 830" xmlns="http://www.w3.org/2000/svg" font-family="Barlow, sans-serif">
+            <defs>
+              <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0 0 L10 5 L0 10 Z" fill="#0E1217"/></marker>
+              <marker id="ahg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0 0 L10 5 L0 10 Z" fill="#15804B"/></marker>
+              <marker id="ahm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0 0 L10 5 L0 10 Z" fill="#5A6370"/></marker>
+            </defs>
+            <!-- protected PC -->
+            <rect x="2" y="30" width="396" height="490" rx="10" fill="#FFFFFF" stroke="#0E1217" stroke-width="4"/>
+            <text x="28" y="84" font-family="JetBrains Mono, monospace" font-weight="700" font-size="29" letter-spacing="2">PROTECTED PC</text>
+            <text x="28" y="122" font-size="27" fill="#5A6370">Windows · .NET 8 agent</text>
+            <g font-size="27" fill="#0E1217">
+              <rect x="24" y="150" width="352" height="54" rx="6" fill="#F3F5F7"/><text x="42" y="186">File monitor</text>
+              <rect x="24" y="214" width="352" height="54" rx="6" fill="#F3F5F7"/><text x="42" y="250">Process monitor</text>
+              <rect x="24" y="278" width="352" height="54" rx="6" fill="#F3F5F7"/><text x="42" y="314">Network flow monitor</text>
+              <rect x="24" y="342" width="352" height="54" rx="6" fill="#F3F5F7"/><text x="42" y="378">Pre-change version pusher</text>
+              <rect x="24" y="406" width="352" height="54" rx="6" fill="#F3F5F7"/><text x="42" y="442">Signature check + executor</text>
+            </g>
+            <text x="28" y="496" font-size="23" fill="#5A6370">reports and obeys, decides nothing</text>
+
+            <!-- laptop -->
+            <rect x="602" y="30" width="396" height="560" rx="10" fill="#FFFFFF" stroke="#0E1217" stroke-width="4"/>
+            <text x="628" y="84" font-family="JetBrains Mono, monospace" font-weight="700" font-size="29" letter-spacing="2">LAPTOP</text>
+            <text x="628" y="122" font-size="27" fill="#5A6370">the sole authority</text>
+            <g font-size="27" fill="#0E1217">
+              <rect x="624" y="150" width="352" height="54" rx="6" fill="#F3F5F7"/><text x="642" y="186">FastAPI backend</text>
+              <rect x="624" y="214" width="352" height="54" rx="6" fill="#F3F5F7"/><text x="642" y="250">3 ONNX models</text>
+              <rect x="624" y="278" width="352" height="54" rx="6" fill="#F3F5F7"/><text x="642" y="314">Control unit + guardrails</text>
+              <rect x="624" y="342" width="352" height="54" rx="6" fill="#E3F2EA"/><text x="642" y="378">Ed25519 signer</text>
+              <rect x="624" y="406" width="352" height="54" rx="6" fill="#F3F5F7"/><text x="642" y="442">Recovery orchestrator</text>
+              <rect x="624" y="470" width="352" height="54" rx="6" fill="#F3F5F7"/><text x="642" y="506">PostgreSQL · audit log</text>
+            </g>
+            <text x="628" y="566" font-size="23" fill="#5A6370">+ web dashboard, opened by IP</text>
+
+            <!-- vault -->
+            <rect x="602" y="642" width="396" height="184" rx="10" fill="#07090C"/>
+            <text x="628" y="694" font-family="JetBrains Mono, monospace" font-weight="700" font-size="27" letter-spacing="2" fill="#E6EBF1">VAULT · APPEND-ONLY</text>
+            <text x="628" y="736" font-size="25" fill="#A3ACB8">PC token: <tspan fill="#3DDC84" font-weight="700">write only</tspan></text>
+            <text x="628" y="770" font-size="25" fill="#FF4D2E">no list · no read · no delete</text>
+            <text x="628" y="804" font-size="25" fill="#A3ACB8">backend token: read, for restore</text>
+
+            <!-- links -->
+            <line x1="400" y1="196" x2="598" y2="196" stroke="#0E1217" stroke-width="4" marker-end="url(#ah)"/>
+            <text x="500" y="182" font-size="23" text-anchor="middle">events + features</text>
+            <line x1="600" y1="286" x2="402" y2="286" stroke="#15804B" stroke-width="5" marker-end="url(#ahg)"/>
+            <text x="500" y="320" font-size="23" text-anchor="middle" fill="#15804B" font-weight="700">signed commands</text>
+            <rect x="436" y="220" width="128" height="40" rx="20" fill="#FFFFFF" stroke="#15804B" stroke-width="3"/>
+            <text x="500" y="248" font-family="JetBrains Mono, monospace" font-weight="700" font-size="20" text-anchor="middle" fill="#15804B">mTLS</text>
+            <path d="M 300 520 C 300 640, 420 716, 598 716" fill="none" stroke="#5A6370" stroke-width="4" stroke-dasharray="12 8" marker-end="url(#ahm)"/>
+            <text x="40" y="640" font-size="24" fill="#5A6370">file versions,</text>
+            <text x="40" y="670" font-size="24" fill="#5A6370">write-only, over mTLS</text>
+            <line x1="800" y1="640" x2="800" y2="594" stroke="#0E1217" stroke-width="4" marker-end="url(#ah)"/>
+          </svg>
+        </div>
+        <p class="cap"><b>Fig. 1</b> Two machines on one home router. Telemetry and file versions flow to the laptop; only signed commands flow back. The PC's vault credential can add, but never take back.</p>
+        <div class="fig shot" style="margin-top: 5mm"><img src="img/security.png" alt="Console Security panel: Mutual TLS enforced, command signing key loaded (Ed25519)" /></div>
+        <p class="cap"><b>Fig. 2</b> The real operator console with the Windows VM agent connected: mutual TLS enforced and the Ed25519 signing key loaded.</p>
+      </section>
+
+      <section>
+        <h2><span class="n">06</span>Detect <svg class="arr" viewBox="0 0 26 24" aria-label="to"><path d="M2 12 H22 M15 5 L22 12 L15 19"/></svg> respond <svg class="arr" viewBox="0 0 26 24" aria-label="to"><path d="M2 12 H22 M15 5 L22 12 L15 19"/></svg> heal</h2>
+        <div class="steps">
+          <div class="step"><div class="h"><i>1</i>Observe</div><p>The agent turns file, process and network activity into features and streams them over mTLS.</p></div>
+          <div class="step"><div class="h"><i>2</i>Detect</div><p>The models score them; a score of 0.85 or more opens an incident (T1486).</p></div>
+          <div class="step"><div class="h"><i>3</i>Decide</div><p>The control unit applies the guardrails and signs each command (median 12 ms).</p></div>
+          <div class="step"><div class="h"><i>4</i>Contain</div><p>The agent verifies every signature, then terminates and quarantines the process.</p></div>
+          <div class="step"><div class="h"><i>5</i>Recover</div><p>For each damaged file, the newest vault version from before the attack is chosen.</p></div>
+          <div class="step final"><div class="h"><i>6</i>Verify</div><p>The agent writes it back; its SHA-256 must match the clean version's.</p></div>
+        </div>
+        <div class="fig shot" style="margin-top: 5mm; position: relative">
+          <img src="img/hash-chain.png" alt="Audit trail PREV HASH and ENTRY HASH columns" />
+          <svg viewBox="0 0 750 390" style="position: absolute; left: 4mm; top: 4mm; width: calc(100% - 8mm); height: calc(100% - 8mm)" xmlns="http://www.w3.org/2000/svg">
+            <g fill="rgba(61,220,132,0.16)" stroke="#3DDC84" stroke-width="3">
+              <rect x="318" y="58" width="126" height="40" rx="6"/><rect x="574" y="114" width="126" height="40" rx="6"/>
+              <rect x="318" y="114" width="126" height="40" rx="6"/><rect x="574" y="170" width="126" height="40" rx="6"/>
+              <rect x="318" y="170" width="126" height="40" rx="6"/><rect x="574" y="226" width="126" height="40" rx="6"/>
+            </g>
+            <g fill="none" stroke="#3DDC84" stroke-width="4" stroke-linecap="round">
+              <path d="M444 78 C510 78 508 134 574 134"/><path d="M444 134 C510 134 508 190 574 190"/><path d="M444 190 C510 190 508 246 574 246"/>
+            </g>
+          </svg>
+        </div>
+        <p class="cap"><b>Fig. 3</b> The real audit trail: each row's PREV HASH equals the ENTRY HASH of the row before it, so editing or deleting any row breaks every hash after it. Tamper-evident, not tamper-proof.</p>
+      </section>
+    </div>
+
+    <!-- ── column 3 ── -->
+    <div class="col">
+      <section>
+        <h2><span class="n">07</span>Results: the detectors</h2>
+        <div class="fig">
+          <svg viewBox="0 0 1000 270" xmlns="http://www.w3.org/2000/svg" font-family="Barlow, sans-serif">
+            <g stroke="#D3D8DE" stroke-width="2">
+              <line x1="230" y1="8" x2="230" y2="216"/><line x1="410" y1="8" x2="410" y2="216"/><line x1="590" y1="8" x2="590" y2="216"/>
+              <line x1="770" y1="8" x2="770" y2="216"/><line x1="950" y1="8" x2="950" y2="216"/>
+            </g>
+            <g font-family="JetBrains Mono, monospace" font-size="22" fill="#5A6370" text-anchor="middle">
+              <text x="230" y="250">0</text><text x="410" y="250">0.25</text><text x="590" y="250">0.50</text><text x="770" y="250">0.75</text><text x="950" y="250">1.00</text>
+            </g>
+            <g font-size="30" font-weight="700" fill="#0E1217" text-anchor="end">
+              <text x="212" y="52">static</text><text x="212" y="122">behaviour</text><text x="212" y="192">network</text>
+            </g>
+            <!-- macro-F1: 0.799, 0.798, 0.888; bar end x = 230 + 720 * value; rounded data-end only -->
+            <g fill="#15804B">
+              <path d="M230 16 H799.3 a6 6 0 0 1 6 6 V 54 a6 6 0 0 1 -6 6 H230 Z"/>
+              <path d="M230 86 H798.6 a6 6 0 0 1 6 6 V 124 a6 6 0 0 1 -6 6 H230 Z"/>
+              <path d="M230 156 H863.4 a6 6 0 0 1 6 6 V 194 a6 6 0 0 1 -6 6 H230 Z"/>
+            </g>
+            <g font-family="JetBrains Mono, monospace" font-size="26" font-weight="700" fill="#0E1217">
+              <text x="818" y="48">0.799</text><text x="817" y="118">0.798</text><text x="882" y="188">0.888</text>
+            </g>
+            <line x1="230" y1="216" x2="950" y2="216" stroke="#0E1217" stroke-width="3"/>
+          </svg>
+        </div>
+        <p class="cap"><b>Fig. 4</b> Macro-F1 on each held-out, time-ordered test set: the headline metric, because accuracy is flattered by majority classes.</p>
+        <table style="margin-top: 4mm">
+          <tr><th>Model</th><th class="num">Test n</th><th class="num">ROC-AUC</th><th class="num">FPR</th><th>Weakest class</th></tr>
+          <tr><td><b>static</b></td><td class="num">270,537</td><td class="num">0.997</td><td class="num">0.018</td><td>ransomware vs other malware, F1 0.46 (n 964)</td></tr>
+          <tr><td><b>behaviour</b></td><td class="num">1,705</td><td class="num">0.961</td><td class="num">0.088</td><td>benign encryptors, F1 0.67 (n 238)</td></tr>
+          <tr><td><b>network</b></td><td class="num">313,200</td><td class="num">1.00</td><td class="num">0.003</td><td>web attack, F1 0.16 (n 5)</td></tr>
+        </table>
+        <p>Of 964 ransomware samples the static model called only <b>7</b> benign; its errors are ransomware/malware confusion, and static features describe what a file <i>is</i>, not what it <i>does</i>. The behaviour model catches <b>87.1%</b> of ransomware windows at <b>98.4%</b> precision, against a benign set that includes an encryption tool (AESCrypt) and a secure-deletion tool (SDelete).</p>
+      </section>
+
+      <section>
+        <h2><span class="n">08</span>Results: the whole loop</h2>
+        <p>Ten consecutive end-to-end runs against the live backend and vault, with the real behaviour model and a sandboxed encryptor damaging 8 files per run. <b>10 / 10 passed</b>; 100 of 100 commands were issued without approval.</p>
+        <div class="fig">
+          <svg viewBox="0 0 1000 400" xmlns="http://www.w3.org/2000/svg" font-family="Barlow, sans-serif">
+            <!-- x = 380 + v_ms * 1.1 (0..550 ms) -->
+            <g stroke="#D3D8DE" stroke-width="2">
+              <line x1="380" y1="14" x2="380" y2="338"/><line x1="490" y1="14" x2="490" y2="338"/><line x1="600" y1="14" x2="600" y2="338"/>
+              <line x1="710" y1="14" x2="710" y2="338"/><line x1="820" y1="14" x2="820" y2="338"/><line x1="930" y1="14" x2="930" y2="338"/>
+            </g>
+            <g font-family="JetBrains Mono, monospace" font-size="22" fill="#5A6370" text-anchor="middle">
+              <text x="380" y="372">0</text><text x="490" y="372">100</text><text x="600" y="372">200</text><text x="710" y="372">300</text><text x="820" y="372">400</text><text x="930" y="372">500 ms</text>
+            </g>
+            <g font-size="26" fill="#0E1217" text-anchor="end">
+              <text x="360" y="68">decide + sign</text>
+              <text x="360" y="148">command to agent</text>
+              <text x="360" y="228">command to ack</text>
+              <text x="360" y="308" font-weight="700" fill="#15804B">incident to last file back</text>
+            </g>
+            <g stroke-width="6" stroke-linecap="round">
+              <line x1="382.2" y1="60" x2="411.9" y2="60" stroke="#8A94A0"/>
+              <line x1="391" y1="140" x2="603.3" y2="140" stroke="#8A94A0"/>
+              <line x1="510.9" y1="220" x2="793.6" y2="220" stroke="#8A94A0"/>
+              <line x1="754" y1="300" x2="949.8" y2="300" stroke="#7CC29C"/>
+            </g>
+            <g stroke="#FFFFFF" stroke-width="4">
+              <circle cx="393.2" cy="60" r="12" fill="#0E1217"/>
+              <circle cx="532.9" cy="140" r="12" fill="#0E1217"/>
+              <circle cx="711.1" cy="220" r="12" fill="#0E1217"/>
+              <circle cx="903.6" cy="300" r="14" fill="#15804B"/>
+            </g>
+            <g font-family="JetBrains Mono, monospace" font-size="23" font-weight="700" fill="#0E1217">
+              <text x="424" y="44">12 ms</text><text x="532.9" y="122" text-anchor="middle">139</text>
+              <text x="711.1" y="202" text-anchor="middle">301</text><text x="903.6" y="280" text-anchor="middle" fill="#15804B">476 ms</text>
+            </g>
+          </svg>
+        </div>
+        <p class="cap"><b>Fig. 5</b> Latency over ten runs: line from min to max, dot at the median (n = 100, 180, 180, 10). One laptop over loopback, so delivery is a lower bound.</p>
+        <p><b>80 / 80</b> files came back byte-identical and hash-verified, and the audit chain verified across all <b>110</b> entries.</p>
+        <div class="box" style="margin-top: 5mm">
+          <div class="t">Guardrails: between a score and an action</div>
+          <ul>
+            <li><b>Critical-process allow-list.</b> Nine Windows processes (<span class="mono">lsass.exe</span>, <span class="mono">csrss.exe</span>, <span class="mono">winlogon.exe</span>, …) are quarantined and alerted on, never killed, however confident the model is.</li>
+            <li><b>Rate limit.</b> At most 25 commands per endpoint per 60 s, so a flood of detections cannot become a flood of actions.</li>
+          </ul>
+        </div>
+        <p style="margin-top: 5mm">A separate scenario provoked both guardrails against the real model:</p>
+        <ul>
+          <li>A detection naming <span class="mono">lsass.exe</span> scored <b class="bad">0.999873</b>. <b>No terminate was issued</b>; it was recorded as <span class="mono">skip_terminate_critical</span>.</li>
+          <li>A burst asking for 40 commands was capped at <b>exactly 25</b>.</li>
+        </ul>
+        <div class="fig shot" style="margin-top: 4mm">
+          <img src="img/guardrail-row.png" alt="Audit row: skip_terminate_critical, lsass.exe, recorded, autonomous" />
+          <img src="img/guardrail-chain.png" alt="chain verified over 62 entries" style="width: 21%; margin-top: 2mm" />
+        </div>
+        <p class="cap"><b>Fig. 6</b> The guardrail's own audit row from that run: the model was almost certain, and the system still did not touch <span class="mono">lsass.exe</span>.</p>
+      </section>
+    </div>
+  </main>
+
+  <section class="band">
+    <section>
+      <h2><span class="n">09</span>Limitations</h2>
+      <ul style="font-size: 21pt">
+        <li>Timing runs used one laptop over loopback; the two-machine run over the router is the one to quote.</li>
+        <li>The detection is real (a recorded ransomware write sequence); the attack itself is a sandboxed simulator.</li>
+        <li>Ten incidents give a median, not a tail. One endpoint, no cross-endpoint correlation.</li>
+        <li>Static FPR 0.018 (about 1 benign file in 57) is why the system acts on bands and guardrails, never on any positive.</li>
+      </ul>
+    </section>
+    <section>
+      <h2><span class="n">10</span>Conclusion and future work</h2>
+      <p style="font-size: 22pt">Detection-only tools leave the files encrypted. Revenant closes the loop: within half a second of detection every damaged file was back and verified, from a backup the attacked PC can never read or delete, and the guardrails held even when the model was almost certain.</p>
+      <ul style="font-size: 21pt">
+        <li>Repeat the measurements on two real machines.</li>
+        <li>Compare with Microsoft Defender on what each recovers.</li>
+        <li>More endpoints, and correlation between them.</li>
+      </ul>
+    </section>
+    <section>
+      <h2><span class="n">11</span>References</h2>
+      <ol class="refs">
+        <li>R. J. Joyce et al., “EMBER2024: A benchmark dataset for holistic evaluation of malware classifiers,” <i>Proc. ACM KDD</i>, 2025.</li>
+        <li>M. Hirano, R. Hodota, R. Kobayashi, “RanSAP: An open dataset of ransomware storage access patterns for training machine learning models,” <i>Forensic Sci. Int.: Digital Investigation</i>, vol. 40, 2022.</li>
+        <li>I. Sharafaldin, A. H. Lashkari, A. A. Ghorbani, “Toward generating a new intrusion detection dataset and intrusion traffic characterization,” <i>ICISSP</i>, 2018.</li>
+        <li>G. Engelen, V. Rimmer, W. Joosen, “Troubleshooting an intrusion detection dataset: the CICIDS2017 case study,” <i>IEEE SPW</i>, 2021.</li>
+        <li>G. Ke et al., “LightGBM: A highly efficient gradient boosting decision tree,” <i>NeurIPS</i>, 2017.</li>
+        <li>K. Cho et al., “Learning phrase representations using RNN encoder–decoder for statistical machine translation,” <i>EMNLP</i>, 2014.</li>
+        <li>D. J. Bernstein et al., “High-speed high-security signatures,” <i>J. Cryptographic Engineering</i>, vol. 2, 2012.</li>
+        <li>MITRE ATT&amp;CK: T1486 Data Encrypted for Impact; T1490 Inhibit System Recovery.</li>
+        <li>NIST, “The NIST Cybersecurity Framework (CSF) 2.0,” CSWP 29, 2024.</li>
+      </ol>
+    </section>
+  </section>
+
+  <footer>
+    <span>C# / .NET 8 · Python 3.11 · FastAPI · PostgreSQL · LightGBM · PyTorch · ONNX Runtime · React + TypeScript</span>
+    <span>All figures measured by the project, Oct 2026 · simulators only, offline VM, no real malware</span>
+  </footer>
+</div>
+</body>
+</html>
