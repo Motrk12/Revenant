@@ -9,7 +9,9 @@ Design documentation for Project Revenant. Each phase adds or updates the docume
 | [`agent.md`](agent.md) | Agent event schema and signed-command schema |
 | [`api.md`](api.md) | Backend REST + WebSocket contract (agent-facing mTLS, dashboard-facing), response modes |
 | [`evaluation.md`](evaluation.md) | How the system is measured: model metrics, operational metrics, ATT&CK coverage, NIST CSF 2.0 mapping, Defender comparison methodology, threats to validity |
-| [`planned-features.md`](planned-features.md) | Agreed features and their designs. Semi-automatic mode is implemented; the incident assistant is still a design |
+| [`planned-features.md`](planned-features.md) | Agreed features and their designs. Semi-automatic mode and the incident assistant are implemented; the appliance console is partly built |
+| [`single-laptop-vm-guide.md`](single-laptop-vm-guide.md) | Step-by-step: run and test everything yourself on one laptop, with a VMware VM as the protected PC |
+| [`two-machine-setup.md`](two-machine-setup.md) | Running on two real machines over mutual TLS, with the reference for certificates, ports and failures |
 
 ## Not written yet
 
