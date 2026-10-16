@@ -5,8 +5,39 @@
  * and the panel says so.
  */
 import { useState } from 'react'
+import { api } from '../../api'
 import type { ActionLogEntry, Alert, OperationalMetrics } from '../../api'
 import { Empty, Led, Panel, severityLevel, when } from '../Appliance'
+
+/** Rolls the endpoint's files back from the vault, from this alert's evidence window on. */
+function RestoreButton({ alert }: { alert: Alert }) {
+  const [state, setState] = useState<'idle' | 'busy' | string>('idle')
+  if (alert.verdict === 'benign') return <>—</>
+  if (state !== 'idle' && state !== 'busy') return <span className="mono">{state}</span>
+
+  const restore = async () => {
+    const ok = window.confirm(
+      `Restore every file endpoint #${alert.endpoint_id} wrote since shortly before this ` +
+        `detection, from the vault? Each goes back to its last version from before then.`,
+    )
+    if (!ok) return
+    setState('busy')
+    try {
+      const r = await api.restoreFromAlert(alert.id)
+      const skipped = r.no_clean_version ? `, ${r.no_clean_version} had no earlier version` : ''
+      const failed = r.failed ? `, ${r.failed} failed` : ''
+      setState(`restoring ${r.restoring} of ${r.files}${skipped}${failed}`)
+    } catch (e) {
+      setState(`restore failed: ${(e as Error).message}`)
+    }
+  }
+
+  return (
+    <button type="button" onClick={restore} disabled={state === 'busy'}>
+      {state === 'busy' ? 'Restoring…' : 'Restore files'}
+    </button>
+  )
+}
 
 export function Logs({
   alerts,
@@ -158,7 +189,7 @@ export function Logs({
           title="Detections"
           sub={`${visibleAlerts.length} of ${alerts.length} alerts`}
           actions={toolbar}
-          note="The score is the threat score, 1 − P(benign) — the same number the control unit compares against the thresholds, so what you see here is what the decision was made on."
+          note="The score is the threat score, 1 − P(benign) — the same number the control unit compares against the thresholds, so what you see here is what the decision was made on. Restore files sends each file the endpoint wrote from about 35 s before the detection back to its last vault version from before then, as signed commands; follow it under Self-healing."
         >
           {visibleAlerts.length === 0 ? (
             <Empty>{alerts.length ? 'Nothing matches that filter.' : 'No detections yet.'}</Empty>
@@ -173,6 +204,7 @@ export function Logs({
                   <th>ATT&amp;CK</th>
                   <th>Endpoint</th>
                   <th>Acknowledged</th>
+                  <th>Recovery</th>
                 </tr>
               </thead>
               <tbody>
@@ -187,6 +219,9 @@ export function Logs({
                     <td className="mono">{a.technique ?? '—'}</td>
                     <td className="num">#{a.endpoint_id}</td>
                     <td>{a.acknowledged ? 'yes' : <Led level="warn">no</Led>}</td>
+                    <td>
+                      <RestoreButton alert={a} />
+                    </td>
                   </tr>
                 ))}
               </tbody>

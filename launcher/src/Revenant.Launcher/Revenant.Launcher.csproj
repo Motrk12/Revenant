@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- One-click launcher for the laptop side: Revenant.exe starts the vault and the backend (which
+       serves the console), waits until they are healthy, and opens the dashboard in the browser.
+       See launcher/README.md. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Revenant.Launcher</RootNamespace>
+    <AssemblyName>Revenant</AssemblyName>
+    <Version>0.1.0</Version>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <!-- The repository path baked in at publish time (-p:RepoRoot=...), so the exe still finds the
+       project when it is copied somewhere else on this machine, such as the Desktop. -->
+  <ItemGroup Condition="'$(RepoRoot)' != ''">
+    <AssemblyMetadata Include="RepoRoot" Value="$(RepoRoot)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Revenant.Launcher.Tests" />
+  </ItemGroup>
+
+</Project>

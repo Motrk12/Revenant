@@ -14,4 +14,4 @@ public sealed record FileChange(
     string Path,
     DateTimeOffset Timestamp,
     long SizeBytes = 0,
-    double WriteEntropy = 0.0);
+    WriteProfile Write = default);

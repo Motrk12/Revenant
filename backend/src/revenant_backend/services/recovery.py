@@ -9,38 +9,88 @@ back the SHA-256 of what it wrote, the backend verifies it matches the clean ver
 
 from datetime import datetime
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from revenant_backend.models import Command, Incident, RecoveryFile, RecoveryJob
+from revenant_backend.models import Command, Event, Incident, RecoveryFile, RecoveryJob
 from revenant_backend.security.signing import CommandSigner
 from revenant_backend.services import commands as command_service
 from revenant_backend.vault_client import VaultClient
+
+# A pushed version whose 4 KB blocks are mostly high-entropy looks like encrypted output.
+HIGH_ENTROPY_VERSION = 0.9
+# The agent's FileChangeKind names for changes that wrote content.
+WRITE_KINDS = ("Created", "Modified")
+
+
+def changed_since(
+    session: Session, endpoint_id: int, since: datetime
+) -> tuple[list[str], frozenset[str]]:
+    """Paths the agent saw written since `since`, oldest first, and the hashes of the versions it
+    backed up then that were high-entropy writes (likely the attacker's output).
+
+    A write the agent saw but could not back up counts too: ransomware that renames a file right
+    after rewriting it is gone before the agent reads it, yet the file's older versions are clean.
+    """
+    events = session.scalars(
+        select(Event)
+        .where(
+            Event.endpoint_id == endpoint_id,
+            Event.type.in_(("file", "file_version")),
+            Event.ts >= since,
+        )
+        .order_by(Event.id)
+    )
+    paths: list[str] = []
+    suspect: set[str] = set()
+    for event in events:
+        if event.type == "file" and event.payload.get("kind") not in WRITE_KINDS:
+            continue  # a rename or delete names a path whose content was not written
+        path = event.payload.get("path")
+        if path and str(path) not in paths:
+            paths.append(str(path))
+        if float(event.payload.get("high_entropy_ratio") or 0.0) >= HIGH_ENTROPY_VERSION:
+            suspect.add(str(event.payload.get("sha256")))
+    return paths, frozenset(suspect)
 
 
 def _parse_ts(value: str) -> datetime:
     return datetime.fromisoformat(value)
 
 
+def _not_after(ts: datetime, limit: datetime) -> bool:
+    if ts.tzinfo and limit.tzinfo is None:
+        ts = ts.replace(tzinfo=None)
+    elif ts.tzinfo is None and limit.tzinfo:
+        limit = limit.replace(tzinfo=None)
+    return ts <= limit
+
+
 def select_clean_version(
-    versions: list[dict], attack_started_at: datetime, encrypted_sha256: str | None = None
+    versions: list[dict],
+    attack_started_at: datetime,
+    encrypted_sha256: str | None = None,
+    *,
+    evidence_from: datetime | None = None,
+    suspect_hashes: frozenset[str] = frozenset(),
 ) -> dict | None:
     """Pick the newest version recorded before the attack window and not the encrypted hash.
 
     `versions` are the vault's version records for one file (each with version, sha256, ts, id).
+    The live agent backs up every write, attacker output included, so with `evidence_from` a version
+    from before the detection's evidence window is preferred: anything written inside it is
+    suspect. A file with no such version is newer than the window; for it, fall back to the newest
+    version whose hash is not one of `suspect_hashes` (the high-entropy writes seen in the window).
     Returns the chosen record, or None if no clean version exists.
     """
-    def before_attack(v: dict) -> bool:
-        ts = _parse_ts(v["ts"])
-        a = attack_started_at
-        if ts.tzinfo and a.tzinfo is None:
-            ts = ts.replace(tzinfo=None)
-        elif ts.tzinfo is None and a.tzinfo:
-            a = a.replace(tzinfo=None)
-        return ts <= a
-
-    candidates = [v for v in versions if before_attack(v)]
+    candidates = [v for v in versions if _not_after(_parse_ts(v["ts"]), attack_started_at)]
     if encrypted_sha256 is not None:
         candidates = [v for v in candidates if v["sha256"] != encrypted_sha256]
+    if evidence_from is not None:
+        before = [v for v in candidates if _not_after(_parse_ts(v["ts"]), evidence_from)]
+        if before:
+            return max(before, key=lambda v: v["version"])
+    candidates = [v for v in candidates if v["sha256"] not in suspect_hashes]
     if not candidates:
         return None
     return max(candidates, key=lambda v: v["version"])
@@ -56,6 +106,8 @@ def run_recovery(
     attack_started_at: datetime | None = None,
     encrypted_hashes: dict[str, str] | None = None,
     endpoint_id: int | None = None,
+    evidence_from: datetime | None = None,
+    suspect_hashes: frozenset[str] = frozenset(),
 ) -> RecoveryJob:
     """Plan and launch recovery for an incident. Returns the recovery job with per-file rows."""
     if signer is None:
@@ -64,19 +116,27 @@ def run_recovery(
     encrypted_hashes = encrypted_hashes or {}
     endpoint_id = endpoint_id if endpoint_id is not None else incident.endpoint_id
 
-    job = next(iter(incident.recovery_jobs), None) or RecoveryJob(incident_id=incident.id)
-    if job.id is None:
-        session.add(job)
+    job = next(iter(incident.recovery_jobs), None)
+    if job is None:
+        job = RecoveryJob(incident_id=incident.id)
+        incident.recovery_jobs.append(job)
     job.status = "running"
-    job.total_files = len(damaged_files)
-    job.restored_files = 0
+    job.restored_files = job.restored_files or 0
     session.flush()
 
+    # A later detection of the same attack can add files to the job; a file is planned only once.
+    planned = {f.path for f in job.files}
     for path in damaged_files:
-        record = RecoveryFile(job_id=job.id, path=path, status="pending")
-        session.add(record)
+        if path in planned:
+            continue
+        planned.add(path)
+        record = RecoveryFile(path=path, status="pending")
+        job.files.append(record)
         versions = vault.list_versions(endpoint_id, path)
-        clean = select_clean_version(versions, attack_started_at, encrypted_hashes.get(path))
+        clean = select_clean_version(
+            versions, attack_started_at, encrypted_hashes.get(path),
+            evidence_from=evidence_from, suspect_hashes=suspect_hashes,
+        )
         if clean is None:
             record.status = "no_clean_version"
             continue
@@ -92,6 +152,7 @@ def run_recovery(
         record.clean_sha256 = sha
         record.command_id = command.id
         record.status = "restoring"
+    job.total_files = len(job.files)
     session.flush()
     return job
 

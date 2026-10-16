@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { Logs } from './Logs'
 import { Firewall } from './Firewall'
@@ -104,6 +104,24 @@ describe('Logs page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Detections' }))
     expect(screen.getByText('97.0%')).toBeTruthy()
     expect(screen.getByText('T1486')).toBeTruthy()
+  })
+
+  it('restores an alert from the vault after the operator confirms', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ incident_id: 7, files: 3, restoring: 2, no_clean_version: 1, failed: 0 }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    render(
+      <Logs alerts={alerts} actions={[]} metrics={null} autoRefresh onToggleAutoRefresh={vi.fn()} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Detections' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Restore files' }))
+    await waitFor(() => expect(screen.getByText(/restoring 2 of 3, 1 had no earlier version/)).toBeTruthy())
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/alerts/1/restore', expect.objectContaining({ method: 'POST' }))
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
   })
 
   it('lets auto-refresh be turned off', () => {

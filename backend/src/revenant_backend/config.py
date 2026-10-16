@@ -41,6 +41,12 @@ class Settings(BaseSettings):
     alert_threshold: float = 0.5
     respond_threshold: float = 0.85
 
+    # How far back a detection's evidence reaches: the behaviour model judges the last 30 s, and
+    # the agent sends it once per 5-s batch. A respond-level detection within this long of an
+    # incident on the same endpoint joins it, and only vault versions older than the incident's
+    # window are clean.
+    evidence_window_seconds: float = 35.0
+
     # Guardrails. Critical Windows processes are never auto-terminated (quarantined instead).
     # A rate limit caps how many commands one endpoint can be issued within a rolling window, so a
     # storm of detections cannot issue thousands of commands.

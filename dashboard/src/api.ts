@@ -31,6 +31,15 @@ export interface Alert {
   endpoint_id: number
 }
 
+/** What an operator restore planned: one signed restore command per file with a clean version. */
+export interface RestoreResult {
+  incident_id: number
+  files: number
+  restoring: number
+  no_clean_version: number
+  failed: number
+}
+
 export interface Action {
   id: number
   kind: string
@@ -181,6 +190,8 @@ export const api = {
   recoveryJobs: (limit = 50) => getJson<RecoveryJobRow[]>(`/api/v1/recovery-jobs${qs({ limit })}`),
   vaultInventory: (limit = 500) => getJson<VaultInventory>(`/api/v1/vault/inventory${qs({ limit })}`),
   policyTable: () => getJson<PolicyTable>('/api/v1/policy/table'),
+  restoreFromAlert: (alertId: number) =>
+    postJson<RestoreResult>(`/api/v1/alerts/${alertId}/restore`),
   approve: async (incidentId: number): Promise<IncidentDetail> => {
     const res = await fetch(`/api/v1/incidents/${incidentId}/approve`, {
       method: 'POST',

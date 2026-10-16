@@ -14,7 +14,10 @@ public sealed class AgentOptions
     /// <summary>Base URL of the vault (write-only push), e.g. https://192.168.1.20:8100.</summary>
     public string VaultUrl { get; set; } = "https://localhost:8100";
 
-    /// <summary>This endpoint's numeric id once registered (0 until the backend assigns it).</summary>
+    /// <summary>
+    /// Endpoint id to file vault versions under until the backend assigns one; the agent adopts the
+    /// id from the backend's first reply, so this normally stays 0.
+    /// </summary>
     public int EndpointId { get; set; }
 
     // PKI: the agent's client certificate (PFX) for mTLS, and the backend's Ed25519 public key (PEM).
@@ -28,9 +31,6 @@ public sealed class AgentOptions
 
     /// <summary>How often batched events are flushed to the backend.</summary>
     public int BatchIntervalSeconds { get; set; } = 5;
-
-    /// <summary>Behavioural feature window length.</summary>
-    public int FeatureWindowSeconds { get; set; } = 10;
 
     /// <summary>When true, the agent only observes and never executes commands (safe dry-run).</summary>
     public bool SandboxMode { get; set; }

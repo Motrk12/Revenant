@@ -74,6 +74,7 @@ command unique so a captured command cannot be replayed. Command kinds: `termina
 | GET | `/api/v1/incidents` | Incidents, newest first. |
 | GET | `/api/v1/incidents/{id}` | One incident with its action timeline and recovery jobs. |
 | POST | `/api/v1/incidents/{id}/approve` | Approve an incident's actions that are awaiting approval. |
+| POST | `/api/v1/alerts/{id}/restore` | Operator restore: every file the endpoint wrote from 35 s before the alert's detection on goes back to its newest vault version from before then, as signed restore commands. Opens an `operator restore` incident so it is audited and hash-verified; 503 without a vault or signing key. |
 | POST | `/api/v1/assistant/incidents/{id}/explain` | Plain-English explanation of an incident from the local model. Text only. |
 | POST | `/api/v1/assistant/incidents/{id}/chat` | Follow-up question about an incident. Text only. |
 | GET | `/api/v1/mode` | Current response mode (`autonomous` \| `semi_auto` \| `manual`). |

@@ -68,16 +68,38 @@ public sealed class CommandExecutor(AgentOptions options, ILogger<CommandExecuto
 
     private ExecutionResult Isolate()
     {
-        // Block all traffic except to the management laptop, via Windows Firewall.
-        var rule = "name=RevenantIsolation dir=out action=block";
-        var psi = new ProcessStartInfo("netsh", $"advfirewall firewall add rule {rule}")
+        // Block all traffic, in and out, except to the management laptop: the agent must still reach
+        // the backend for the restore commands and the vault for its backups. Re-isolating replaces
+        // the rules rather than stacking copies. Undo: netsh advfirewall firewall delete rule
+        // name=RevenantIsolation (needs an elevated prompt, as adding the rules does).
+        var keep = Isolation.ManagementAddresses(options.BackendUrl, options.VaultUrl);
+        var ranges = Isolation.RemoteRangesExcept(keep);
+        Netsh($"advfirewall firewall delete rule name={Isolation.RuleName}");
+        var ok = Netsh($"advfirewall firewall add rule name={Isolation.RuleName} dir=out action=block remoteip={ranges}")
+            & Netsh($"advfirewall firewall add rule name={Isolation.RuleName} dir=in action=block remoteip={ranges}");
+        var detail = keep.Count > 0
+            ? $"isolated; still reachable: {string.Join(", ", keep)}"
+            : "isolated completely: the management address could not be resolved";
+        return new ExecutionResult(ok, ok ? detail : "netsh refused the isolation rules (is the agent elevated?)");
+    }
+
+    private static bool Netsh(string arguments)
+    {
+        var psi = new ProcessStartInfo("netsh", arguments)
         {
             UseShellExecute = false,
             CreateNoWindow = true,
+            RedirectStandardOutput = true,
         };
         using var p = Process.Start(psi);
-        p?.WaitForExit();
-        return new ExecutionResult(p?.ExitCode == 0, "isolation firewall rule applied");
+        if (p is null)
+        {
+            return false;
+        }
+
+        p.StandardOutput.ReadToEnd();
+        p.WaitForExit();
+        return p.ExitCode == 0;
     }
 
     private ExecutionResult Delete(string path)

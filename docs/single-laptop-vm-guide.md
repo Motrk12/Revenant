@@ -29,12 +29,11 @@ Read this first, so you know what success looks like.
 | The VM agent connects over **mutual TLS** and appears in the console | VM → laptop | ✅ works |
 | A connection **without** the agent certificate is refused | VM → laptop | ✅ works |
 | The vault is **write-only** for the PC: push succeeds; list, read and delete refused | VM → laptop | ✅ works |
-| Live detection of activity *on the VM* reaching the console | VM → laptop | ⚠️ **not yet**, see §5.1 |
+| Live detection of activity *on the VM* reaching the console | VM → laptop | ⚠️ works, with limits: see §5.1 |
 
-The last row is a known integration gap that turned up while this guide was being written. The
-agent's batches are being refused by the backend. Until it is fixed, the full
-detect → stop → restore loop is shown by the project's measured end-to-end scenario
-(`docs/evaluation.md`), not by the VM agent.
+The last row works but is weaker than the measured end-to-end scenario, because the behaviour
+model learned from whole-disk traces and the agent watches one folder. Quote the full
+detect → stop → restore loop from `docs/evaluation.md`, and §5.1 for what the live agent does.
 
 ---
 
@@ -70,6 +69,18 @@ Get-ChildItem ml\artifacts
 ```powershell
 cd dashboard; npm run build; cd ..
 ```
+
+### Quickest way to just open the console: `Revenant.exe`
+
+```powershell
+.	asks.ps1 launcher     # builds dist\launcher\Revenant.exe (copy it to your Desktop if you like)
+```
+
+Double-click **Revenant.exe**. It starts the vault and the backend natively (no Docker), then opens
+http://localhost:8000. Close its window and everything stops. It keeps its own SQLite database in
+`%LOCALAPPDATA%\Revenant`, separate from the Docker stack's. Details are in `launcher/README.md`.
+Part A below uses the Docker stack instead, because the guardrail scenario needs the development
+header, which the launcher never turns on.
 
 ---
 
@@ -335,19 +346,20 @@ add versions but can never see, read or destroy the backups.
 
 ## 5 · Known limitations: state these honestly
 
-### 5.1 The VM agent's live detections do not reach the backend yet
+### 5.1 What the live agent's detections can and cannot do
 
-The trained behaviour model expects a **sequence** of 30 one-second windows with 4 values each,
-which is what it learned from RanSAP. The agent currently sends a **single summary of 7 values**.
-The backend rejects the whole batch, including its file events, and the agent quietly re-spools it.
+The agent sends the model the 30 × 4 sequence it was trained on, built the way the RanSAP features
+were (4 KB blocks, per-block entropy). It does not send anything while the folder is nearly idle, so
+an endpoint only appears under **Top endpoints** once something writes to it in volume.
 
-The visible sign is that the agent's `spool\` folder in `C:\revenant-agent\agent` fills with
-`.json` files while the console shows no events from the VM.
-
-Two fixes are needed, and both are agent/backend work rather than setup:
-- the agent must build the 30 × 4 sequence the model was trained on
-- the backend should isolate a bad sample instead of dropping the batch (and the agent should log
-  a rejected batch, not just spool it)
+Measured with the simulator's write pattern (`docs/evaluation.md`, "The behaviour model on agent
+data"):
+- runs under about 30 files are too short to be classified at all;
+- with small test files (2–8 KB) the simulator scores 0.75–0.80: an **alert**, below the 0.85
+  response threshold, so nothing is stopped or restored automatically;
+- with 40 KB test files it scores 0.85–0.94 and the system **responds**;
+- heavy legitimate writing into the protected folder (copying photos, downloading, build output)
+  also scores 0.86–0.92. Keep the protected folder for test files only.
 
 Until then, quote the detect → stop → restore loop from `docs/evaluation.md`. That is the measured
 end-to-end scenario: median 0.476 s, 80/80 files verified.

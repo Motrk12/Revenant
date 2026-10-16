@@ -4,12 +4,11 @@ Windows endpoint agent (C# / .NET 8 worker service, `net8.0-windows`) that runs 
 PC**. It observes and obeys; it never decides.
 
 - **File monitoring** of configured protected folders (FileSystemWatcher, recursive), with SHA-256
-  and normalised write entropy, and behavioural features per window
-  (`Monitoring/FeatureExtractor.cs`).
+  and per-4 KB-block write entropy, building the behaviour model's 30-second write sequence
+  (`Monitoring/BehaviourSequence.cs`).
 - **Pre-change versioning** — pushes the current bytes of a changed file to the vault
   (`Communication/VaultClient.cs`). **Write-only**: the client has no list/read/delete method.
-- **Process monitoring** (WMI) recording image, parent and command line, feeding the
-  recovery-inhibit detection (`vssadmin`/`wbadmin`/`wmic shadowcopy` — MITRE T1490).
+- **Process monitoring** (WMI) recording image, parent and command line, reported as events.
 - **Event streaming** to the backend over mutual TLS (`Communication/BackendClient.cs`), buffered to a
   disk spool while the backend is unreachable and resent.
 - **Signed-command execution** — terminate / quarantine / isolate / delete / restore — only after the

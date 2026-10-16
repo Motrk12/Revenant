@@ -4,7 +4,7 @@
 #   powershell -ExecutionPolicy Bypass -File .\tasks.ps1 <target>
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('help', 'setup', 'run-backend', 'run-agent-api', 'run-dashboard', 'gen-certs', 'agent-bundle', 'test', 'test-docker', 'e2e', 'e2e-guardrails', 'train', 'eval')]
+    [ValidateSet('help', 'setup', 'run-backend', 'run-agent-api', 'run-dashboard', 'gen-certs', 'agent-bundle', 'test', 'test-docker', 'e2e', 'e2e-guardrails', 'train', 'eval', 'launcher')]
     [string]$Task = 'help'
 )
 
@@ -52,7 +52,7 @@ function Get-GitBash {
 }
 
 switch ($Task) {
-    'help' { Write-Host 'targets: setup run-backend run-agent-api run-dashboard gen-certs agent-bundle test test-docker e2e e2e-guardrails train eval' }
+    'help' { Write-Host 'targets: setup run-backend run-agent-api run-dashboard gen-certs agent-bundle test test-docker e2e e2e-guardrails train eval launcher' }
     'setup' {
         New-EnvFile
         Invoke-Checked 'py' @('-3.11', '-m', 'venv', '.venv')
@@ -127,5 +127,13 @@ switch ($Task) {
     }
     'eval' {
         Invoke-Checked $VenvPy @('-m', 'revenant_ml.evaluate')
+    }
+    'launcher' {
+        # Build dist\launcher\Revenant.exe: double-click it to run the laptop side natively (no
+        # Docker) and open the console. The project path is baked in, so the exe can be copied to
+        # the Desktop. See launcher\README.md.
+        Invoke-Checked 'dotnet' @('publish', 'launcher\src\Revenant.Launcher\Revenant.Launcher.csproj',
+            '-c', 'Release', '-r', 'win-x64', '--self-contained', 'false',
+            '-p:PublishSingleFile=true', '-p:DebugType=none', "-p:RepoRoot=$PSScriptRoot", '-o', 'dist\launcher')
     }
 }

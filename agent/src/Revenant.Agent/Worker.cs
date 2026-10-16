@@ -11,7 +11,8 @@ namespace Revenant.Agent;
 
 /// <summary>
 /// The endpoint agent. Watches protected folders, pushes a vault version of each changed file, streams
-/// events + behavioural features to the backend over mutual TLS, and executes signed backend commands.
+/// events + the behaviour model's write sequence to the backend over mutual TLS, and executes signed
+/// backend commands.
 /// It observes and obeys; it never decides.
 /// </summary>
 public sealed class Worker(
@@ -20,7 +21,6 @@ public sealed class Worker(
     VaultClient vault,
     CommandExecutor executor,
     CommandVerification verification,
-    FeatureExtractor featureExtractor,
     ProcessMonitor processMonitor,
     ILogger<Worker> logger) : BackgroundService
 {
@@ -28,12 +28,24 @@ public sealed class Worker(
     private readonly ConcurrentQueue<FileChange> _changes = new();
     private readonly ConcurrentQueue<AgentEvent> _events = new();
     private readonly List<FileSystemWatcher> _watchers = [];
+    private readonly BehaviourSequence _behaviour = new();
+
+    // Windows often raises two Changed events for one save. Counting both would double the blocks
+    // the behaviour model sees and push a duplicate vault version, so identical content seen again
+    // for the same path within this interval is ignored.
+    private static readonly TimeSpan DuplicateWindow = TimeSpan.FromSeconds(2);
+    private readonly Dictionary<string, (string Sha256, DateTimeOffset At)> _lastContent =
+        new(StringComparer.OrdinalIgnoreCase);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         logger.LogInformation(
             "Revenant agent starting (sandbox={Sandbox}); watching {Count} folder(s)",
             _options.SandboxMode, _options.ProtectedFolders.Length);
+
+        // Learn the endpoint id before anything is backed up: versions filed under the wrong id are
+        // invisible to recovery. If the backend is unreachable, the first batch that lands teaches it.
+        await backend.SendBatchAsync(NewBatch(), stoppingToken);
 
         StartFileWatchers();
         processMonitor.Start();
@@ -85,18 +97,25 @@ public sealed class Worker(
 
     private void OnChanged(FileChangeKind kind, string path)
     {
-        double entropy = 0.0;
+        var now = DateTimeOffset.UtcNow;
         long size = 0;
+        WriteProfile write = default;
         if (kind is FileChangeKind.Created or FileChangeKind.Modified && File.Exists(path))
         {
             try
             {
                 var bytes = File.ReadAllBytes(path);
+                var sha = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+                if (IsDuplicate(path, sha, now))
+                {
+                    return;
+                }
+
                 size = bytes.Length;
-                entropy = Entropy.Normalised(bytes);
+                write = Entropy.Blocks(bytes, BehaviourSequence.HighEntropyThreshold);
                 // Push the current content as a new vault version (write-once; recovery picks an older
                 // clean version). Fire-and-forget so the watcher thread is not blocked.
-                _ = PushVersionAsync(path, bytes);
+                _ = PushVersionAsync(path, bytes, sha, write);
             }
             catch (IOException)
             {
@@ -104,20 +123,51 @@ public sealed class Worker(
             }
         }
 
-        _changes.Enqueue(new FileChange(kind, path, DateTimeOffset.UtcNow, size, entropy));
+        _changes.Enqueue(new FileChange(kind, path, now, size, write));
     }
 
-    private async Task PushVersionAsync(string path, byte[] bytes)
+    private bool IsDuplicate(string path, string sha256, DateTimeOffset now)
     {
-        var sha = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
-        var pushed = await vault.PushVersionAsync(_options.EndpointId, path, bytes, CancellationToken.None);
+        lock (_lastContent)
+        {
+            if (_lastContent.TryGetValue(path, out var last) && last.Sha256 == sha256 && now - last.At < DuplicateWindow)
+            {
+                return true;
+            }
+
+            _lastContent[path] = (sha256, now);
+            if (_lastContent.Count > 4096)
+            {
+                foreach (var stale in _lastContent.Where(e => now - e.Value.At >= DuplicateWindow).Select(e => e.Key).ToList())
+                {
+                    _lastContent.Remove(stale);
+                }
+            }
+
+            return false;
+        }
+    }
+
+    private async Task PushVersionAsync(string path, byte[] bytes, string sha, WriteProfile write)
+    {
+        var endpointId = backend.AssignedEndpointId > 0 ? backend.AssignedEndpointId : _options.EndpointId;
+        var pushed = await vault.PushVersionAsync(endpointId, path, bytes, CancellationToken.None);
         if (pushed)
         {
             _events.Enqueue(new AgentEvent
             {
                 Type = "file_version",
                 Ts = DateTimeOffset.UtcNow,
-                Payload = new() { ["path"] = path, ["sha256"] = sha, ["size_bytes"] = bytes.Length },
+                Payload = new()
+                {
+                    ["path"] = path,
+                    ["sha256"] = sha,
+                    ["size_bytes"] = bytes.Length,
+                    // Lets recovery tell the attacker's encrypted output from a clean version.
+                    ["high_entropy_ratio"] = write.Blocks > 0
+                        ? Math.Round((double)write.HighEntropyBlocks / write.Blocks, 3)
+                        : 0.0,
+                },
             });
         }
     }
@@ -131,12 +181,7 @@ public sealed class Worker(
         }
 
         var processStarts = processMonitor.Drain();
-        var batch = new EventBatch
-        {
-            Hostname = Environment.MachineName,
-            OsVersion = Environment.OSVersion.VersionString,
-            AgentVersion = GetType().Assembly.GetName().Version?.ToString(),
-        };
+        var batch = NewBatch();
 
         while (_events.TryDequeue(out var evt))
         {
@@ -169,11 +214,13 @@ public sealed class Worker(
             });
         }
 
-        if (changes.Count > 0 || processStarts.Count > 0)
+        // Sent every cycle while any of the last 30 seconds saw writes, so an attack is seen at several
+        // positions in the window as it slides, not only in the batch where it began.
+        _behaviour.Add(changes);
+        var sequence = _behaviour.Snapshot(DateTimeOffset.UtcNow);
+        if (sequence is not null)
         {
-            var features = featureExtractor.Extract(
-                changes, processStarts.Select(p => p.CommandLine), _options.FeatureWindowSeconds);
-            batch.Features.Add(new FeatureSample { Kind = "behaviour", Values = features.ToVector() });
+            batch.Features.Add(new FeatureSample { Kind = "behaviour", Values = sequence });
         }
 
         if (batch.Events.Count == 0 && batch.Features.Count == 0)
@@ -191,6 +238,13 @@ public sealed class Worker(
             await ResendSpooledAsync(ct);
         }
     }
+
+    private EventBatch NewBatch() => new()
+    {
+        Hostname = Environment.MachineName,
+        OsVersion = Environment.OSVersion.VersionString,
+        AgentVersion = GetType().Assembly.GetName().Version?.ToString(),
+    };
 
     private async Task ProcessCommandsAsync(CancellationToken ct)
     {

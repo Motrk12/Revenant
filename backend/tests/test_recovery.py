@@ -146,3 +146,62 @@ def test_no_clean_version_marks_file(session, signer, vault):
     )
     record = session.query(RecoveryFile).filter_by(job_id=job.id).one()
     assert record.status == "no_clean_version" and record.command_id is None
+
+
+# ---- operator restore from the laptop ----
+def _seed_alert(session, paths):
+    from revenant_backend.models import Alert, Detection, Event
+
+    ep = Endpoint(hostname="PC-01", client_cn="agent-pc01", status="suspicious")
+    session.add(ep)
+    session.flush()
+    for path in paths:
+        session.add(Event(endpoint_id=ep.id, type="file_version",
+                          payload={"path": path, "sha256": "e" * 64}))
+    detection = Detection(endpoint_id=ep.id, model_kind="behaviour", verdict="ransomware",
+                          score=0.8, technique="T1486")
+    session.add(detection)
+    session.flush()
+    alert = Alert(detection_id=detection.id, severity="high")
+    session.add(alert)
+    session.commit()
+    return ep, alert
+
+
+def test_operator_restore_rolls_back_from_the_laptop(app, client, session, vault):
+    import base64
+    import sqlite3
+
+    from sqlalchemy import select
+
+    from revenant_backend.models import Action
+
+    vault_client, store = vault
+    app.state.vault = vault_client
+    old, new = "C:/ProtectedData/doc1.txt", "C:/ProtectedData/.original/doc1.txt"
+    ep, alert = _seed_alert(session, [old, new])
+    clean = store.push(ep.id, old, b"the clean document", sha256_hex(b"the clean document"))
+    earlier = (datetime.now(UTC) - timedelta(minutes=10)).isoformat(timespec="seconds")
+    with sqlite3.connect(store.data_dir / "index.db") as conn:
+        conn.execute("UPDATE versions SET ts = ? WHERE id = ?", (earlier, clean.id))
+    store.push(ep.id, old, b"\x8f encrypted", sha256_hex(b"\x8f encrypted"))
+    store.push(ep.id, new, b"made during the attack", sha256_hex(b"made during the attack"))
+
+    response = client.post(f"/api/v1/alerts/{alert.id}/restore")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["files"] == 2 and body["restoring"] == 1 and body["no_clean_version"] == 1
+    restore = session.scalars(select(Command).where(Command.kind == "restore")).one()
+    assert restore.target == old
+    assert base64.b64decode(restore.args["content_base64"]) == b"the clean document"
+    incident = session.get(Incident, body["incident_id"])
+    assert incident.title == "operator restore on PC-01"
+    assert [a.kind for a in session.scalars(select(Action))] == ["operator_restore"]
+
+
+def test_operator_restore_needs_a_vault_and_a_real_alert(app, client, session):
+    app.state.vault = None
+    _, alert = _seed_alert(session, ["C:/ProtectedData/a.txt"])
+    assert client.post(f"/api/v1/alerts/{alert.id}/restore").status_code == 503
+    assert client.post("/api/v1/alerts/9999/restore").status_code == 404

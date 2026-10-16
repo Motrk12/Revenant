@@ -1,11 +1,20 @@
 """Pydantic request/response models for the agent and dashboard APIs."""
 
-from datetime import datetime
-from typing import Any, Literal
+from datetime import UTC, datetime
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 MODEL_KINDS = ("static", "network", "behaviour")
+
+
+def _as_utc(value: datetime) -> datetime:
+    """SQLite hands back naive datetimes; everything is stored as UTC, so say so on the way out.
+    Without the offset a browser reads them as local time and every "last seen" is hours off."""
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
+
+
+UtcDatetime = Annotated[datetime, AfterValidator(_as_utc)]
 
 
 # --------------------------------------------------------------------------- agent -> backend
@@ -46,6 +55,8 @@ class EventBatchResult(BaseModel):
     endpoint_id: int
     accepted_events: int
     detections: list[DetectionSummary]
+    # Samples the loaded model could not take (wrong shape), so nothing was decided about them.
+    rejected_samples: list[str] = []
 
 
 class CommandAckIn(BaseModel):
@@ -81,19 +92,29 @@ class EndpointOut(BaseModel):
     os_version: str
     status: str
     agent_version: str
-    last_seen: datetime | None
+    last_seen: UtcDatetime | None
 
 
 class AlertOut(BaseModel):
     id: int
     severity: str
     acknowledged: bool
-    created_at: datetime
+    created_at: UtcDatetime
     detection_id: int
     verdict: str
     score: float
     technique: str | None
     endpoint_id: int
+
+
+class RestoreOut(BaseModel):
+    """What an operator restore planned: one restore command per file with a clean version."""
+
+    incident_id: int
+    files: int
+    restoring: int
+    no_clean_version: int
+    failed: int
 
 
 class ActionOut(BaseModel):
@@ -103,7 +124,7 @@ class ActionOut(BaseModel):
     target: str
     result: str
     autonomous: bool
-    ts: datetime
+    ts: UtcDatetime
 
 
 class RecoveryJobOut(BaseModel):
@@ -121,8 +142,8 @@ class IncidentOut(BaseModel):
     severity: str
     state: str
     title: str
-    opened_at: datetime
-    resolved_at: datetime | None
+    opened_at: UtcDatetime
+    resolved_at: UtcDatetime | None
     # How many of this incident's actions are held for operator approval. State alone is not enough:
     # in semi_auto the attack is stopped (so the incident is "responding") while the delete actions
     # still wait, and the dashboard must not hide those.
@@ -180,7 +201,7 @@ class ActionOutWithIncident(BaseModel):
     target: str
     result: str
     autonomous: bool
-    ts: datetime
+    ts: UtcDatetime
     detection_id: int | None = None
     prev_hash: str | None = None
     entry_hash: str | None = None

@@ -1,5 +1,9 @@
 """Control unit: thresholds, ordered autonomous response, guardrails, hash-chained audit."""
 
+import base64
+import sqlite3
+from datetime import UTC, datetime, timedelta
+
 import pytest
 from revenant_vault.store import sha256_hex
 from sqlalchemy import select
@@ -28,6 +32,15 @@ def _detect(session, endpoint, *, kind="behaviour", verdict="ransomware", score=
     session.add(d)
     session.flush()
     return d
+
+
+def _push_before_attack(store, endpoint_id, path, data):
+    """A version the agent backed up well before the attack, outside any evidence window."""
+    version = store.push(endpoint_id, path, data, sha256_hex(data))
+    earlier = (datetime.now(UTC) - timedelta(minutes=10)).isoformat(timespec="seconds")
+    with sqlite3.connect(store.data_dir / "index.db") as conn:
+        conn.execute("UPDATE versions SET ts = ? WHERE id = ?", (earlier, version.id))
+    return version
 
 
 def test_decide_thresholds(settings):
@@ -287,3 +300,81 @@ def test_the_three_modes_differ_only_where_they_should(session, endpoint, settin
     assert issued_by_mode["autonomous"] == ["delete", "quarantine", "terminate"]
     assert issued_by_mode["semi_auto"] == ["quarantine", "terminate"]
     assert issued_by_mode["manual"] == []
+
+
+def test_restore_skips_the_attackers_newest_version(session, endpoint, settings, signer, vault):
+    """The agent backs up every write, so the encrypted bytes are in the vault too, and newest."""
+    vault_client, store = vault
+    path = "C:/docs/report.docx"
+    clean = b"the original clean bytes"
+    _push_before_attack(store, endpoint.id, path, clean)
+    store.push(endpoint.id, path, b"\x8f\x02 encrypted", sha256_hex(b"\x8f\x02 encrypted"))
+
+    control_unit.handle_detection(
+        session, Runtime(mode="autonomous"), signer, settings, endpoint,
+        _detect(session, endpoint, score=0.97), damaged_files=[path], vault=vault_client,
+    )
+
+    restore = session.scalars(select(Command).where(Command.kind == "restore")).one()
+    assert base64.b64decode(restore.args["content_base64"]) == clean
+
+
+def test_a_file_newer_than_the_window_restores_its_last_non_suspect_version(
+    session, endpoint, settings, signer, vault
+):
+    """Created just before the attack: no version predates the window, so the high-entropy write
+    the agent flagged is skipped instead."""
+    vault_client, store = vault
+    path = "C:/docs/new.txt"
+    clean, encrypted = b"written a moment ago", b"\x8f\x02 encrypted"
+    store.push(endpoint.id, path, clean, sha256_hex(clean))
+    store.push(endpoint.id, path, encrypted, sha256_hex(encrypted))
+
+    control_unit.handle_detection(
+        session, Runtime(mode="autonomous"), signer, settings, endpoint,
+        _detect(session, endpoint, score=0.97), damaged_files=[path], vault=vault_client,
+        suspect_hashes=frozenset({sha256_hex(encrypted)}),
+    )
+
+    restore = session.scalars(select(Command).where(Command.kind == "restore")).one()
+    assert base64.b64decode(restore.args["content_base64"]) == clean
+
+
+def test_repeat_detection_joins_the_incident(session, endpoint, settings, signer, vault):
+    """The agent re-sends the last 30 s every batch: one attack must stay one incident, still be
+    contained on every detection, and only newly damaged files get added to its recovery."""
+    vault_client, store = vault
+    for name in ("a", "b"):
+        _push_before_attack(store, endpoint.id, f"C:/docs/{name}.txt", name.encode())
+
+    first = control_unit.handle_detection(
+        session, Runtime(mode="autonomous"), signer, settings, endpoint,
+        _detect(session, endpoint, score=0.97), target_process={"image": "evil.exe", "pid": 7},
+        damaged_files=["C:/docs/a.txt"], vault=vault_client,
+    )
+    second = control_unit.handle_detection(
+        session, Runtime(mode="autonomous"), signer, settings, endpoint,
+        _detect(session, endpoint, score=0.95), target_process={"image": "evil.exe", "pid": 8},
+        damaged_files=["C:/docs/a.txt", "C:/docs/b.txt"], vault=vault_client,
+    )
+
+    assert second.incident_id == first.incident_id
+    assert len(session.scalars(select(Incident)).all()) == 1
+    commands = session.scalars(select(Command).order_by(Command.id)).all()
+    assert [c.target for c in commands if c.kind == "terminate"] == ["pid:7", "pid:8"]
+    assert [c.target for c in commands if c.kind == "restore"] == ["C:/docs/a.txt", "C:/docs/b.txt"]
+    job = session.scalars(select(RecoveryJob)).one()
+    assert job.total_files == 2
+
+
+def test_a_detection_after_the_window_opens_a_new_incident(session, endpoint, signer):
+    settings = Settings(evidence_window_seconds=0)
+    first = control_unit.handle_detection(
+        session, Runtime(mode="autonomous"), signer, settings, endpoint,
+        _detect(session, endpoint, score=0.97),
+    )
+    second = control_unit.handle_detection(
+        session, Runtime(mode="autonomous"), signer, settings, endpoint,
+        _detect(session, endpoint, score=0.97),
+    )
+    assert second.incident_id != first.incident_id

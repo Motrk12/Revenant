@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using System.Text.Json;
 using System.Security.Cryptography.X509Certificates;
 using Microsoft.Extensions.Logging;
 using Revenant.Agent.Configuration;
@@ -14,6 +15,12 @@ public sealed class BackendClient : IDisposable
 {
     private readonly HttpClient _http;
     private readonly ILogger<BackendClient> _logger;
+
+    /// <summary>
+    /// The endpoint id the backend assigned this agent, learned from its batch replies (0 until the
+    /// first one). Vault versions are filed under it, so recovery can find them.
+    /// </summary>
+    public int AssignedEndpointId { get; private set; }
 
     public BackendClient(AgentOptions options, ILogger<BackendClient> logger)
     {
@@ -58,12 +65,43 @@ public sealed class BackendClient : IDisposable
         try
         {
             var resp = await _http.PostAsJsonAsync("/api/v1/events", batch, ct);
-            return resp.IsSuccessStatusCode;
+            if (!resp.IsSuccessStatusCode)
+            {
+                return false;
+            }
+
+            var assigned = ParseAssignedEndpointId(await resp.Content.ReadAsStringAsync(ct));
+            if (assigned > 0 && assigned != AssignedEndpointId)
+            {
+                AssignedEndpointId = assigned;
+                _logger.LogInformation("backend assigned this agent endpoint id {Id}", assigned);
+            }
+
+            return true;
         }
         catch (HttpRequestException ex)
         {
             _logger.LogWarning(ex, "backend unreachable; batch will be re-spooled");
             return false;
+        }
+    }
+
+    /// <summary>The endpoint_id of a batch reply, or 0 when the reply does not carry one.</summary>
+    public static int ParseAssignedEndpointId(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("endpoint_id", out var id)
+                && id.ValueKind == JsonValueKind.Number
+                && id.TryGetInt32(out var value)
+                ? value
+                : 0;
+        }
+        catch (JsonException)
+        {
+            return 0;
         }
     }
 

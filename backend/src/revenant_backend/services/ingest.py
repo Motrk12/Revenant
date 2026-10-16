@@ -5,8 +5,10 @@ and threat score, which is then handed to the control unit (services/control_uni
 respond. Returns the API result plus any live-update messages for the caller to publish.
 """
 
-from datetime import UTC, datetime
+import logging
+from datetime import UTC, datetime, timedelta
 
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from revenant_backend.config import Settings
@@ -14,8 +16,10 @@ from revenant_backend.inference_host import InferenceHost
 from revenant_backend.models import Detection, Endpoint, Event, FileVersion
 from revenant_backend.schemas import DetectionSummary, EventBatchIn, EventBatchResult
 from revenant_backend.security.signing import CommandSigner
-from revenant_backend.services import control_unit
+from revenant_backend.services import control_unit, recovery
 from revenant_backend.services.runtime import Runtime
+
+logger = logging.getLogger(__name__)
 
 
 def _extract_targets(events: list[Event]) -> tuple[dict | None, list[str]]:
@@ -66,8 +70,19 @@ def ingest_batch(
     target_process, target_files = _extract_targets(persisted)
     notifications: list[dict] = []
     detections: list[DetectionSummary] = []
+    rejected: list[str] = []
     for sample in batch.features:
-        result = host.classify(sample.kind, sample.values)
+        try:
+            result = host.classify(sample.kind, sample.values)
+        except ValueError as exc:
+            # The loaded model cannot take this sample's shape (an agent built for a different
+            # feature layout). Failing the batch would also throw away its events and file
+            # versions, so only the sample is skipped, and the agent is told it went unclassified.
+            logger.warning(
+                "endpoint %s: %s sample not classified: %s", endpoint.id, sample.kind, exc
+            )
+            rejected.append(f"{sample.kind}: {exc}")
+            continue
         if result is None:  # model kind not loaded
             continue
         detection = Detection(
@@ -89,17 +104,37 @@ def ingest_batch(
             )
         )
         if detection.verdict != "benign":
+            # A behaviour sample judges the last 30 s, not just this batch, so restore everything
+            # written in that span.
+            damaged, suspect = (
+                _recently_changed(session, endpoint.id, settings.evidence_window_seconds)
+                if detection.model_kind == "behaviour" else (None, frozenset())
+            )
             control_unit.handle_detection(
                 session, runtime, signer, settings, endpoint, detection,
                 target_process=target_process, target_files=target_files,
                 source_ip=sample.source_ip, vault=vault,
-                notify=notifications.append,
+                notify=notifications.append, damaged_files=damaged, suspect_hashes=suspect,
             )
 
     result = EventBatchResult(
-        endpoint_id=endpoint.id, accepted_events=len(persisted), detections=detections
+        endpoint_id=endpoint.id,
+        accepted_events=len(persisted),
+        detections=detections,
+        rejected_samples=rejected,
     )
     return result, notifications
+
+
+def _recently_changed(
+    session: Session, endpoint_id: int, seconds: float
+) -> tuple[list[str], frozenset[str]]:
+    """`recovery.changed_since` over the last `seconds`, measured from the endpoint's own newest
+    event, because event times come from the agent's clock."""
+    latest = session.scalar(select(func.max(Event.ts)).where(Event.endpoint_id == endpoint_id))
+    if latest is None:
+        return [], frozenset()
+    return recovery.changed_since(session, endpoint_id, latest - timedelta(seconds=seconds))
 
 
 def _record_file_version(session: Session, endpoint: Endpoint, payload: dict) -> None:

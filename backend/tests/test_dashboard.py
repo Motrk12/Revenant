@@ -1,5 +1,7 @@
 """Dashboard API: seeded data is returned; operator token gates access; mode switch works."""
 
+from datetime import datetime, timedelta
+
 from fastapi.testclient import TestClient
 
 from revenant_backend import db
@@ -44,6 +46,23 @@ def test_endpoints_alerts_incidents(client, session):
     detail = client.get(f"/api/v1/incidents/{incident_id}").json()
     assert detail["title"] == "Ransomware"
     assert detail["actions"] == [] and detail["recovery_jobs"] == []
+
+
+def test_times_carry_utc_offset(client, session):
+    # SQLite returns naive datetimes. Sent without an offset, a browser reads them as local time,
+    # and an endpoint that checked in a second ago shows as "3h ago" in UTC+3.
+    endpoint = _seed(session)
+    endpoint.last_seen = datetime(2026, 10, 16, 13, 39, 46)
+    session.commit()
+
+    def offset(value: str) -> timedelta | None:
+        return datetime.fromisoformat(value.replace("Z", "+00:00")).utcoffset()
+
+    last_seen = client.get("/api/v1/endpoints").json()[0]["last_seen"]
+    assert offset(last_seen) == timedelta(0)
+    assert last_seen.startswith("2026-10-16T13:39:46")
+    opened_at = client.get("/api/v1/incidents").json()[0]["opened_at"]
+    assert offset(opened_at) == timedelta(0)
 
 
 def test_incident_not_found(client, session):

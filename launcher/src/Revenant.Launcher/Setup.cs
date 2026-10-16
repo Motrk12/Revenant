@@ -1,0 +1,162 @@
+using System.Globalization;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace Revenant.Launcher;
+
+/// <summary>Command-line options. Everything has a default, so a double-click needs none.</summary>
+public sealed record Options
+{
+    public string? Repo { get; init; }
+    public string? DataDir { get; init; }
+    public int BackendPort { get; init; } = 8000;
+    public int VaultPort { get; init; } = 8100;
+    public bool OpenBrowser { get; init; } = true;
+    public bool WithAgentApi { get; init; }
+    public double? RespondThreshold { get; init; }
+    public bool Help { get; init; }
+
+    /// <summary>The backend's alert threshold; a respond threshold must sit above it.</summary>
+    public const double AlertThreshold = 0.5;
+    public const double DefaultRespondThreshold = 0.85;
+
+    public static Options Parse(string[] args)
+    {
+        var o = new Options();
+        for (var i = 0; i < args.Length; i++)
+        {
+            string Next() => i + 1 < args.Length ? args[++i] : throw new ArgumentException($"{args[i]} needs a value");
+            o = args[i] switch
+            {
+                "--repo" => o with { Repo = Next() },
+                "--data" => o with { DataDir = Next() },
+                "--port" => o with { BackendPort = int.Parse(Next()) },
+                "--no-browser" => o with { OpenBrowser = false },
+                "--with-agent-api" => o with { WithAgentApi = true },
+                "--respond-threshold" => o with { RespondThreshold = ParseThreshold(Next()) },
+                "-h" or "--help" or "/?" => o with { Help = true },
+                _ => throw new ArgumentException($"unknown option {args[i]}"),
+            };
+        }
+        return o;
+    }
+
+    private static double ParseThreshold(string value)
+    {
+        if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var t)
+            || t <= AlertThreshold || t > 1.0)
+        {
+            throw new ArgumentException(
+                $"--respond-threshold must be a number above {AlertThreshold} and at most 1, e.g. 0.75");
+        }
+
+        return t;
+    }
+
+    public const string Usage = """
+        Revenant.exe — runs the laptop side of Project Revenant on this machine and opens the console.
+
+          Revenant.exe                     start, then open http://localhost:8000
+          Revenant.exe --no-browser        start without opening the browser
+          Revenant.exe --with-agent-api    also start the mutual-TLS listener (8443) for the agent
+          Revenant.exe --respond-threshold 0.75
+                                           respond automatically from this score (default 0.85);
+                                           lower means fewer missed attacks and more false responses
+          Revenant.exe --repo <path>       use this project folder
+          Revenant.exe --data <path>       keep the database and vault here
+                                           (default %LOCALAPPDATA%\Revenant)
+
+        Close the window or press Ctrl+C to stop everything.
+        """;
+}
+
+/// <summary>Finds the project folder: an explicit path, then up from the exe and the current
+/// directory, then the path baked in when the exe was published.</summary>
+public static class RepoLocator
+{
+    public static bool IsRepoRoot(string dir) =>
+        File.Exists(Path.Combine(dir, "tasks.ps1")) &&
+        File.Exists(Path.Combine(dir, "backend", "pyproject.toml")) &&
+        Directory.Exists(Path.Combine(dir, "dashboard"));
+
+    public static string? Find(string? explicitPath, IEnumerable<string> startDirs, string? baked)
+    {
+        if (!string.IsNullOrWhiteSpace(explicitPath))
+        {
+            return IsRepoRoot(explicitPath) ? Path.GetFullPath(explicitPath) : null;
+        }
+
+        foreach (var start in startDirs)
+        {
+            for (var d = new DirectoryInfo(start); d is not null; d = d.Parent)
+            {
+                if (IsRepoRoot(d.FullName))
+                {
+                    return d.FullName;
+                }
+            }
+        }
+
+        return !string.IsNullOrWhiteSpace(baked) && IsRepoRoot(baked) ? baked : null;
+    }
+
+    public static string? Baked() =>
+        Assembly.GetExecutingAssembly()
+            .GetCustomAttributes<AssemblyMetadataAttribute>()
+            .FirstOrDefault(a => a.Key == "RepoRoot")?.Value;
+}
+
+/// <summary>Reads infra/.env, creating it from .env.example with fresh random secrets the way
+/// `tasks.ps1 setup` does, so the launcher and the task runner share the same tokens.</summary>
+public static class EnvFile
+{
+    public static Dictionary<string, string> Parse(IEnumerable<string> lines)
+    {
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var raw in lines)
+        {
+            var line = raw.Trim();
+            if (line.Length == 0 || line.StartsWith('#'))
+            {
+                continue;
+            }
+            var eq = line.IndexOf('=');
+            if (eq > 0)
+            {
+                values[line[..eq].Trim()] = line[(eq + 1)..].Trim();
+            }
+        }
+        return values;
+    }
+
+    /// <summary>Fill every empty <c>KEY=</c> with its own 48-hex-character secret.</summary>
+    public static string FillSecrets(string template) =>
+        Regex.Replace(template, "(?m)^([A-Z_]+)=\\r?$", m => $"{m.Groups[1].Value}={Secret()}" + (m.Value.EndsWith('\r') ? "\r" : ""));
+
+    public static string Secret() => Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
+
+    /// <returns>The values, and whether the file had to be created.</returns>
+    public static (Dictionary<string, string> Values, bool Created) LoadOrCreate(string repo)
+    {
+        var envPath = Path.Combine(repo, "infra", ".env");
+        var created = false;
+        if (!File.Exists(envPath))
+        {
+            var template = File.ReadAllText(Path.Combine(repo, "infra", ".env.example"));
+            File.WriteAllText(envPath, FillSecrets(template), new UTF8Encoding(false));
+            created = true;
+        }
+        return (Parse(File.ReadAllLines(envPath)), created);
+    }
+}
+
+public static class Paths
+{
+    /// <summary>A SQLAlchemy SQLite URL for a Windows path (forward slashes, three after the colon).</summary>
+    public static string SqliteUrl(string file) => "sqlite:///" + Path.GetFullPath(file).Replace('\\', '/');
+
+    public static string DefaultDataDir() =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Revenant");
+}

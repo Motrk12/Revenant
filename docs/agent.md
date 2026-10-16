@@ -16,7 +16,7 @@ and executes a command only after verifying the backend's Ed25519 signature.
 | `CaCertPath` | CA the backend server cert is validated against |
 | `CommandPublicKeyPath` | backend's Ed25519 command-signing **public** key (PEM) |
 | `VaultToken` | the agent's **write-only** vault token |
-| `BatchIntervalSeconds` / `FeatureWindowSeconds` | event flush cadence / feature window |
+| `BatchIntervalSeconds` | event flush cadence |
 | `SandboxMode` | when true, commands are logged but not performed (safe dry-run) |
 
 ## Events (agent → backend, `POST /api/v1/events`)
@@ -29,12 +29,16 @@ A batch carries `hostname`, `os_version`, `agent_version`, an `events` array and
 | `file_version` | `{ path, sha256, size_bytes }` — metadata for a version pushed to the vault |
 | `process` | `{ image, pid, parent_pid, command_line }` |
 
-Feature samples: `{ "kind": "behaviour", "values": [...] }`. The behaviour vector is
-`[write_rate, rename_rate, delete_rate, distinct_extensions, mean_write_entropy,
-high_entropy_write_ratio, recovery_inhibit_flag]` (per `FeatureExtractor`). Write/rename/delete rates
-are per second over the window; entropy is normalised Shannon entropy (0–1); the recovery-inhibit flag
-is set when a process command line matches a backup-destroying operation (e.g. `delete shadows`,
-`shadowcopy delete`, `delete catalog`, `recoveryenabled no` — MITRE T1490).
+Feature samples: `{ "kind": "behaviour", "values": [[...], ...] }`: the last 30 one-second windows,
+oldest first, each `[write_ops_log, write_bytes_log, mean_write_entropy, high_entropy_write_ratio]`,
+computed as `ml/src/revenant_ml/datasets/ransap.py` computes them from RanSAP (per
+`BehaviourSequence`). A write operation in RanSAP is one 4 KB block, so a file write counts as its
+number of 4 KB blocks, bytes written are blocks × 4096, and entropy is normalised Shannon entropy (0–1)
+of each block. Identical content reported twice for a path within 2 s is counted once.
+
+The sequence is sent every batch while the last 30 seconds are active enough, and not at all below
+a mean `write_ops_log` of 1.0: the model learned from whole-disk traces and scores nearly idle
+sequences arbitrarily. See `docs/evaluation.md`, "The behaviour model on agent data".
 
 ## Commands (backend → agent)
 

@@ -5,7 +5,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from revenant_backend.config import Settings
-from revenant_backend.deps import get_runtime, get_session, get_settings, get_signer
+from revenant_backend.deps import get_runtime, get_session, get_settings, get_signer, get_vault
 from revenant_backend.models import Action, Alert, Detection, Endpoint, Incident
 from revenant_backend.schemas import (
     ActionOutWithIncident,
@@ -18,6 +18,7 @@ from revenant_backend.schemas import (
     IncidentOut,
     ModeOut,
     PolicyOut,
+    RestoreOut,
     SystemOut,
 )
 from revenant_backend.security.signing import CommandSigner
@@ -67,6 +68,39 @@ def list_alerts(session: Session = Depends(get_session), limit: int = 100) -> li
         )
         for alert, detection in rows
     ]
+
+
+@router.post(
+    "/alerts/{alert_id}/restore",
+    response_model=RestoreOut,
+    dependencies=[Depends(require_operator)],
+)
+def restore_from_alert(
+    alert_id: int,
+    session: Session = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+    signer: CommandSigner | None = Depends(get_signer),
+    vault=Depends(get_vault),
+) -> RestoreOut:
+    """Restore the files the endpoint wrote from this alert's evidence window on, from the vault."""
+    alert = session.get(Alert, alert_id)
+    if alert is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="alert not found")
+    if vault is None or signer is None:
+        missing = "vault (REVENANT_VAULT_URL)" if vault is None else "command-signing key"
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=f"no {missing} configured"
+        )
+    detection = session.get(Detection, alert.detection_id)
+    incident, job = control_unit.restore_from_detection(session, signer, settings, vault, detection)
+    statuses = [f.status for f in job.files]
+    return RestoreOut(
+        incident_id=incident.id,
+        files=len(statuses),
+        restoring=statuses.count("restoring"),
+        no_clean_version=statuses.count("no_clean_version"),
+        failed=statuses.count("failed"),
+    )
 
 
 @router.get(

@@ -38,8 +38,10 @@ foreach ($f in $required) {
 
 # The backend certificate must name the address the agent will dial, or the agent rejects it.
 $backendCrt = Join-Path $certs "backend\backend.crt"
-$sans = & openssl x509 -in $backendCrt -noout -ext subjectAltName 2>$null
-if ($sans -notmatch [regex]::Escape($LaptopIp)) {
+# Read with .NET rather than openssl, which is usually not on PATH outside Git Bash.
+$cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 $backendCrt
+$sans = $cert.Extensions | Where-Object { $_.Oid.Value -eq '2.5.29.17' } | ForEach-Object { $_.Format($false) }
+if ($sans -notmatch "(^|[\s,=])$([regex]::Escape($LaptopIp))(,|$)") {
     Write-Warning "The backend certificate does not list ${LaptopIp}:"
     Write-Warning "  $($sans -join ' ')"
     Write-Warning "The agent WILL refuse to connect. Regenerate with:"
@@ -78,7 +80,6 @@ $settings = [ordered]@{
         CommandPublicKeyPath  = "certs/command-signing.pub"
         VaultToken            = $agentToken
         BatchIntervalSeconds  = 5
-        FeatureWindowSeconds  = 10
         # Left ON in the bundle on purpose. The operator turns it off deliberately, inside the VM,
         # once everything else is verified - with it off the agent really terminates and deletes.
         SandboxMode           = $true

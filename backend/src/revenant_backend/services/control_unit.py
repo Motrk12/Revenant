@@ -36,6 +36,7 @@ from revenant_backend.services.runtime import Runtime
 # Audit-only step kinds (not agent commands).
 STEP_ALERT_CRITICAL = "skip_terminate_critical"
 STEP_START_RECOVERY = "start_recovery"
+STEP_OPERATOR_RESTORE = "operator_restore"
 
 
 @dataclass
@@ -74,6 +75,20 @@ def _rate_budget(session: Session, settings: Settings, endpoint_id: int) -> int:
     return max(0, settings.rate_limit_max_commands - int(used or 0))
 
 
+def _recent_incident(session: Session, endpoint_id: int, *, since: datetime) -> Incident | None:
+    """The endpoint's newest unresolved incident opened at or after `since`, if any."""
+    return session.scalar(
+        select(Incident)
+        .where(
+            Incident.endpoint_id == endpoint_id,
+            Incident.opened_at >= since,
+            Incident.state != "resolved",
+        )
+        .order_by(Incident.opened_at.desc())
+        .limit(1)
+    )
+
+
 def handle_detection(
     session: Session,
     runtime: Runtime,
@@ -87,8 +102,15 @@ def handle_detection(
     source_ip: str | None = None,
     vault=None,
     notify=None,
+    damaged_files: list[str] | None = None,
+    suspect_hashes: frozenset[str] = frozenset(),
 ) -> ControlOutcome:
-    """Apply the control-unit policy to one detection. `notify` is an optional callback(dict)."""
+    """Apply the control-unit policy to one detection. `notify` is an optional callback(dict).
+
+    `damaged_files` are the files to restore when they differ from `target_files` (the batch's own
+    files, which are also what `delete` acts on); a behaviour detection judges 30 s of writes.
+    `suspect_hashes` are vault versions the agent reported as high-entropy writes in that span.
+    """
     level = decide(detection.score, settings)
     if level == "log":
         return ControlOutcome(level="log")
@@ -107,14 +129,21 @@ def handle_detection(
     # ---- respond ----
     endpoint.status = "infected"
     mode = runtime.mode
-    incident = Incident(
-        endpoint_id=endpoint.id,
-        severity=_severity(detection.score, settings),
-        state="open",  # settled below, once we know what was issued and what is waiting
-        title=f"{detection.verdict} on {endpoint.hostname}",
-    )
-    session.add(incident)
-    session.flush()
+    window = timedelta(seconds=settings.evidence_window_seconds)
+    # One attack, one incident. The agent re-sends the last 30 s every batch, so an attack is
+    # detected several times in a row. Containment still runs for each detection; only the first
+    # incident's window decides which vault versions are clean, so later ones join it.
+    incident = _recent_incident(session, endpoint.id, since=datetime.now(UTC) - window)
+    joined = incident is not None
+    if incident is None:
+        incident = Incident(
+            endpoint_id=endpoint.id,
+            severity=_severity(detection.score, settings),
+            state="open",  # settled below, once we know what was issued and what is waiting
+            title=f"{detection.verdict} on {endpoint.hostname}",
+        )
+        session.add(incident)
+        session.flush()
 
     outcome = ControlOutcome(level="respond", incident_id=incident.id)
     budget = [_rate_budget(session, settings, endpoint.id)]
@@ -168,18 +197,27 @@ def handle_detection(
         act("delete", "delete", path)
 
     # 4) start recovery for damaged files, and (autonomous, vault available) drive the restores.
-    damaged = target_files or []
-    session.add(
-        RecoveryJob(incident_id=incident.id, status="pending", total_files=len(damaged))
-    )
-    session.flush()
-    act(STEP_START_RECOVERY, None, f"{len(damaged)} file(s)")
-    if not policy.requires_approval(mode, "restore") and vault is not None and damaged:
+    #    The agent backs up every write, so the attacker's output is in the vault too, and newest:
+    #    versions from before the incident's evidence window are preferred as clean.
+    damaged = damaged_files if damaged_files is not None else (target_files or [])
+    job = next(iter(incident.recovery_jobs), None)
+    if job is None:
+        job = RecoveryJob(status="pending", total_files=len(damaged))
+        incident.recovery_jobs.append(job)
+        session.flush()
+        pending = damaged
+    else:  # joined: only what this detection newly found damaged
+        planned = {f.path for f in job.files}
+        pending = [p for p in damaged if p not in planned]
+    if pending or not joined:
+        act(STEP_START_RECOVERY, None, f"{len(pending)} file(s)")
+    if not policy.requires_approval(mode, "restore") and vault is not None and pending:
         from revenant_backend.services import recovery  # local import avoids an import cycle
 
         recovery.run_recovery(
             session, signer, incident, vault,
-            damaged_files=damaged, endpoint_id=endpoint.id,
+            damaged_files=pending, endpoint_id=endpoint.id,
+            evidence_from=incident.opened_at - window, suspect_hashes=suspect_hashes,
         )
 
     # Responding once anything was actually issued; still open while a human is the blocker.
@@ -221,3 +259,44 @@ def approve_incident(
 def _notify(notify, message: dict) -> None:
     if notify is not None:
         notify(message)
+
+
+def restore_from_detection(
+    session: Session,
+    signer: CommandSigner | None,
+    settings: Settings,
+    vault,
+    detection: Detection,
+) -> tuple[Incident, RecoveryJob]:
+    """An operator rolls back what the endpoint wrote from this detection's evidence window on.
+
+    Every file the agent backed up since then is restored to its newest version from before the
+    window; a file created inside it has no such version and is left alone. The operator's request
+    is the approval, and restoring a verified clean version is reversible, so this runs in every
+    mode. It opens its own incident, so the restore is audited and verified like any other.
+    """
+    if signer is None:
+        raise RuntimeError("no signing key available to issue restore commands")
+    from revenant_backend.services import recovery  # local import avoids an import cycle
+
+    endpoint = session.get(Endpoint, detection.endpoint_id)
+    since = detection.ts - timedelta(seconds=settings.evidence_window_seconds)
+    paths, _ = recovery.changed_since(session, detection.endpoint_id, since)
+    incident = Incident(
+        endpoint_id=detection.endpoint_id,
+        severity=_severity(detection.score, settings),
+        state="responding",
+        title=f"operator restore on {endpoint.hostname if endpoint else detection.endpoint_id}",
+    )
+    session.add(incident)
+    session.flush()
+    audit.append_action(
+        session, incident_id=incident.id, kind=STEP_OPERATOR_RESTORE,
+        target=f"{len(paths)} file(s) written since {since:%Y-%m-%d %H:%M:%S} UTC",
+        autonomous=False, detection_id=detection.id, result="recorded",
+    )
+    job = recovery.run_recovery(
+        session, signer, incident, vault,
+        damaged_files=paths, attack_started_at=since, endpoint_id=detection.endpoint_id,
+    )
+    return incident, job

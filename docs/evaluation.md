@@ -130,6 +130,47 @@ than a higher one on an easier benign set would be.
    separates ransomware from encryption-like benign tooling on this dataset — not that it has been
    shown safe on a general workstation.
 
+### The behaviour model on agent data
+
+The numbers above are on RanSAP. The live agent cannot reproduce RanSAP's view, and this section
+states what changes when it feeds the model instead.
+
+**The gap.** RanSAP recorded every write to the disk, so even its quiet seconds carry Windows' own
+activity: in the test set an active second averages roughly 500–1,500 writes and 2–6 MB. The agent
+watches one protected folder and sees a few file changes a second. Two choices keep its input as
+close to the training data as it can be:
+
+- **Writes are counted in 4 KB blocks.** Every write in RanSAP is one block: bytes per write is
+  4,096 at the median and 4,084 at the 10th percentile. A file write therefore counts as its number
+  of blocks, and entropy is measured per block rather than over the whole file. The agent's
+  features agree with `ransap.window_features` to six decimal places on the same writes.
+- **Nearly idle sequences are not classified.** The agent sends nothing below a mean
+  `write_ops_log` of 1.0 over the 30 windows. Below that the model scores arbitrarily: a single text
+  save scored 0.60. About 4% of the RanSAP test sequences fall below the cut-off; on the test set it
+  moves recall from 0.87 to 0.83 and the false-positive rate from 0.088 to 0.071.
+
+**What it does on agent-shaped activity.** These are synthetic sequences with the simulator's write
+pattern (`sim/windows/simulate-encrypt.ps1`: ~8 files a second, each rewritten with at least 64 KB
+of random bytes, plus a backup copy of the original). The window is slid every 5 s as the agent
+does, and each row reports the highest score:
+
+| Activity in the protected folder | Highest score | Outcome |
+| --- | --- | --- |
+| Simulator, 30 files or fewer | — | never classified (below the cut-off) |
+| Simulator, 60–400 test files of 2–8 KB | 0.75–0.80 | alert (below the 0.85 response threshold) |
+| Simulator, 60–400 test files of 40 KB | 0.85–0.94 | respond |
+| One save, editing a document, unzipping 200 small files | — | never classified |
+| Copying 60 photos in, one a second | 0.86 | respond (false positive) |
+| Downloading for a minute at 5 MB/s | 0.92 | respond (false positive) |
+| A minute of build output, 20 small files a second | 0.90 | respond (false positive) |
+
+**What to claim.** The live agent's detections are real model verdicts on its own measurements, and
+the simulator is caught. They are not as good as the RanSAP metrics, and sustained legitimate
+writing into the protected folder is indistinguishable from an attack. Part of that is the 8.8%
+per-sequence false-positive rate compounding: a minute of activity is about 17 sequences. Training
+on agent-collected data, or acting only when several sequences in a row agree, are the obvious next
+steps; neither has been done.
+
 ### The three models together
 
 | Model | What it answers | macro-F1 | ROC-AUC | Its weak spot |
