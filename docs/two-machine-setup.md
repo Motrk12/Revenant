@@ -27,6 +27,29 @@ the credentials that would let it.
 
 ---
 
+## The easy path: `Revenant.exe --lan` and enrollment
+
+Most of this guide sets the two machines up by hand, which is worth reading once to see what the
+pieces are. For an ordinary run there is a shorter way that needs no USB stick:
+
+1. On the laptop: `.\tasks.ps1 agent-download` once (builds the downloadable agent), then
+   `& "$env:USERPROFILE\Desktop\Revenant.exe" --with-agent-api --lan`. It prints the laptop's
+   address and the operator token. Open the firewall for ports 8000, 8443 and 8100 on your LAN
+   (§2.4).
+2. On the protected PC: browse to `http://<laptop-ip>:8000`, click **Download the agent**, unzip it.
+3. On the laptop dashboard (signed in as network admin): **System → Endpoints → Enroll a new
+   endpoint**. It shows a one-time command.
+4. On the PC, run that command: `.\Revenant.Agent.exe --enroll <code> --server http://<laptop-ip>:8000`.
+   The agent generates its own key pair, the laptop signs it, and `certs\` and `appsettings.json`
+   are written for you. Then `.\Revenant.Agent.exe` to start it.
+
+The private key never leaves the PC; only a short-lived code crosses the network. The certificate
+still requires the backend's address to be in `BACKEND_HOSTS` when you issue the server certificate
+(§2.2) — enrollment warns you if it is missing. The manual steps below remain the reference, and are
+what the VM guide (`docs/single-laptop-vm-guide.md`) uses for the guardrail scenario.
+
+---
+
 ## 2 · On the laptop
 
 ### 2.1 Find the address the PC will dial
@@ -97,6 +120,8 @@ Windows will silently drop the agent's connections otherwise, which looks exactl
 ```powershell
 New-NetFirewallRule -DisplayName "Revenant agent API" -Direction Inbound -LocalPort 8443 -Protocol TCP -Action Allow
 New-NetFirewallRule -DisplayName "Revenant vault"     -Direction Inbound -LocalPort 8100 -Protocol TCP -Action Allow
+# Only if you use the dashboard or agent download from other machines (Revenant.exe --lan):
+New-NetFirewallRule -DisplayName "Revenant dashboard" -Direction Inbound -LocalPort 8000 -Protocol TCP -Action Allow
 ```
 
 Scope them to your LAN (`-RemoteAddress 192.168.1.0/24`) rather than leaving them open to anything
@@ -248,8 +273,10 @@ list, read or delete versions, only push new ones — but it is a real weakness 
 mitigation today is to run the test on an isolated network segment. Putting the vault behind TLS is
 the obvious next piece of work.
 
-**The dashboard's API is not mutual TLS either.** It is protected by an operator token (or nothing,
-if `REVENANT_OPERATOR_TOKEN` is empty). Set it before the console is reachable from the LAN.
+**The dashboard is plain HTTP, not mutual TLS.** Everyone signs in (the operator token for the
+network admin, or an endpoint account), but the session cookie and the sign-in itself cross the LAN
+unencrypted, like the vault token. With `REVENANT_OPERATOR_TOKEN` empty there is no sign-in at all,
+so never expose a backend without one; `Revenant.exe --lan` always sets it.
 
 **Certificate revocation is not implemented.** A leaked `agent.pfx` is valid until it expires (397
 days). Re-running `gen-certs` with `FORCE=1` rotates the CA and invalidates everything, which is the

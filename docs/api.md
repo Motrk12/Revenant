@@ -65,7 +65,49 @@ with fields `args, endpoint_id, issued_at, kind, nonce, target`; the `nonce` and
 command unique so a captured command cannot be replayed. Command kinds: `terminate`, `quarantine`,
 `isolate`, `delete`, `restore`.
 
-## Dashboard-facing (operator session)
+## Signing in
+
+The dashboard asks everyone to sign in. Both ways end in an HttpOnly, `SameSite=Strict` session
+cookie (12 h, in memory, so a backend restart signs everyone out). Five failed sign-ins from one
+address lock it out for 60 s (`429` with `Retry-After`).
+
+- **Network admin**: the operator token (`REVENANT_OPERATOR_TOKEN`; the launcher keeps it in
+  `infra/.env` as `OPERATOR_TOKEN`). Sees every dashboard route below. Scripts may send the token
+  as `X-Operator-Token` instead of signing in.
+- **Endpoint account**: a username and password the admin created. Sees `/api/v1/my/endpoint` only;
+  every other dashboard route answers `403`.
+
+With no operator token configured the dashboard is open, as for local development; the launcher
+always configures one.
+
+| Method | Path | Description |
+| --- | --- | --- |
+| GET | `/api/v1/session` | Who this browser is signed in as (`role` is `admin`, `endpoint` or null), whether sign-in is required, and whether the request comes from the laptop itself. |
+| POST | `/api/v1/session/admin` | `{"token"}` → sign in as the network admin. |
+| POST | `/api/v1/session/endpoint` | `{"username", "password"}` → sign in as an endpoint account. A wrong password and an unknown username give the same `401`. |
+| POST | `/api/v1/session/logout` | End this session. |
+| GET | `/api/v1/my/endpoint` | Endpoint accounts only: that endpoint's status, its last 50 detections and incidents, and its restore counts. |
+| GET | `/api/v1/accounts` | Admin: the endpoint accounts (never the passwords). |
+| POST | `/api/v1/accounts` | Admin, **from the laptop itself only**: `{"username", "password", "endpoint_id"}`. Usernames are 3–64 of `A-Z a-z 0-9 . _ -`; passwords at least 8 characters, stored as scrypt hashes. |
+| DELETE | `/api/v1/accounts/{id}` | Admin, from the laptop itself only. Also ends that account's sessions. |
+| WS | `/ws/updates` | Live updates: admin only; anyone else's handshake is refused. |
+
+## Endpoint enrollment
+
+How a new PC gets its certificate without a USB stick. The agent generates its own key pair, so the
+private key never leaves it; the laptop signs the request in exchange for a one-time code. See
+`docs/two-machine-setup.md`.
+
+| Method | Path | Description |
+| --- | --- | --- |
+| GET | `/api/v1/enroll/info` | Public: whether the agent program can be downloaded here, for the sign-in page. |
+| GET | `/download/revenant-agent.zip` | Public: the agent program (no secrets), when one has been built (`tasks.ps1 agent-download`). |
+| POST | `/api/v1/enroll/codes` | Admin, **from the laptop itself only**: create a one-time code. `{"name"?, "label"?}`; `name` becomes the certificate common name (auto if omitted). Returns the code and the command to run, shown once. |
+| GET | `/api/v1/enroll/codes` | Admin: the pending codes (state and time left, never a used code's value). |
+| DELETE | `/api/v1/enroll/codes/{id}` | Admin, from the laptop itself only: revoke a code. |
+| POST | `/api/v1/enroll` | Public but code-gated: `{"code", "csr"}` (a PEM certificate request). Signs the CSR with the CA and returns the certificate, the CA certificate, the command-signing public key, the write-only vault token, and the `backend_url`/`vault_url` to dial (derived from the address the agent reached the laptop on). One-time; a wrong, used or expired code is `401`. |
+
+## Dashboard-facing (network admin)
 
 | Method | Path | Description |
 | --- | --- | --- |
@@ -74,7 +116,7 @@ command unique so a captured command cannot be replayed. Command kinds: `termina
 | GET | `/api/v1/incidents` | Incidents, newest first. |
 | GET | `/api/v1/incidents/{id}` | One incident with its action timeline and recovery jobs. |
 | POST | `/api/v1/incidents/{id}/approve` | Approve an incident's actions that are awaiting approval. |
-| POST | `/api/v1/alerts/{id}/restore` | Operator restore: every file the endpoint wrote from 35 s before the alert's detection on goes back to its newest vault version from before then, as signed restore commands. Opens an `operator restore` incident so it is audited and hash-verified; 503 without a vault or signing key. |
+| POST | `/api/v1/detections/{id}/restore` | Operator restore: every file the endpoint wrote from 35 s before the detection on goes back to its newest vault version from before then, as signed restore commands. Opens an `operator restore` incident so it is audited and hash-verified; 503 without a vault or signing key. |
 | POST | `/api/v1/assistant/incidents/{id}/explain` | Plain-English explanation of an incident from the local model. Text only. |
 | POST | `/api/v1/assistant/incidents/{id}/chat` | Follow-up question about an incident. Text only. |
 | GET | `/api/v1/mode` | Current response mode (`autonomous` \| `semi_auto` \| `manual`). |

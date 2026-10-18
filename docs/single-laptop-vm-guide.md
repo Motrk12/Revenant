@@ -339,7 +339,7 @@ add versions but can never see, read or destroy the backups.
 | `Test-NetConnection … 8443` fails from the VM | The firewall (B4) or the VM isn't on Host-only. Also confirm window 2 is running. |
 | The vault push times out from the VM | The stack wasn't started with `docker-compose.vm.yml` (B5), or the 8100 firewall rule is missing. |
 | The console says *Mutual TLS: NOT enforced* in Part B | Window 1 still has the dev header on. Stop it and restart with `REVENANT_DEV_TRUST_CN_HEADER = "0"`. |
-| The console shows *backend unreachable* | The operator token. If `REVENANT_OPERATOR_TOKEN` is set, enter it under **admin** (top right). |
+| The console keeps returning to the sign-in screen | The session ended: the backend restarted, or 12 hours passed. Sign in again with the operator token (`OPERATOR_TOKEN` in `infra\.env`). |
 | `dist\agent-bundle` is missing files | Run `gen-certs` (B3) before `agent-bundle`. |
 
 ---
@@ -375,7 +375,7 @@ does **not** change how the 8443 listener responds to the agent. Leave the mode 
 
 These are already documented in `docs/two-machine-setup.md` §6 and `docs/evaluation.md`:
 - The vault speaks plain HTTP; its token is write-only, which bounds the damage.
-- The console's API uses an operator token, not mutual TLS.
+- The console's API uses sign-in sessions over plain HTTP, not mutual TLS.
 - There is no certificate revocation.
 - Timings measured on one laptop are a lower bound, not real-network numbers.
 - One endpoint only.
