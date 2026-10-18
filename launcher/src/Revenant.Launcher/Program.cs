@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text;
 
@@ -94,6 +95,9 @@ public static class Program
         {
             throw new LaunchException("infra\\.env has no vault tokens. Delete it and run Revenant.exe again to regenerate it.");
         }
+        // The dashboard always asks for a sign-in: this token for the network admin, or an endpoint
+        // account's username and password.
+        var operatorToken = EnvFile.EnsureSecret(repo, "OPERATOR_TOKEN", env);
 
         // ---- 2. already running? then just open it
         var url = $"http://localhost:{o.BackendPort}/";
@@ -164,7 +168,18 @@ public static class Program
             ["REVENANT_VAULT_BACKEND_TOKEN"] = backendToken,
             // Never on: the header lets a caller claim any endpoint identity.
             ["REVENANT_DEV_TRUST_CN_HEADER"] = "false",
+            ["REVENANT_OPERATOR_TOKEN"] = operatorToken,
+            // The backend hands this write-only token to agents it enrolls; it is the authority, so
+            // holding the agent token is fine (the rule is the reverse: the agent never gets the
+            // backend token).
+            ["REVENANT_VAULT_AGENT_TOKEN"] = agentToken,
         };
+        // Offer the agent program for download on the sign-in page, if it has been built.
+        var agentZip = Path.Combine(repo, "dist", "agent-download", "revenant-agent.zip");
+        if (File.Exists(agentZip))
+        {
+            backendEnv["REVENANT_AGENT_DOWNLOAD_PATH"] = agentZip;
+        }
         if (o.RespondThreshold is { } threshold)
         {
             backendEnv["REVENANT_RESPOND_THRESHOLD"] = threshold.ToString(CultureInfo.InvariantCulture);
@@ -172,7 +187,7 @@ public static class Program
                 + "detections from this score open an incident and act on the PC");
         }
         var backend = Service.Start("backend", python,
-            $"-m uvicorn revenant_backend.main:app --host 127.0.0.1 --port {o.BackendPort}",
+            $"-m uvicorn revenant_backend.main:app --host {(o.Lan ? "0.0.0.0" : "127.0.0.1")} --port {o.BackendPort}",
             cwd: data, env: backendEnv, logPath: Path.Combine(logs, "backend.log"), job: job);
         Services.Add(backend);
 
@@ -198,6 +213,16 @@ public static class Program
         // ---- 5. open the console and stay up until closed
         Console.WriteLine();
         Ok($"Revenant is running.   Dashboard: {url}");
+        if (o.Lan)
+        {
+            foreach (var address in LanAddresses())
+            {
+                Console.WriteLine($"  on your network: http://{address}:{o.BackendPort}/");
+            }
+            Warn($"the dashboard is open to your network; allow TCP {o.BackendPort} in the firewall for your LAN only");
+        }
+        Console.WriteLine($"  sign in as network admin with the operator token: {operatorToken}");
+        Console.WriteLine("    (kept in infra\\.env as OPERATOR_TOKEN; endpoint accounts are made under System)");
         Console.WriteLine($"  logs: {logs}");
         Console.WriteLine("  Close this window or press Ctrl+C to stop everything.");
         Console.WriteLine();
@@ -274,6 +299,18 @@ public static class Program
             return false;
         }
     }
+
+    /// <summary>This laptop's IPv4 addresses on its up, non-loopback interfaces.</summary>
+    private static IEnumerable<string> LanAddresses() =>
+        NetworkInterface.GetAllNetworkInterfaces()
+            .Where(n => n.OperationalStatus == OperationalStatus.Up
+                && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
+            .SelectMany(n => n.GetIPProperties().UnicastAddresses)
+            .Select(a => a.Address)
+            .Where(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a)
+                && !a.ToString().StartsWith("169.254.", StringComparison.Ordinal))
+            .Select(a => a.ToString())
+            .Distinct();
 
     private static async Task<bool> IsListeningAsync(int port)
     {

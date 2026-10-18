@@ -15,6 +15,7 @@ public sealed record Options
     public int VaultPort { get; init; } = 8100;
     public bool OpenBrowser { get; init; } = true;
     public bool WithAgentApi { get; init; }
+    public bool Lan { get; init; }
     public double? RespondThreshold { get; init; }
     public bool Help { get; init; }
 
@@ -35,6 +36,7 @@ public sealed record Options
                 "--port" => o with { BackendPort = int.Parse(Next()) },
                 "--no-browser" => o with { OpenBrowser = false },
                 "--with-agent-api" => o with { WithAgentApi = true },
+                "--lan" => o with { Lan = true },
                 "--respond-threshold" => o with { RespondThreshold = ParseThreshold(Next()) },
                 "-h" or "--help" or "/?" => o with { Help = true },
                 _ => throw new ArgumentException($"unknown option {args[i]}"),
@@ -61,6 +63,8 @@ public sealed record Options
           Revenant.exe                     start, then open http://localhost:8000
           Revenant.exe --no-browser        start without opening the browser
           Revenant.exe --with-agent-api    also start the mutual-TLS listener (8443) for the agent
+          Revenant.exe --lan               open the dashboard to your network: other devices browse
+                                           to http://<this laptop's IP>:8000 and sign in
           Revenant.exe --respond-threshold 0.75
                                            respond automatically from this score (default 0.85);
                                            lower means fewer missed attacks and more false responses
@@ -149,6 +153,38 @@ public static class EnvFile
             created = true;
         }
         return (Parse(File.ReadAllLines(envPath)), created);
+    }
+
+    /// <summary>
+    /// The value of <paramref name="key"/>, adding a fresh secret first when infra\.env has none, so
+    /// a file made before the key existed picks it up.
+    /// </summary>
+    public static string EnsureSecret(string repo, string key, Dictionary<string, string> values)
+    {
+        if (values.TryGetValue(key, out var existing) && existing.Length > 0)
+        {
+            return existing;
+        }
+
+        var envPath = Path.Combine(repo, "infra", ".env");
+        var secret = Secret();
+        File.WriteAllText(envPath, WithSecret(File.ReadAllText(envPath), key, secret), new UTF8Encoding(false));
+        values[key] = secret;
+        return secret;
+    }
+
+    /// <summary>Set an empty <c>KEY=</c> line to <paramref name="secret"/>, or append the line.</summary>
+    public static string WithSecret(string text, string key, string secret)
+    {
+        var line = new Regex($"(?m)^{Regex.Escape(key)}=(\\r?)$");
+        if (line.IsMatch(text))
+        {
+            return line.Replace(text, $"{key}={secret}$1", 1);
+        }
+
+        var newline = text.Contains("\r\n") ? "\r\n" : "\n";
+        var body = text.Length == 0 || text.EndsWith('\n') ? text : text + newline;
+        return body + $"{key}={secret}{newline}";
     }
 }
 

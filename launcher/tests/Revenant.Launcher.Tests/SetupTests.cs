@@ -99,6 +99,32 @@ public sealed class SetupTests : IDisposable
         Assert.Throws<ArgumentException>(() => Options.Parse(["--bogus"]));
     }
 
+    [Fact]
+    public void Adds_a_missing_secret_without_touching_the_rest()
+    {
+        Assert.Equal("A=1\nOPERATOR_TOKEN=abc\n", EnvFile.WithSecret("A=1\n", "OPERATOR_TOKEN", "abc"));
+        Assert.Equal("A=1\r\nOPERATOR_TOKEN=abc\r\n", EnvFile.WithSecret("A=1\r\n", "OPERATOR_TOKEN", "abc"));
+        Assert.Equal("A=1\nOPERATOR_TOKEN=abc\n", EnvFile.WithSecret("A=1", "OPERATOR_TOKEN", "abc"));
+        // An empty KEY= line from .env.example is filled in place.
+        Assert.Equal("OPERATOR_TOKEN=abc\nB=2\n", EnvFile.WithSecret("OPERATOR_TOKEN=\nB=2\n", "OPERATOR_TOKEN", "abc"));
+    }
+
+    [Fact]
+    public void Ensures_the_operator_token_once()
+    {
+        var repo = MakeRepo("lan");
+        File.WriteAllText(Path.Combine(repo, "infra", ".env"), "VAULT_AGENT_TOKEN=a\n");
+        var values = EnvFile.Parse(File.ReadAllLines(Path.Combine(repo, "infra", ".env")));
+
+        var first = EnvFile.EnsureSecret(repo, "OPERATOR_TOKEN", values);
+        var again = EnvFile.EnsureSecret(repo, "OPERATOR_TOKEN",
+            EnvFile.Parse(File.ReadAllLines(Path.Combine(repo, "infra", ".env"))));
+
+        Assert.Equal(48, first.Length);
+        Assert.Equal(first, again);
+        Assert.True(Options.Parse(["--lan"]).Lan);
+    }
+
     [Theory]
     [InlineData("0.75", 0.75)]
     [InlineData("1", 1.0)]

@@ -11,10 +11,10 @@ PYTHON ?= python3.11
 VENV_PY := .venv/bin/python
 endif
 
-.PHONY: help setup run-backend run-agent-api run-dashboard gen-certs test test-docker e2e-guardrails e2e train eval launcher
+.PHONY: help setup run-backend run-agent-api run-dashboard gen-certs test test-docker e2e-guardrails e2e train eval launcher agent-download
 
 help:
-	@echo "targets: setup run-backend run-agent-api run-dashboard gen-certs agent-bundle test test-docker e2e e2e-guardrails train eval launcher"
+	@echo "targets: setup run-backend run-agent-api run-dashboard gen-certs agent-bundle test test-docker e2e e2e-guardrails train eval launcher agent-download"
 
 setup: infra/.env
 	$(PYTHON) -m venv .venv
@@ -88,3 +88,12 @@ eval:
 # See launcher/README.md.
 launcher:
 	dotnet publish launcher/src/Revenant.Launcher/Revenant.Launcher.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=none -p:RepoRoot="$(CURDIR)" -o dist/launcher
+
+
+# Build dist/agent-download/revenant-agent.zip: the agent PROGRAM only (no secrets), downloadable
+# from the sign-in page. The certificate and vault token come separately, through enrollment.
+agent-download:
+	dotnet publish agent/src/Revenant.Agent/Revenant.Agent.csproj -c Release -r win-x64 --self-contained true -o dist/agent-download/revenant-agent
+	rm -rf dist/agent-download/revenant-agent/certs
+	cp docs/agent-download-readme.txt dist/agent-download/revenant-agent/README.txt
+	cd dist/agent-download && rm -f revenant-agent.zip && zip -rq revenant-agent.zip revenant-agent

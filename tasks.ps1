@@ -4,7 +4,7 @@
 #   powershell -ExecutionPolicy Bypass -File .\tasks.ps1 <target>
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('help', 'setup', 'run-backend', 'run-agent-api', 'run-dashboard', 'gen-certs', 'agent-bundle', 'test', 'test-docker', 'e2e', 'e2e-guardrails', 'train', 'eval', 'launcher')]
+    [ValidateSet('help', 'setup', 'run-backend', 'run-agent-api', 'run-dashboard', 'gen-certs', 'agent-bundle', 'test', 'test-docker', 'e2e', 'e2e-guardrails', 'train', 'eval', 'launcher', 'agent-download')]
     [string]$Task = 'help'
 )
 
@@ -135,5 +135,23 @@ switch ($Task) {
         Invoke-Checked 'dotnet' @('publish', 'launcher\src\Revenant.Launcher\Revenant.Launcher.csproj',
             '-c', 'Release', '-r', 'win-x64', '--self-contained', 'false',
             '-p:PublishSingleFile=true', '-p:DebugType=none', "-p:RepoRoot=$PSScriptRoot", '-o', 'dist\launcher')
+    }
+    'agent-download' {
+        # Build dist\agent-download\revenant-agent.zip: the agent PROGRAM only, no secrets, so a new
+        # endpoint can download it from the sign-in page. The certificate and vault token come
+        # separately, through enrollment. Revenant.exe offers this zip when it exists.
+        $out = Join-Path $PSScriptRoot 'dist\agent-download'
+        $program = Join-Path $out 'revenant-agent'
+        if (Test-Path $program) { Remove-Item $program -Recurse -Force }
+        Invoke-Checked 'dotnet' @('publish', 'agent\src\Revenant.Agent\Revenant.Agent.csproj',
+            '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true', '-o', $program)
+        # The published appsettings.json is the repo default (SandboxMode on, no token); enrollment
+        # overwrites it. Make sure nothing secret rode along.
+        Remove-Item (Join-Path $program 'certs') -Recurse -Force -ErrorAction SilentlyContinue
+        Copy-Item (Join-Path $PSScriptRoot 'docs\agent-download-readme.txt') (Join-Path $program 'README.txt') -Force
+        $zip = Join-Path $out 'revenant-agent.zip'
+        if (Test-Path $zip) { Remove-Item $zip -Force }
+        Compress-Archive -Path $program -DestinationPath $zip
+        Write-Host ("Built {0} ({1:N0} MB). Revenant.exe offers it on the sign-in page." -f $zip, ((Get-Item $zip).Length / 1MB))
     }
 }
