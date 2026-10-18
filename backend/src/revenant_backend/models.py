@@ -184,3 +184,16 @@ class Alert(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
     detection: Mapped[Detection] = relationship(back_populates="alert")
+
+
+class EndpointAccount(Base):
+    """A sign-in for one endpoint's own status page. Only the network admin creates them, and only
+    from the laptop itself; the password is stored as a scrypt hash (security/passwords.py)."""
+
+    __tablename__ = "endpoint_accounts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    username: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    password_hash: Mapped[str] = mapped_column(String(255))
+    endpoint_id: Mapped[int] = mapped_column(ForeignKey("endpoints.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

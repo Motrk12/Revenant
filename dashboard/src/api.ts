@@ -78,23 +78,45 @@ export interface IncidentDetail extends Incident {
 // waits for approval (backend: services/policy.py holds the per-action table).
 export type Mode = 'autonomous' | 'semi_auto' | 'manual'
 
-const OPERATOR_TOKEN_KEY = 'revenant.operatorToken'
+// The sign-in is an HttpOnly session cookie the browser sends by itself, so nothing secret is kept
+// where page scripts could read it. A 401 means the session ended: the sign-in screen comes back.
+export const SIGNED_OUT_EVENT = 'revenant:signed-out'
 
 function headers(): HeadersInit {
-  const h: Record<string, string> = { 'Content-Type': 'application/json' }
-  try {
-    const token = localStorage.getItem(OPERATOR_TOKEN_KEY)
-    if (token) h['X-Operator-Token'] = token
-  } catch {
-    // localStorage may be unavailable; the API is open when no operator token is configured.
-  }
-  return h
+  return { 'Content-Type': 'application/json' }
+}
+
+function checkSignedIn(res: Response) {
+  if (res.status === 401) window.dispatchEvent(new Event(SIGNED_OUT_EVENT))
 }
 
 async function getJson<T>(path: string): Promise<T> {
   const res = await fetch(path, { headers: headers() })
+  checkSignedIn(res)
   if (!res.ok) throw new Error(`${path} -> ${res.status}`)
   return res.json() as Promise<T>
+}
+
+/** A request whose failure carries the backend's own explanation (`detail`). */
+async function send<T>(method: string, path: string, body?: unknown, signingIn = false): Promise<T> {
+  const res = await fetch(path, {
+    method,
+    headers: headers(),
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  if (!signingIn) checkSignedIn(res)
+  if (!res.ok) {
+    let detail = `${method} ${path} -> ${res.status}`
+    try {
+      const j = await res.json()
+      if (typeof j.detail === 'string') detail = j.detail
+      else if (Array.isArray(j.detail)) detail = j.detail.map((d: { msg: string }) => d.msg).join('; ')
+    } catch {
+      // not JSON: keep the status line
+    }
+    throw new Error(detail)
+  }
+  return (res.status === 204 ? undefined : await res.json()) as T
 }
 
 // The incident assistant's reply. `answer` is display text from a local model: it is advisory
@@ -122,27 +144,78 @@ async function postJson<T>(path: string, body?: unknown): Promise<T> {
     headers: headers(),
     body: body === undefined ? undefined : JSON.stringify(body),
   })
+  checkSignedIn(res)
   if (!res.ok) throw new Error(`${path} -> ${res.status}`)
   return res.json() as Promise<T>
 }
 
-/** The operator token lives in this browser only (localStorage), and is sent as X-Operator-Token. */
-export const operatorToken = {
-  get(): string {
-    try {
-      return localStorage.getItem(OPERATOR_TOKEN_KEY) ?? ''
-    } catch {
-      return ''
-    }
-  },
-  set(token: string) {
-    try {
-      if (token) localStorage.setItem(OPERATOR_TOKEN_KEY, token)
-      else localStorage.removeItem(OPERATOR_TOKEN_KEY)
-    } catch {
-      // storage unavailable: the token simply is not remembered
-    }
-  },
+/** Who this browser is signed in as. `auth_required` is false when the backend has no token. */
+export interface SessionInfo {
+  role: 'admin' | 'endpoint' | null
+  username: string | null
+  endpoint_id: number | null
+  hostname: string | null
+  auth_required: boolean
+  /** Endpoint accounts can be managed only from the laptop itself. */
+  from_host: boolean
+}
+
+export interface EndpointAccount {
+  id: number
+  username: string
+  endpoint_id: number
+  hostname: string
+  created_at: string
+}
+
+/** Everything an endpoint account may see: its own endpoint and nothing about any other. */
+export interface MyEndpoint {
+  endpoint: Endpoint
+  detections: { id: number; model_kind: string; verdict: string; score: number; technique: string | null; ts: string }[]
+  incidents: { id: number; severity: string; state: string; title: string; opened_at: string; resolved_at: string | null }[]
+  recovery: { files_total: number; restored: number; hash_mismatch: number; no_clean_version: number; pending: number }
+}
+
+export interface EnrollInfo {
+  download_available: boolean
+  download_url: string | null
+  enroll_url: string
+}
+
+export interface EnrollCode {
+  id: string
+  code: string
+  common_name: string
+  label: string
+  expires_in_seconds: number
+  server_url: string
+  command: string
+}
+
+export interface EnrollCodeRow {
+  id: string
+  common_name: string
+  label: string
+  expires_in_seconds: number
+  state: 'active' | 'used' | 'expired'
+}
+
+export const auth = {
+  session: () => getJson<SessionInfo>('/api/v1/session'),
+  signInAdmin: (token: string) => send<SessionInfo>('POST', '/api/v1/session/admin', { token }, true),
+  signInEndpoint: (username: string, password: string) =>
+    send<SessionInfo>('POST', '/api/v1/session/endpoint', { username, password }, true),
+  signOut: () => send<void>('POST', '/api/v1/session/logout', undefined, true),
+  accounts: () => getJson<EndpointAccount[]>('/api/v1/accounts'),
+  createAccount: (username: string, password: string, endpointId: number) =>
+    send<EndpointAccount>('POST', '/api/v1/accounts', { username, password, endpoint_id: endpointId }),
+  deleteAccount: (id: number) => send<void>('DELETE', `/api/v1/accounts/${id}`),
+  myEndpoint: () => getJson<MyEndpoint>('/api/v1/my/endpoint'),
+  enrollInfo: () => getJson<EnrollInfo>('/api/v1/enroll/info'),
+  enrollCodes: () => getJson<EnrollCodeRow[]>('/api/v1/enroll/codes'),
+  createEnrollCode: (name: string | null, label: string) =>
+    send<EnrollCode>('POST', '/api/v1/enroll/codes', { name: name || null, label }),
+  revokeEnrollCode: (id: string) => send<void>('DELETE', `/api/v1/enroll/codes/${id}`),
 }
 
 function qs(params: Record<string, string | number | undefined | null>): string {
@@ -174,6 +247,7 @@ export const api = {
       headers: headers(),
       body: JSON.stringify({ mode }),
     })
+    checkSignedIn(res)
     if (!res.ok) throw new Error(`set mode -> ${res.status}`)
     return (await res.json()).mode
   },
@@ -190,13 +264,14 @@ export const api = {
   recoveryJobs: (limit = 50) => getJson<RecoveryJobRow[]>(`/api/v1/recovery-jobs${qs({ limit })}`),
   vaultInventory: (limit = 500) => getJson<VaultInventory>(`/api/v1/vault/inventory${qs({ limit })}`),
   policyTable: () => getJson<PolicyTable>('/api/v1/policy/table'),
-  restoreFromAlert: (alertId: number) =>
-    postJson<RestoreResult>(`/api/v1/alerts/${alertId}/restore`),
+  restoreFromDetection: (detectionId: number) =>
+    send<RestoreResult>('POST', `/api/v1/detections/${detectionId}/restore`),
   approve: async (incidentId: number): Promise<IncidentDetail> => {
     const res = await fetch(`/api/v1/incidents/${incidentId}/approve`, {
       method: 'POST',
       headers: headers(),
     })
+    checkSignedIn(res)
     if (!res.ok) throw new Error(`approve -> ${res.status}`)
     return res.json()
   },

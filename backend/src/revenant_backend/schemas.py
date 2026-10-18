@@ -107,6 +107,132 @@ class AlertOut(BaseModel):
     endpoint_id: int
 
 
+# --------------------------------------------------------------------------- sign-in
+class SessionOut(BaseModel):
+    """Who this browser is signed in as. `auth_required` is false when no operator token is set."""
+
+    role: Literal["admin", "endpoint"] | None
+    username: str | None = None
+    endpoint_id: int | None = None
+    hostname: str | None = None
+    auth_required: bool
+    # Account management works only from the laptop itself.
+    from_host: bool
+
+
+class AdminLoginIn(BaseModel):
+    token: str = Field(min_length=1, max_length=512)
+
+
+class EndpointLoginIn(BaseModel):
+    username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=1, max_length=256)
+
+
+class AccountIn(BaseModel):
+    username: str = Field(pattern=r"^[A-Za-z0-9._-]{3,64}$")
+    password: str = Field(min_length=8, max_length=256)
+    endpoint_id: int
+
+
+class AccountOut(BaseModel):
+    id: int
+    username: str
+    endpoint_id: int
+    hostname: str
+    created_at: UtcDatetime
+
+
+class MyDetectionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    model_kind: str
+    verdict: str
+    score: float
+    technique: str | None
+    ts: UtcDatetime
+
+
+class MyIncidentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    severity: str
+    state: str
+    title: str
+    opened_at: UtcDatetime
+    resolved_at: UtcDatetime | None
+
+
+class MyRecoveryOut(BaseModel):
+    files_total: int
+    restored: int
+    hash_mismatch: int
+    no_clean_version: int
+    pending: int
+
+
+class MyEndpointOut(BaseModel):
+    """Everything an endpoint account may see: its own endpoint, nothing about any other."""
+
+    endpoint: "EndpointOut"
+    detections: list[MyDetectionOut]
+    incidents: list[MyIncidentOut]
+    recovery: MyRecoveryOut
+
+
+# --------------------------------------------------------------------------- endpoint enrollment
+class EnrollCodeIn(BaseModel):
+    """Admin creates a one-time code. `name` becomes the certificate common name (the endpoint's
+    identity); left out, a random one is used. `label` is a free-text note for the admin."""
+
+    name: str | None = Field(default=None, pattern=r"^[A-Za-z0-9._-]{3,64}$")
+    label: str = Field(default="", max_length=120)
+
+
+class EnrollCodeOut(BaseModel):
+    id: str
+    code: str  # shown once, at creation
+    common_name: str
+    label: str
+    expires_in_seconds: int
+    server_url: str  # the laptop address to pass the agent, best guess
+    command: str  # the one line to run on the endpoint
+
+
+class EnrollCodeRow(BaseModel):
+    id: str
+    common_name: str
+    label: str
+    expires_in_seconds: int
+    state: str  # active | used | expired
+
+
+class EnrollInfoOut(BaseModel):
+    """Public: what the sign-in page shows about setting up a new endpoint."""
+
+    download_available: bool
+    download_url: str | None
+    enroll_url: str
+
+
+class EnrollRequestIn(BaseModel):
+    code: str = Field(min_length=1, max_length=64)
+    csr: str = Field(min_length=1, max_length=8192)  # PEM certificate signing request
+
+
+class EnrollResultOut(BaseModel):
+    """Everything the agent needs to connect, in return for a valid code and CSR."""
+
+    common_name: str
+    certificate_pem: str
+    ca_pem: str
+    command_signing_pub_pem: str
+    vault_token: str
+    backend_url: str
+    vault_url: str
+    warning: str | None = None
+
+
 class RestoreOut(BaseModel):
     """What an operator restore planned: one restore command per file with a clean version."""
 

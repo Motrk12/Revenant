@@ -119,7 +119,7 @@ describe('Logs page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Detections' }))
     fireEvent.click(screen.getByRole('button', { name: 'Restore files' }))
     await waitFor(() => expect(screen.getByText(/restoring 2 of 3, 1 had no earlier version/)).toBeTruthy())
-    expect(fetchMock).toHaveBeenCalledWith('/api/v1/alerts/1/restore', expect.objectContaining({ method: 'POST' }))
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/detections/1/restore', expect.objectContaining({ method: 'POST' }))
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
   })

@@ -187,7 +187,7 @@ def test_operator_restore_rolls_back_from_the_laptop(app, client, session, vault
     store.push(ep.id, old, b"\x8f encrypted", sha256_hex(b"\x8f encrypted"))
     store.push(ep.id, new, b"made during the attack", sha256_hex(b"made during the attack"))
 
-    response = client.post(f"/api/v1/alerts/{alert.id}/restore")
+    response = client.post(f"/api/v1/detections/{alert.detection_id}/restore")
 
     assert response.status_code == 200
     body = response.json()
@@ -200,8 +200,8 @@ def test_operator_restore_rolls_back_from_the_laptop(app, client, session, vault
     assert [a.kind for a in session.scalars(select(Action))] == ["operator_restore"]
 
 
-def test_operator_restore_needs_a_vault_and_a_real_alert(app, client, session):
+def test_operator_restore_needs_a_vault_and_a_real_detection(app, client, session):
     app.state.vault = None
     _, alert = _seed_alert(session, ["C:/ProtectedData/a.txt"])
-    assert client.post(f"/api/v1/alerts/{alert.id}/restore").status_code == 503
-    assert client.post("/api/v1/alerts/9999/restore").status_code == 404
+    assert client.post(f"/api/v1/detections/{alert.detection_id}/restore").status_code == 503
+    assert client.post("/api/v1/detections/9999/restore").status_code == 404

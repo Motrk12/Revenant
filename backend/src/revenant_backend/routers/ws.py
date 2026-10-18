@@ -5,6 +5,7 @@ import contextlib
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
+from revenant_backend.security.operator_auth import resolve_principal
 from revenant_backend.services.runtime import Runtime
 
 router = APIRouter()
@@ -13,6 +14,11 @@ router = APIRouter()
 @router.websocket("/ws/updates")
 async def updates(websocket: WebSocket) -> None:
     runtime: Runtime = websocket.app.state.runtime
+    # Live detections are admin data: refuse the handshake to anyone else.
+    principal = resolve_principal(websocket)
+    if principal is None or principal.role != "admin":
+        await websocket.close(code=4401)
+        return
     await websocket.accept()
     queue = runtime.hub.subscribe()
     await websocket.send_json({"type": "hello", "mode": runtime.mode})

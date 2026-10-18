@@ -2,7 +2,6 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   api,
-  operatorToken,
   type AppConfig,
   type CommandRow,
   type EventRow,
@@ -79,8 +78,8 @@ describe('navigation shell', () => {
         connection="online"
         pending={[]}
         alerts={[]}
-        onTokenChange={() => {}}
-        operatorAuth={false}
+        onSignOut={() => {}}
+        authRequired
       />,
     )
     fireEvent.change(screen.getByLabelText('Search menu'), { target: { value: 'command' } })
@@ -102,8 +101,8 @@ describe('navigation shell', () => {
           { id: 1, severity: 'critical', acknowledged: false, created_at: new Date().toISOString(), detection_id: 1, verdict: 'ransomware', score: 0.99, technique: 'T1486', endpoint_id: 1 },
           { id: 2, severity: 'low', acknowledged: false, created_at: new Date().toISOString(), detection_id: 2, verdict: 'portscan', score: 0.6, technique: 'T1046', endpoint_id: 1 },
         ]}
-        onTokenChange={() => {}}
-        operatorAuth={false}
+        onSignOut={() => {}}
+        authRequired
       />,
     )
     const bell = screen.getByRole('button', { name: 'Notifications: 2' }) // the low alert is not counted
@@ -112,26 +111,24 @@ describe('navigation shell', () => {
     expect(screen.getByText(/ransomware · T1486/)).toBeTruthy()
   })
 
-  it('stores the operator token in this browser only when saved', () => {
-    const onTokenChange = vi.fn()
+  it('signs the network admin out from the administrator menu', () => {
+    const onSignOut = vi.fn()
     render(
       <TopBar
         page="dash-status"
         onNavigate={() => {}}
         onToggleSidebar={() => {}}
         mode="autonomous"
-        connection="offline"
+        connection="online"
         pending={[]}
         alerts={[]}
-        onTokenChange={onTokenChange}
-        operatorAuth={true}
+        onSignOut={onSignOut}
+        authRequired
       />,
     )
     fireEvent.click(screen.getByRole('button', { name: 'Administrator menu' }))
-    fireEvent.change(screen.getByLabelText('Operator token'), { target: { value: 's3cret' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-    expect(operatorToken.get()).toBe('s3cret')
-    expect(onTokenChange).toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+    expect(onSignOut).toHaveBeenCalled()
   })
 })
 

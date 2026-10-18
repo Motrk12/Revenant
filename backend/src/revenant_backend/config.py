@@ -18,6 +18,10 @@ class Settings(BaseSettings):
     # Vault connection (backend restore role). Empty disables auto-recovery.
     vault_url: str = ""
     vault_backend_token: str = ""
+    # The write-only token the backend hands to a newly enrolled agent. The backend holding the
+    # agent token is fine (it is the authority); the rule is the reverse — the agent never gets the
+    # backend token. Empty disables enrollment's token hand-off.
+    vault_agent_token: str = ""
 
     # ONNX model artifacts produced by the ml package; the inference host loads them if present.
     artifacts_dir: Path = REPO_ROOT / "ml" / "artifacts"
@@ -34,6 +38,14 @@ class Settings(BaseSettings):
     tls_cert_path: Path = DEFAULT_CERTS / "backend" / "backend.crt"
     tls_key_path: Path = DEFAULT_CERTS / "backend" / "backend.key"
     ca_cert_path: Path = DEFAULT_CERTS / "ca" / "ca.crt"
+    # The CA private key. Present only on the laptop; it is what lets enrollment sign an endpoint's
+    # certificate. Never deployed anywhere else.
+    ca_key_path: Path = DEFAULT_CERTS / "ca" / "ca.key"
+
+    # Ports the enrolled agent dials back on (the mutual-TLS API and the vault). Fixed by the
+    # launcher and gen-certs; enrollment puts them in the agent's config with the laptop's address.
+    agent_api_port: int = 8443
+    vault_port: int = 8100
 
     # Detection thresholds the control unit acts on: below alert -> log only; alert..respond ->
     # raise an alert and mark the endpoint suspicious; at/above respond -> open an incident and
@@ -69,9 +81,18 @@ class Settings(BaseSettings):
     # Agent long-poll for commands: seconds to hold a request open when the queue is empty.
     command_poll_seconds: float = 25.0
 
-    # Dashboard (operator) auth. When set, dashboard routes require this token in X-Operator-Token.
-    # Left empty for local dev; a real session login belongs to the dashboard deployment.
+    # Dashboard sign-in. The network admin signs in with this token (or a script sends it as
+    # X-Operator-Token); endpoint accounts sign in with a username and password. Empty leaves the
+    # dashboard open, for local dev only: the launcher always sets one.
     operator_token: str = ""
+    # How long a sign-in lasts. Sessions live in memory, so a restart also signs everyone out.
+    session_hours: float = 12.0
+    # How long an endpoint enrollment code is valid, in minutes. Short: it is typed on another
+    # machine within a few minutes of being created.
+    enroll_minutes: float = 30.0
+    # A prebuilt zip of the agent program (no secrets) offered on the sign-in page for download.
+    # Empty hides the download. The launcher sets it when dist/agent-download exists.
+    agent_download_path: Path | None = None
 
     # Incident assistant (optional, off by default). Explains an incident in plain English for a
     # non-technical reader, using a local model through Ollama so nothing ever leaves the laptop.

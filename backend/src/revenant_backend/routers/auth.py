@@ -1,0 +1,249 @@
+"""Signing in to the dashboard, the admin's endpoint accounts, and an endpoint's own status page.
+
+The network admin signs in with the operator token and sees everything. An endpoint account signs
+in with its username and password and sees one endpoint. Accounts are created and removed by the
+admin, and only from the laptop itself (security/operator_auth.py).
+"""
+
+import math
+from functools import cache
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from revenant_backend.deps import get_session
+from revenant_backend.models import (
+    Detection,
+    Endpoint,
+    EndpointAccount,
+    Incident,
+    RecoveryFile,
+    RecoveryJob,
+)
+from revenant_backend.schemas import (
+    AccountIn,
+    AccountOut,
+    AdminLoginIn,
+    EndpointLoginIn,
+    EndpointOut,
+    MyDetectionOut,
+    MyEndpointOut,
+    MyIncidentOut,
+    MyRecoveryOut,
+    SessionOut,
+)
+from revenant_backend.security.operator_auth import (
+    ADMIN,
+    SESSION_COOKIE,
+    Principal,
+    auth_required,
+    from_host,
+    require_endpoint_user,
+    require_host_admin,
+    require_operator,
+    resolve_principal,
+    token_matches,
+)
+from revenant_backend.security.passwords import hash_password, verify_password
+
+router = APIRouter(prefix="/api/v1", tags=["auth"])
+
+
+@cache
+def _dummy_hash() -> str:
+    """Checked against when the username does not exist, so both failures take as long."""
+    return hash_password("not a real account")
+
+
+def _client_key(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
+
+def _refuse_if_locked_out(request: Request) -> None:
+    wait = request.app.state.login_throttle.retry_after(_client_key(request))
+    if wait:
+        seconds = math.ceil(wait)
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"too many failed sign-ins; try again in {seconds} s",
+            headers={"Retry-After": str(seconds)},
+        )
+
+
+def _failed(request: Request, detail: str) -> HTTPException:
+    request.app.state.login_throttle.failed(_client_key(request))
+    return HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=detail)
+
+
+def _start_session(request: Request, response: Response, principal: Principal) -> None:
+    request.app.state.login_throttle.succeeded(_client_key(request))
+    session_id = request.app.state.sessions.create(principal)
+    response.set_cookie(
+        SESSION_COOKIE, session_id,
+        max_age=int(request.app.state.settings.session_hours * 3600),
+        httponly=True, samesite="strict", secure=request.url.scheme == "https", path="/",
+    )
+
+
+def _session_out(request: Request, session: Session, principal: Principal | None) -> SessionOut:
+    hostname = None
+    if principal is not None and principal.endpoint_id is not None:
+        endpoint = session.get(Endpoint, principal.endpoint_id)
+        hostname = endpoint.hostname if endpoint else None
+    return SessionOut(
+        role=principal.role if principal else None,
+        username=principal.username if principal else None,
+        endpoint_id=principal.endpoint_id if principal else None,
+        hostname=hostname,
+        auth_required=auth_required(request),
+        from_host=from_host(request),
+    )
+
+
+@router.get("/session", response_model=SessionOut)
+def current_session(request: Request, session: Session = Depends(get_session)) -> SessionOut:
+    return _session_out(request, session, resolve_principal(request))
+
+
+@router.post("/session/admin", response_model=SessionOut)
+def sign_in_admin(
+    body: AdminLoginIn, request: Request, response: Response,
+    session: Session = Depends(get_session),
+) -> SessionOut:
+    if auth_required(request):
+        _refuse_if_locked_out(request)
+        if not token_matches(body.token, request.app.state.settings.operator_token):
+            raise _failed(request, "that is not the operator token")
+        _start_session(request, response, ADMIN)
+    return _session_out(request, session, ADMIN)
+
+
+@router.post("/session/endpoint", response_model=SessionOut)
+def sign_in_endpoint(
+    body: EndpointLoginIn, request: Request, response: Response,
+    session: Session = Depends(get_session),
+) -> SessionOut:
+    if not auth_required(request):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="sign-in is off: no operator token is configured",
+        )
+    _refuse_if_locked_out(request)
+    account = session.scalar(
+        select(EndpointAccount).where(EndpointAccount.username == body.username)
+    )
+    stored = account.password_hash if account else _dummy_hash()
+    if not verify_password(body.password, stored) or account is None:
+        raise _failed(request, "wrong username or password")
+    principal = Principal(
+        role="endpoint", username=account.username,
+        endpoint_id=account.endpoint_id, account_id=account.id,
+    )
+    _start_session(request, response, principal)
+    return _session_out(request, session, principal)
+
+
+@router.post("/session/logout", status_code=status.HTTP_204_NO_CONTENT)
+def sign_out(request: Request) -> Response:
+    request.app.state.sessions.revoke(request.cookies.get(SESSION_COOKIE))
+    response = Response(status_code=status.HTTP_204_NO_CONTENT)
+    response.delete_cookie(SESSION_COOKIE, path="/")
+    return response
+
+
+# --------------------------------------------------------------------------- endpoint accounts
+def _account_out(account: EndpointAccount, hostname: str) -> AccountOut:
+    return AccountOut(
+        id=account.id, username=account.username, endpoint_id=account.endpoint_id,
+        hostname=hostname, created_at=account.created_at,
+    )
+
+
+@router.get("/accounts", response_model=list[AccountOut], dependencies=[Depends(require_operator)])
+def list_accounts(session: Session = Depends(get_session)) -> list[AccountOut]:
+    rows = session.execute(
+        select(EndpointAccount, Endpoint.hostname)
+        .join(Endpoint, Endpoint.id == EndpointAccount.endpoint_id)
+        .order_by(EndpointAccount.username)
+    ).all()
+    return [_account_out(account, hostname) for account, hostname in rows]
+
+
+@router.post(
+    "/accounts", response_model=AccountOut, status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_host_admin)],
+)
+def create_account(body: AccountIn, session: Session = Depends(get_session)) -> AccountOut:
+    endpoint = session.get(Endpoint, body.endpoint_id)
+    if endpoint is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="no such endpoint")
+    taken = session.scalar(
+        select(func.count(EndpointAccount.id)).where(EndpointAccount.username == body.username)
+    )
+    if taken:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="that username is taken")
+    account = EndpointAccount(
+        username=body.username, password_hash=hash_password(body.password),
+        endpoint_id=endpoint.id,
+    )
+    session.add(account)
+    session.flush()
+    return _account_out(account, endpoint.hostname)
+
+
+@router.delete(
+    "/accounts/{account_id}", status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_host_admin)],
+)
+def delete_account(
+    account_id: int, request: Request, session: Session = Depends(get_session)
+) -> Response:
+    account = session.get(EndpointAccount, account_id)
+    if account is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="no such account")
+    session.delete(account)
+    request.app.state.sessions.revoke_account(account_id)  # signed in elsewhere: out now
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# --------------------------------------------------------------------------- an endpoint's own page
+@router.get("/my/endpoint", response_model=MyEndpointOut)
+def my_endpoint(
+    principal: Principal = Depends(require_endpoint_user),
+    session: Session = Depends(get_session),
+) -> MyEndpointOut:
+    endpoint = session.get(Endpoint, principal.endpoint_id)
+    if endpoint is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="endpoint not found")
+    detections = session.scalars(
+        select(Detection).where(Detection.endpoint_id == endpoint.id)
+        .order_by(Detection.id.desc()).limit(50)
+    ).all()
+    incidents = session.scalars(
+        select(Incident).where(Incident.endpoint_id == endpoint.id)
+        .order_by(Incident.id.desc()).limit(50)
+    ).all()
+    statuses = dict(
+        session.execute(
+            select(RecoveryFile.status, func.count(RecoveryFile.id))
+            .join(RecoveryJob, RecoveryJob.id == RecoveryFile.job_id)
+            .join(Incident, Incident.id == RecoveryJob.incident_id)
+            .where(Incident.endpoint_id == endpoint.id)
+            .group_by(RecoveryFile.status)
+        ).all()
+    )
+    total = sum(statuses.values())
+    done = statuses.get("restored", 0) + statuses.get("hash_mismatch", 0)
+    return MyEndpointOut(
+        endpoint=EndpointOut.model_validate(endpoint),
+        detections=[MyDetectionOut.model_validate(d) for d in detections],
+        incidents=[MyIncidentOut.model_validate(i) for i in incidents],
+        recovery=MyRecoveryOut(
+            files_total=total,
+            restored=statuses.get("restored", 0),
+            hash_mismatch=statuses.get("hash_mismatch", 0),
+            no_clean_version=statuses.get("no_clean_version", 0),
+            pending=total - done - statuses.get("no_clean_version", 0),
+        ),
+    )

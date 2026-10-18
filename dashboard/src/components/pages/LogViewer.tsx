@@ -6,6 +6,7 @@
  */
 import { useState } from 'react'
 import { api, type CommandRow, type DetectionRow, type EventRow } from '../../api'
+import { RestoreButton } from '../RestoreButton'
 import { Empty, Led } from '../Appliance'
 import { Details, Drawer, PageTitle, Widget, WidgetGrid, useApi } from '../Widget'
 import { eventSummary } from './DashboardTelemetry'
@@ -98,6 +99,7 @@ export function LogViewer({ view, tick }: { view: View; tick: number }) {
             <th>Verdict</th>
             <th>Technique</th>
             <th className="num">Score</th>
+            <th>Recovery</th>
           </tr>
         </thead>
         <tbody>
@@ -112,6 +114,9 @@ export function LogViewer({ view, tick }: { view: View; tick: number }) {
               </td>
               <td className="mono">{d.technique ?? '—'}</td>
               <td className="num">{d.score.toFixed(4)}</td>
+              <td>
+                <RestoreButton detectionId={d.id} verdict={d.verdict} host={d.hostname} />
+              </td>
             </tr>
           ))}
         </tbody>

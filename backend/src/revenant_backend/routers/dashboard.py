@@ -1,6 +1,6 @@
 """Dashboard-facing API (operator session, not mTLS)."""
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -21,22 +21,13 @@ from revenant_backend.schemas import (
     RestoreOut,
     SystemOut,
 )
+from revenant_backend.security.operator_auth import require_operator
 from revenant_backend.security.signing import CommandSigner
 from revenant_backend.services import assistant, control_unit, evaluation
 from revenant_backend.services import policy as policy_svc
 from revenant_backend.services.runtime import Runtime
 
 router = APIRouter(prefix="/api/v1", tags=["dashboard"])
-
-
-def require_operator(
-    settings: Settings = Depends(get_settings),
-    x_operator_token: str | None = Header(default=None),
-) -> None:
-    if settings.operator_token and x_operator_token != settings.operator_token:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail="operator token required"
-        )
 
 
 @router.get(
@@ -71,27 +62,26 @@ def list_alerts(session: Session = Depends(get_session), limit: int = 100) -> li
 
 
 @router.post(
-    "/alerts/{alert_id}/restore",
+    "/detections/{detection_id}/restore",
     response_model=RestoreOut,
     dependencies=[Depends(require_operator)],
 )
-def restore_from_alert(
-    alert_id: int,
+def restore_from_detection(
+    detection_id: int,
     session: Session = Depends(get_session),
     settings: Settings = Depends(get_settings),
     signer: CommandSigner | None = Depends(get_signer),
     vault=Depends(get_vault),
 ) -> RestoreOut:
-    """Restore the files the endpoint wrote from this alert's evidence window on, from the vault."""
-    alert = session.get(Alert, alert_id)
-    if alert is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="alert not found")
+    """Restore the files the endpoint wrote from this detection's evidence window on."""
+    detection = session.get(Detection, detection_id)
+    if detection is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="detection not found")
     if vault is None or signer is None:
         missing = "vault (REVENANT_VAULT_URL)" if vault is None else "command-signing key"
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=f"no {missing} configured"
         )
-    detection = session.get(Detection, alert.detection_id)
     incident, job = control_unit.restore_from_detection(session, signer, settings, vault, detection)
     statuses = [f.status for f in job.files]
     return RestoreOut(

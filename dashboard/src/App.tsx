@@ -18,9 +18,12 @@ import {
   type IncidentDetail,
   type Mode,
   type OperationalMetrics,
+  type SessionInfo,
 } from './api'
 import { NAV, Sidebar, TopBar, labelOf, type Page } from './components/Shell'
 import { PageTitle } from './components/Widget'
+import { Accounts } from './components/pages/Accounts'
+import { Enrollment } from './components/pages/Enrollment'
 import { DashboardSecurity } from './components/pages/DashboardSecurity'
 import { DashboardStatus } from './components/pages/DashboardStatus'
 import { DashboardTelemetry } from './components/pages/DashboardTelemetry'
@@ -53,7 +56,7 @@ function readCollapsed(): boolean {
   }
 }
 
-export default function App() {
+export default function App({ session, onSignOut }: { session: SessionInfo; onSignOut: () => void }) {
   const [page, setPage] = useState<Page>(pageFromHash)
   const [collapsed, setCollapsed] = useState(readCollapsed)
   const [connection, setConnection] = useState<Connection>('connecting')
@@ -169,14 +172,13 @@ export default function App() {
           connection={connection}
           pending={pending}
           alerts={alerts}
-          onTokenChange={refresh}
-          operatorAuth={config ? config.system.operator_auth_enabled : null}
+          onSignOut={onSignOut}
+          authRequired={session.auth_required}
         />
         <main className="fx-content ap">
           {connection === 'offline' && (
             <div className="fx-banner-bad" role="alert">
-              The backend is unreachable or refused the operator token. Check that it is running, or set
-              the token in the administrator menu (top right).
+              The backend is unreachable. Check that it is running on the laptop.
             </div>
           )}
           {page === 'dash-status' && (
@@ -251,6 +253,13 @@ export default function App() {
             <>
               <PageTitle title="Diagnostics" />
               <Tools config={config} metrics={metrics} onRefresh={refresh} refreshing={refreshing} />
+            </>
+          )}
+          {page === 'sys-accounts' && (
+            <>
+              <PageTitle title="Endpoints" sub="enroll a protected PC, and manage its sign-in" />
+              <Enrollment fromHost={session.from_host} tick={tick} />
+              <Accounts endpoints={endpoints} fromHost={session.from_host} tick={tick} />
             </>
           )}
         </main>

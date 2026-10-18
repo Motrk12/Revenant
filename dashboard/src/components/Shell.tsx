@@ -2,7 +2,7 @@
  *  left and a top bar with the breadcrumb, a menu search, the notification bell, the response mode,
  *  the link state and the administrator menu. */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { operatorToken, type Alert, type Incident, type Mode } from '../api'
+import type { Alert, Incident, Mode } from '../api'
 import { Icon } from './Icons'
 import { Led, severityLevel } from './Appliance'
 import { ago } from './Widget'
@@ -26,6 +26,7 @@ export type Page =
   | 'log-audit'
   | 'sys-status'
   | 'sys-diagnostics'
+  | 'sys-accounts'
 
 export interface NavGroup {
   id: string
@@ -105,6 +106,7 @@ export const NAV: NavGroup[] = [
     items: [
       { id: 'sys-status', label: 'Status' },
       { id: 'sys-diagnostics', label: 'Diagnostics' },
+      { id: 'sys-accounts', label: 'Endpoint accounts' },
     ],
   },
 ]
@@ -220,8 +222,8 @@ export function TopBar({
   connection,
   pending,
   alerts,
-  onTokenChange,
-  operatorAuth,
+  onSignOut,
+  authRequired,
 }: {
   page: Page
   onNavigate: (p: Page) => void
@@ -230,8 +232,8 @@ export function TopBar({
   connection: 'connecting' | 'online' | 'offline'
   pending: Incident[]
   alerts: Alert[]
-  onTokenChange: () => void
-  operatorAuth: boolean | null
+  onSignOut: () => void
+  authRequired: boolean
 }) {
   const [query, setQuery] = useState('')
   const [bellOpen, setBellOpen] = useState(false)
@@ -350,69 +352,40 @@ export function TopBar({
           <Icon.user />
           <span>admin</span>
         </button>
-        {userOpen && <AdminMenu operatorAuth={operatorAuth} onTokenChange={onTokenChange} onClose={() => setUserOpen(false)} />}
+        {userOpen && <AdminMenu authRequired={authRequired} onSignOut={onSignOut} onClose={() => setUserOpen(false)} />}
       </div>
     </header>
   )
 }
 
 function AdminMenu({
-  operatorAuth,
-  onTokenChange,
+  authRequired,
+  onSignOut,
   onClose,
 }: {
-  operatorAuth: boolean | null
-  onTokenChange: () => void
+  authRequired: boolean
+  onSignOut: () => void
   onClose: () => void
 }) {
-  const [draft, setDraft] = useState('')
-  const hasToken = operatorToken.get() !== ''
   return (
     <div className="fx-pop fx-admin">
-      <div className="fx-pop-head">Operator session</div>
+      <div className="fx-pop-head">Network admin</div>
       <div className="fx-admin-row">
-        <span className="fx-pop-dim">backend requires a token</span>
-        <span>{operatorAuth === null ? '—' : operatorAuth ? 'yes' : 'no (open)'}</span>
+        <span className="fx-pop-dim">sign-in</span>
+        <span>{authRequired ? 'operator token' : 'off (no operator token set)'}</span>
       </div>
-      <div className="fx-admin-row">
-        <span className="fx-pop-dim">token in this browser</span>
-        <span>{hasToken ? 'set' : 'none'}</span>
-      </div>
-      <form
-        className="fx-admin-form"
-        onSubmit={(e) => {
-          e.preventDefault()
-          operatorToken.set(draft.trim())
-          setDraft('')
-          onTokenChange()
-          onClose()
-        }}
-      >
-        <input
-          type="password"
-          placeholder="operator token"
-          aria-label="Operator token"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          autoComplete="off"
-        />
-        <button className="ap-btn ap-btn-primary" type="submit" disabled={!draft.trim()}>
-          Save
-        </button>
-      </form>
-      {hasToken && (
+      {authRequired && (
         <button
           className="ap-btn"
           onClick={() => {
-            operatorToken.set('')
-            onTokenChange()
             onClose()
+            onSignOut()
           }}
         >
-          Forget token
+          Sign out
         </button>
       )}
-      <p className="fx-pop-note">Kept in this browser only and sent as X-Operator-Token.</p>
+      <p className="fx-pop-note">Endpoint accounts: System → Endpoint accounts, on the laptop itself.</p>
     </div>
   )
 }

@@ -4,14 +4,17 @@ agent-identity middleware, and the agent/dashboard/WebSocket routers into one Fa
 from pathlib import Path
 
 from fastapi import FastAPI, Response, status
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
 from revenant_backend import db
 from revenant_backend.config import Settings, get_settings
 from revenant_backend.inference_host import InferenceHost
-from revenant_backend.routers import agent, dashboard, monitor, ws
+from revenant_backend.routers import agent, auth, dashboard, enroll, monitor, ws
+from revenant_backend.security.enrollment import EnrollmentCodes
 from revenant_backend.security.mtls import AgentIdentityMiddleware
+from revenant_backend.security.operator_auth import LoginThrottle, SessionStore
 from revenant_backend.security.signing import CommandSigner
 from revenant_backend.services.runtime import Runtime
 from revenant_backend.vault_client import VaultClient
@@ -43,6 +46,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.runtime = Runtime()
     app.state.inference_host = InferenceHost(settings.artifacts_dir)
     app.state.signer = _load_signer(settings)
+    app.state.sessions = SessionStore(settings.session_hours * 3600)
+    app.state.login_throttle = LoginThrottle()
+    app.state.enrollment_codes = EnrollmentCodes(ttl_seconds=settings.enroll_minutes * 60)
     app.state.vault = (
         VaultClient(settings.vault_url, settings.vault_backend_token)
         if settings.vault_url
@@ -51,6 +57,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.add_middleware(AgentIdentityMiddleware, settings=settings)
     app.include_router(agent.router)
+    app.include_router(auth.router)
+    app.include_router(enroll.router)
     app.include_router(dashboard.router)
     app.include_router(monitor.router)
     app.include_router(ws.router)
@@ -61,6 +69,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return {"service": "backend", "status": "ok", "database": "ok"}
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
         return {"service": "backend", "status": "degraded", "database": "unavailable"}
+
+    # The agent program, zipped and free of secrets, so a new endpoint can download it from the
+    # sign-in page instead of a USB stick. The secrets come separately, through enrollment.
+    download = settings.agent_download_path
+    if download is not None and Path(download).exists():
+        @app.get("/download/revenant-agent.zip")
+        def agent_download() -> FileResponse:
+            return FileResponse(
+                str(download), media_type="application/zip", filename="revenant-agent.zip"
+            )
 
     # Serve the built operator dashboard at "/" when it exists, so the console is reachable by IP.
     # Mounted last so it never shadows the API or health routes.
