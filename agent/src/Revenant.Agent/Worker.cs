@@ -30,6 +30,9 @@ public sealed class Worker(
     private readonly List<FileSystemWatcher> _watchers = [];
     private readonly BehaviourSequence _behaviour = new();
 
+    // Who did the writing: every process's write counter over the behaviour model's window.
+    private readonly WriteAttribution _writes = new(TimeSpan.FromSeconds(BehaviourSequence.Length), Environment.ProcessId);
+
     // Windows often raises two Changed events for one save. Counting both would double the blocks
     // the behaviour model sees and push a duplicate vault version, so identical content seen again
     // for the same path within this interval is ignored.
@@ -214,13 +217,37 @@ public sealed class Worker(
             });
         }
 
+        // Sampled every cycle, writes or not, so the window always has a baseline to measure from.
+        try
+        {
+            _writes.Add(DateTimeOffset.UtcNow, ProcessIo.Snapshot());
+        }
+        catch (Exception ex)
+        {
+            logger.LogDebug(ex, "process write counters unavailable this cycle");
+        }
+
         // Sent every cycle while any of the last 30 seconds saw writes, so an attack is seen at several
-        // positions in the window as it slides, not only in the batch where it began.
+        // positions in the window as it slides, not only in the batch where it began. It names the
+        // process that wrote the most in that span: the one the backend stops if the score is high.
         _behaviour.Add(changes);
         var sequence = _behaviour.Snapshot(DateTimeOffset.UtcNow);
         if (sequence is not null)
         {
-            batch.Features.Add(new FeatureSample { Kind = "behaviour", Values = sequence });
+            var suspect = _writes.Suspect();
+            batch.Features.Add(new FeatureSample
+            {
+                Kind = "behaviour",
+                Values = sequence,
+                Suspect = suspect is null ? null : new SuspectProcessDto
+                {
+                    Pid = suspect.Pid,
+                    Image = suspect.Image,
+                    Path = suspect.Path,
+                    StartedAt = suspect.StartedAt,
+                    WriteBytes = suspect.WriteBytes,
+                },
+            });
         }
 
         if (batch.Events.Count == 0 && batch.Features.Count == 0)

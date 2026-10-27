@@ -134,6 +134,83 @@ def test_behaviour_detection_restores_everything_written_in_its_window(
     assert session.scalars(select(RecoveryJob)).one().total_files == 2
 
 
+RANSOM_WINDOW = [[5.0, 13.0, 0.95, 0.9]] * 30
+
+
+def _commands(session, kind):
+    from revenant_backend.models import Command
+
+    return session.scalars(select(Command).where(Command.kind == kind)).all()
+
+
+def test_the_process_that_wrote_the_most_is_stopped_not_the_newest_one(
+    client, session, agent_headers
+):
+    # The encryptor started batches ago; the only process start in this batch is a Windows helper,
+    # which the old rule would have killed.
+    batch = {
+        "hostname": "PC-01",
+        "events": [{"type": "process", "payload": {"image": "backgroundTaskHost.exe", "pid": 11468}}],
+        "features": [{
+            "kind": "behaviour",
+            "values": RANSOM_WINDOW,
+            "suspect": {
+                "pid": 4821,
+                "image": "encryptor.exe",
+                "path": "C:/Users/me/Downloads/encryptor.exe",
+                "started_at": "2026-10-16T15:00:40+00:00",
+                "write_bytes": 52_428_800,
+            },
+        }],
+    }
+    assert client.post("/api/v1/events", headers=agent_headers, json=batch).status_code == 200
+
+    [terminate] = _commands(session, "terminate")
+    assert terminate.target == "pid:4821"
+    assert terminate.args["image"] == "encryptor.exe"
+    assert terminate.args["started_at"].startswith("2026-10-16T15:00:40")
+    # The PID-reuse guard travels inside the signature, so it cannot be stripped in transit.
+    import base64
+    import json
+
+    assert json.loads(base64.b64decode(terminate.signed_payload))["args"] == terminate.args
+    [quarantine] = _commands(session, "quarantine")
+    assert quarantine.target == "C:/Users/me/Downloads/encryptor.exe"
+    assert all("11468" not in c.target for c in _commands(session, "terminate"))
+
+
+def test_without_a_suspect_the_newest_process_in_the_batch_is_still_used(
+    client, session, agent_headers
+):
+    # An agent from before write attribution sends no suspect; behaviour is as before.
+    batch = {
+        "hostname": "PC-01",
+        "events": [{"type": "process", "payload": {"image": "evil.exe", "pid": 77}}],
+        "features": [{"kind": "behaviour", "values": RANSOM_WINDOW}],
+    }
+    assert client.post("/api/v1/events", headers=agent_headers, json=batch).status_code == 200
+    [terminate] = _commands(session, "terminate")
+    assert terminate.target == "pid:77" and terminate.args == {"image": "evil.exe"}
+
+
+def test_a_critical_process_named_as_the_writer_is_never_killed(client, session, agent_headers):
+    from revenant_backend.models import Action
+
+    batch = {
+        "hostname": "PC-01",
+        "events": [],
+        "features": [{
+            "kind": "behaviour",
+            "values": RANSOM_WINDOW,
+            "suspect": {"pid": 1200, "image": "svchost.exe", "write_bytes": 1_000_000},
+        }],
+    }
+    assert client.post("/api/v1/events", headers=agent_headers, json=batch).status_code == 200
+    assert _commands(session, "terminate") == []
+    kinds = [a.kind for a in session.scalars(select(Action)).all()]
+    assert "skip_terminate_critical" in kinds
+
+
 def test_high_entropy_versions_in_the_window_are_suspect(session, client, agent_headers):
     from revenant_backend.services.ingest import _recently_changed
 

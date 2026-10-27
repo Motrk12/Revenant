@@ -24,6 +24,20 @@ class EventIn(BaseModel):
     payload: dict[str, Any] = Field(default_factory=dict)
 
 
+class SuspectProcessIn(BaseModel):
+    """The process the agent saw write the most during a behaviour sample's window.
+
+    Windows' file watcher never says which process wrote a file, so the agent samples every
+    process's write counter instead; this is the process the control unit stops.
+    """
+
+    pid: int = Field(ge=1)
+    image: str = Field(min_length=1, max_length=260)
+    path: str | None = Field(default=None, max_length=1024)
+    started_at: datetime | None = None
+    write_bytes: int = Field(default=0, ge=0)
+
+
 class FeatureSampleIn(BaseModel):
     """A feature vector (or a sequence of them) for one model to classify."""
 
@@ -33,6 +47,8 @@ class FeatureSampleIn(BaseModel):
     technique_hint: str | None = None
     # For a network flow: the offending source IP, so the control unit can block it.
     source_ip: str | None = None
+    # For a behaviour sample: who did the writing (agents older than this send none).
+    suspect: SuspectProcessIn | None = None
 
 
 class EventBatchIn(BaseModel):

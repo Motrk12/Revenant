@@ -8,6 +8,18 @@ public sealed class FeatureSample
     [JsonPropertyName("kind")] public string Kind { get; set; } = "";
     [JsonPropertyName("values")] public object Values { get; set; } = Array.Empty<double>();
     [JsonPropertyName("technique_hint")] public string? TechniqueHint { get; set; }
+
+    /// <summary>Behaviour samples: the process that wrote the most during the sample's window.</summary>
+    [JsonPropertyName("suspect")] public SuspectProcessDto? Suspect { get; set; }
+}
+
+public sealed class SuspectProcessDto
+{
+    [JsonPropertyName("pid")] public int Pid { get; set; }
+    [JsonPropertyName("image")] public string Image { get; set; } = "";
+    [JsonPropertyName("path")] public string? Path { get; set; }
+    [JsonPropertyName("started_at")] public DateTimeOffset? StartedAt { get; set; }
+    [JsonPropertyName("write_bytes")] public ulong WriteBytes { get; set; }
 }
 
 public sealed class AgentEvent

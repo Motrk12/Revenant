@@ -1,0 +1,155 @@
+using System.Text.Json;
+using Revenant.Agent.Execution;
+using Revenant.Agent.Monitoring;
+using Xunit;
+
+namespace Revenant.Agent.Tests;
+
+public class WriteAttributionTests
+{
+    private const int Self = 900;
+    private static readonly DateTimeOffset T0 = DateTimeOffset.FromUnixTimeSeconds(1_760_000_000);
+    private static readonly DateTimeOffset EarlyStart = T0.AddHours(-2);
+
+    private static ProcessWriteSample P(int pid, string image, ulong written, DateTimeOffset? started = null) =>
+        new(pid, image, $"C:/Users/me/{image}", started ?? EarlyStart, written);
+
+    private static WriteAttribution Window() => new(TimeSpan.FromSeconds(30), Self);
+
+    [Fact]
+    public void NamesTheProcessThatWroteTheMostInTheWindowNotTheNewestOne()
+    {
+        var w = Window();
+        w.Add(T0, [P(10, "encryptor.exe", 1_000), P(20, "dllhost.exe", 50_000)]);
+        // The encryptor writes 40 MB; a Windows helper that started a moment ago writes a little.
+        w.Add(T0.AddSeconds(5), [P(10, "encryptor.exe", 40_001_000), P(20, "dllhost.exe", 60_000),
+                                 P(30, "backgroundTaskHost.exe", 2_000, T0.AddSeconds(4))]);
+
+        var suspect = w.Suspect();
+        Assert.NotNull(suspect);
+        Assert.Equal(10, suspect!.Pid);
+        Assert.Equal("encryptor.exe", suspect.Image);
+        Assert.Equal(40_000_000UL, suspect.WriteBytes);
+    }
+
+    [Fact]
+    public void NeverNamesTheAgentItself()
+    {
+        // The agent uploads every changed file to the vault, so it is always a heavy writer.
+        var w = Window();
+        w.Add(T0, [P(Self, "Revenant.Agent.exe", 0), P(10, "encryptor.exe", 0)]);
+        w.Add(T0.AddSeconds(5), [P(Self, "Revenant.Agent.exe", 900_000_000), P(10, "encryptor.exe", 5_000)]);
+
+        Assert.Equal(10, w.Suspect()!.Pid);
+    }
+
+    [Fact]
+    public void AProcessStartedInsideTheWindowCountsEverythingItWrote()
+    {
+        var w = Window();
+        w.Add(T0, [P(10, "notepad.exe", 100)]);
+        w.Add(T0.AddSeconds(5), [P(10, "notepad.exe", 200), P(40, "encryptor.exe", 3_000_000, T0.AddSeconds(2))]);
+
+        var suspect = w.Suspect()!;
+        Assert.Equal(40, suspect.Pid);
+        Assert.Equal(3_000_000UL, suspect.WriteBytes);
+    }
+
+    [Fact]
+    public void AReusedPidIsNotCreditedWithTheOldProcessesBaseline()
+    {
+        // pid 10 was notepad at the baseline; now it is a new process that has written 500 bytes.
+        var w = Window();
+        w.Add(T0, [P(10, "notepad.exe", 90_000_000)]);
+        w.Add(T0.AddSeconds(5), [P(10, "encryptor.exe", 500, T0.AddSeconds(3))]);
+
+        var suspect = w.Suspect()!;
+        Assert.Equal("encryptor.exe", suspect.Image);
+        Assert.Equal(500UL, suspect.WriteBytes);
+    }
+
+    [Fact]
+    public void MeasuresFromTheWindowStartAndForgetsOlderSnapshots()
+    {
+        var w = Window();
+        w.Add(T0, [P(10, "backup.exe", 0), P(20, "encryptor.exe", 0)]);
+        w.Add(T0.AddSeconds(10), [P(10, "backup.exe", 80_000_000), P(20, "encryptor.exe", 0)]);   // a backup ran earlier
+        w.Add(T0.AddSeconds(45), [P(10, "backup.exe", 80_000_000), P(20, "encryptor.exe", 1_000)]);
+        w.Add(T0.AddSeconds(50), [P(10, "backup.exe", 80_000_000), P(20, "encryptor.exe", 9_000_000)]);
+
+        // The window is 20..50 s: the backup's writes at 10 s are outside it.
+        Assert.Equal(20, w.Suspect()!.Pid);
+    }
+
+    [Fact]
+    public void ReadsRealProcessesOnWindows()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return; // the SDK container is Linux: there is nothing to read there
+        }
+
+        var all = ProcessIo.Snapshot();
+        var me = Assert.Single(all, s => s.Pid == Environment.ProcessId);
+        Assert.False(string.IsNullOrEmpty(me.Path));
+        Assert.EndsWith(".exe", me.Image, StringComparison.OrdinalIgnoreCase);
+        Assert.NotNull(me.StartedAt);
+        Assert.True(all.Count > 10, $"only {all.Count} processes readable");
+    }
+
+    [Fact]
+    public void NeedsTwoSnapshotsAndSomeWritesToNameAnyone()
+    {
+        var w = Window();
+        Assert.Null(w.Suspect());
+        w.Add(T0, [P(10, "encryptor.exe", 5_000)]);
+        Assert.Null(w.Suspect());
+        w.Add(T0.AddSeconds(5), [P(10, "encryptor.exe", 5_000)]);
+        Assert.Null(w.Suspect()); // nobody wrote anything new
+    }
+}
+
+public class ProcessIdentityTests
+{
+    private static JsonElement Args(string json) => JsonDocument.Parse(json).RootElement.Clone();
+
+    private static readonly DateTimeOffset Started = DateTimeOffset.Parse("2026-10-16T15:00:40Z");
+
+    [Fact]
+    public void TheMeantProcessPasses()
+    {
+        var args = Args("""{"image":"encryptor.exe","started_at":"2026-10-16T15:00:40+00:00"}""");
+        Assert.Null(ProcessIdentity.Mismatch(args, "encryptor", Started.AddMilliseconds(300)));
+    }
+
+    [Fact]
+    public void APidNowHeldByAnotherProgramIsRefused()
+    {
+        var args = Args("""{"image":"encryptor.exe"}""");
+        Assert.Contains("notepad", ProcessIdentity.Mismatch(args, "notepad", Started));
+    }
+
+    [Fact]
+    public void TheSameNameStartedLaterIsRefused()
+    {
+        var args = Args("""{"image":"encryptor.exe","started_at":"2026-10-16T15:00:40+00:00"}""");
+        Assert.Contains("reused", ProcessIdentity.Mismatch(args, "encryptor", Started.AddMinutes(3)));
+    }
+
+    [Fact]
+    public void ACommandWithoutAGuardStillWorks()
+    {
+        Assert.Null(ProcessIdentity.Mismatch(default, "anything", null));
+        Assert.Null(ProcessIdentity.Mismatch(Args("{}"), "anything", null));
+    }
+
+    [Fact]
+    public void WindowsSystemFilesAreNeverQuarantined()
+    {
+        Assert.True(ProcessIdentity.IsSystemFile(@"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe", @"C:\Windows"));
+        Assert.True(ProcessIdentity.IsSystemFile(@"c:\windows\SYSTEM32\cmd.exe", @"C:\Windows\"));
+        Assert.False(ProcessIdentity.IsSystemFile(@"C:\Users\me\Downloads\encryptor.exe", @"C:\Windows"));
+        Assert.False(ProcessIdentity.IsSystemFile(@"C:\WindowsApps\x.exe", @"C:\Windows"));
+        Assert.False(ProcessIdentity.IsSystemFile("encryptor.exe", @"C:\Windows")); // a bare name: not a system path
+    }
+}

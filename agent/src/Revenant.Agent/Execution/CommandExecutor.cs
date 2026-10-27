@@ -28,7 +28,7 @@ public sealed class CommandExecutor(AgentOptions options, ILogger<CommandExecuto
         {
             return command.Kind switch
             {
-                "terminate" => Terminate(command.Target),
+                "terminate" => Terminate(command.Target, command.Args),
                 "quarantine" => Quarantine(command.Target),
                 "isolate" => Isolate(),
                 "delete" => Delete(command.Target),
@@ -44,7 +44,7 @@ public sealed class CommandExecutor(AgentOptions options, ILogger<CommandExecuto
         }
     }
 
-    private ExecutionResult Terminate(string target)
+    private ExecutionResult Terminate(string target, JsonElement args)
     {
         var pid = ParsePid(target);
         if (pid is null)
@@ -53,12 +53,35 @@ public sealed class CommandExecutor(AgentOptions options, ILogger<CommandExecuto
         }
 
         using var process = Process.GetProcessById(pid.Value);
+        var mismatch = ProcessIdentity.Mismatch(args, process.ProcessName, StartTime(process));
+        if (mismatch is not null)
+        {
+            return new ExecutionResult(false, $"refused: pid {pid} {mismatch}");
+        }
+
         process.Kill(entireProcessTree: true);
-        return new ExecutionResult(true, $"terminated pid {pid}");
+        return new ExecutionResult(true, $"terminated pid {pid} ({process.ProcessName})");
+    }
+
+    private static DateTimeOffset? StartTime(Process process)
+    {
+        try
+        {
+            return new DateTimeOffset(process.StartTime);
+        }
+        catch (Exception)
+        {
+            return null; // access denied or already exited: the name check still applies
+        }
     }
 
     private ExecutionResult Quarantine(string path)
     {
+        if (ProcessIdentity.IsSystemFile(path, Environment.GetFolderPath(Environment.SpecialFolder.Windows)))
+        {
+            return new ExecutionResult(false, $"refused: {path} is a Windows system file");
+        }
+
         var dir = Path.Combine(AppContext.BaseDirectory, "quarantine");
         Directory.CreateDirectory(dir);
         var dest = Path.Combine(dir, $"{Guid.NewGuid():N}_{Path.GetFileName(path)}");

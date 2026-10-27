@@ -149,7 +149,7 @@ def handle_detection(
     budget = [_rate_budget(session, settings, endpoint.id)]
     awaiting = [0]  # how many actions are held for a human
 
-    def act(action_kind: str, command_kind: str | None, target: str) -> None:
+    def act(action_kind: str, command_kind: str | None, target: str, args: dict | None = None) -> None:
         """Record an audit action and, unless this mode holds it for a human, issue its command."""
         needs_approval = policy.requires_approval(mode, action_kind)
         entry = audit.append_action(
@@ -171,7 +171,8 @@ def handle_detection(
             entry.result = "rate_limited"
             return
         command_service.issue_command(
-            session, signer, endpoint_id=endpoint.id, kind=command_kind, target=target, action=entry
+            session, signer, endpoint_id=endpoint.id, kind=command_kind, target=target, args=args,
+            action=entry,
         )
         budget[0] -= 1
         outcome.commands_issued += 1
@@ -183,8 +184,11 @@ def handle_detection(
         if image.lower() in settings.critical_processes:
             act(STEP_ALERT_CRITICAL, None, image)  # never auto-kill a critical process
         else:
-            act("terminate", "terminate", f"pid:{pid}" if pid is not None else image)
-            act("quarantine", "quarantine", image)
+            # Signed with the command, so the agent can refuse to kill a PID that now belongs to
+            # another program (Windows reuses PIDs).
+            guard = {k: target_process[k] for k in ("image", "started_at") if target_process.get(k)}
+            act("terminate", "terminate", f"pid:{pid}" if pid is not None else image, guard or None)
+            act("quarantine", "quarantine", str(target_process.get("path") or image))
 
     # 2) network intrusion: block the offending source IP, then isolate the PC.
     if detection.model_kind == "network":

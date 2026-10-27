@@ -36,6 +36,25 @@ def _extract_targets(events: list[Event]) -> tuple[dict | None, list[str]]:
     return process, files
 
 
+def _offender(sample, batch_process: dict | None) -> dict | None:
+    """The process to stop for a detection.
+
+    A behaviour sample names the process that wrote the most during its window: that is the
+    encryptor, even when it started several batches ago. Without one (an older agent, or another
+    model), fall back to the newest process start in this batch.
+    """
+    s = getattr(sample, "suspect", None)
+    if s is None:
+        return batch_process
+    return {
+        "image": s.image,
+        "pid": s.pid,
+        "path": s.path,
+        "started_at": s.started_at.isoformat() if s.started_at else None,
+        "write_bytes": s.write_bytes,
+    }
+
+
 def ingest_batch(
     session: Session,
     host: InferenceHost,
@@ -112,7 +131,7 @@ def ingest_batch(
             )
             control_unit.handle_detection(
                 session, runtime, signer, settings, endpoint, detection,
-                target_process=target_process, target_files=target_files,
+                target_process=_offender(sample, target_process), target_files=target_files,
                 source_ip=sample.source_ip, vault=vault,
                 notify=notifications.append, damaged_files=damaged, suspect_hashes=suspect,
             )
