@@ -5,6 +5,8 @@
  */
 import { useEffect, useState, type FormEvent } from 'react'
 import { auth, type EnrollInfo, type SessionInfo } from '../api'
+import { LogoMark } from './Logo'
+import { ThemeToggle } from './ThemeToggle'
 
 type As = 'admin' | 'endpoint'
 
@@ -47,12 +49,13 @@ export function Login({ onSignedIn }: { onSignedIn: (session: SessionInfo) => vo
       <div className="au-card">
         <div className="au-brand">
           <span className="au-mark" aria-hidden="true">
-            R
+            <LogoMark size={36} />
           </span>
           <span>
             <b>REVENANT</b>
             <small>Security Appliance</small>
           </span>
+          <ThemeToggle className="fx-icon-btn au-theme" />
         </div>
         <h1 className="au-title">Sign in</h1>
         <div className="au-tabs" role="tablist" aria-label="Sign in as">

@@ -10,9 +10,10 @@ from functools import cache
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
-from revenant_backend.deps import get_session
+from revenant_backend.config import Settings
+from revenant_backend.deps import get_session, get_settings
 from revenant_backend.models import (
     Detection,
     Endpoint,
@@ -25,6 +26,8 @@ from revenant_backend.schemas import (
     AccountIn,
     AccountOut,
     AdminLoginIn,
+    AssistantAskIn,
+    AssistantOut,
     EndpointLoginIn,
     EndpointOut,
     MyDetectionOut,
@@ -46,6 +49,7 @@ from revenant_backend.security.operator_auth import (
     token_matches,
 )
 from revenant_backend.security.passwords import hash_password, verify_password
+from revenant_backend.services import assistant
 
 router = APIRouter(prefix="/api/v1", tags=["auth"])
 
@@ -246,4 +250,50 @@ def my_endpoint(
             no_clean_version=statuses.get("no_clean_version", 0),
             pending=total - done - statuses.get("no_clean_version", 0),
         ),
+    )
+
+
+# --------------------------------------------------------------------------- incident assistant
+def _my_incident(session: Session, principal: Principal, incident_id: int) -> Incident:
+    incident = session.scalar(
+        select(Incident)
+        .where(Incident.id == incident_id)
+        .options(selectinload(Incident.actions), selectinload(Incident.recovery_jobs))
+    )
+    # Another endpoint's incident answers exactly like a missing one, so its existence can't be probed.
+    if incident is None or incident.endpoint_id != principal.endpoint_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="incident not found")
+    return incident
+
+
+@router.post("/my/assistant/incidents/{incident_id}/explain", response_model=AssistantOut)
+def explain_my_incident(
+    incident_id: int,
+    principal: Principal = Depends(require_endpoint_user),
+    session: Session = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> dict:
+    """The incident assistant for the protected PC's own user: a plain-English explanation.
+
+    The same assistant as the admin's, with the same guarantees: read-only, text-only, no tools, and
+    its answer never gates a decision. Scoped to this account's endpoint.
+    """
+    return assistant.respond(session, settings, _my_incident(session, principal, incident_id))
+
+
+@router.post("/my/assistant/incidents/{incident_id}/chat", response_model=AssistantOut)
+def chat_about_my_incident(
+    incident_id: int,
+    payload: AssistantAskIn,
+    principal: Principal = Depends(require_endpoint_user),
+    session: Session = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> dict:
+    """A follow-up question about one of this endpoint's incidents. Text only, like explain."""
+    return assistant.respond(
+        session,
+        settings,
+        _my_incident(session, principal, incident_id),
+        question=payload.question,
+        history=[turn.model_dump() for turn in payload.history],
     )

@@ -18,9 +18,19 @@ import { api, type AssistantReply, type AssistantTurn } from '../api'
 
 interface Props {
   incidentId: number
+  /** Which assistant routes to call: the admin's (any incident) by default, or an endpoint's own. */
+  explain?: (id: number) => Promise<AssistantReply>
+  askAbout?: (id: number, question: string, history: AssistantTurn[]) => Promise<AssistantReply>
+  /** What still works when the model is unavailable, shown with the unavailable notice. */
+  fallback?: string
 }
 
-export function IncidentAssistant({ incidentId }: Props) {
+export function IncidentAssistant({
+  incidentId,
+  explain: explainFn = api.explainIncident,
+  askAbout = api.askAboutIncident,
+  fallback = 'The incident timeline below is unaffected.',
+}: Props) {
   const [reply, setReply] = useState<AssistantReply | null>(null)
   const [history, setHistory] = useState<AssistantTurn[]>([])
   const [question, setQuestion] = useState('')
@@ -39,7 +49,7 @@ export function IncidentAssistant({ incidentId }: Props) {
     }
   }
 
-  const explain = () => run(() => api.explainIncident(incidentId))
+  const explain = () => run(() => explainFn(incidentId))
 
   const ask = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -48,7 +58,7 @@ export function IncidentAssistant({ incidentId }: Props) {
     setQuestion('')
     const sent: AssistantTurn[] = [...history, { role: 'user', content: asked }]
     await run(async () => {
-      const result = await api.askAboutIncident(incidentId, asked, history)
+      const result = await askAbout(incidentId, asked, history)
       setHistory(
         result.answer ? [...sent, { role: 'assistant', content: result.answer }] : sent,
       )
@@ -77,7 +87,7 @@ export function IncidentAssistant({ incidentId }: Props) {
 
       {reply && !reply.available && (
         <p className="muted" data-testid="assistant-unavailable" role="status">
-          Assistant unavailable: {reply.reason} The incident timeline below is unaffected.
+          Assistant unavailable: {reply.reason} {fallback}
         </p>
       )}
 

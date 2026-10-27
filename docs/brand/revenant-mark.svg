@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Revenant">
+  <path d="M14 8 H40 L50 18 V56 L44 50 L38 56 L32 50 L26 56 L20 50 L14 56 Z" fill="#2b8a6e"/>
+  <path d="M40 8 V18 H50 Z" fill="#ffffff" opacity="0.4"/>
+  <circle cx="26" cy="31" r="4" fill="#ffffff"/>
+  <circle cx="38" cy="31" r="4" fill="#ffffff"/>
+</svg>

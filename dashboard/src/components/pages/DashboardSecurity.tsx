@@ -4,7 +4,7 @@ import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAx
 import { api, type Alert, type Incident, type OperationalMetrics } from '../../api'
 import { Empty, Led, secs, severityLevel } from '../Appliance'
 import type { Page } from '../Shell'
-import { Donut, Kpi, Widget, WidgetGrid, ago, clock, pct, seriesColors, useApi, TIP } from '../Widget'
+import { Donut, Kpi, Widget, WidgetGrid, ago, clock, pct, useSeriesColors, useApi, TIP } from '../Widget'
 import { WindowSelect } from './DashboardStatus'
 
 const LATENCY_LABEL: Record<string, string> = {
@@ -30,7 +30,7 @@ export function DashboardSecurity({
   const [minutes, setMinutes] = useState(60)
   const timeline = useApi(() => api.timeline(minutes), [tick, minutes]).data
   const stats = useApi(() => api.threatStats(), [tick]).data
-  const colors = seriesColors()
+  const colors = useSeriesColors()
 
   const techniques = Object.entries(metrics?.detections.by_technique ?? {})
     .map(([technique, count]) => ({ technique, count }))

@@ -5,6 +5,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Alert, Incident, Mode } from '../api'
 import { Icon } from './Icons'
 import { Led, severityLevel } from './Appliance'
+import { LogoMark } from './Logo'
+import { ThemeToggle } from './ThemeToggle'
 import { ago } from './Widget'
 
 export type Page =
@@ -139,7 +141,7 @@ export function Sidebar({
     <aside className={`fx-side ${collapsed ? 'collapsed' : ''}`} aria-label="Main menu">
       <div className="fx-logo">
         <span className="fx-logo-mark" aria-hidden="true">
-          R
+          <LogoMark size={30} />
         </span>
         {!collapsed && (
           <span className="fx-logo-text">
@@ -312,6 +314,8 @@ export function TopBar({
       <span className="fx-top-item">
         <Led level={connection === 'online' ? 'ok' : connection === 'offline' ? 'bad' : 'warn'}>{connection}</Led>
       </span>
+
+      <ThemeToggle />
 
       <div className="fx-top-menu" ref={bellRef}>
         <button

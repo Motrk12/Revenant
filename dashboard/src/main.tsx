@@ -5,6 +5,9 @@ import './index.css'
 import './appliance.css'
 import './console.css'
 import './auth.css'
+import { initTheme } from './theme'
+
+initTheme()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

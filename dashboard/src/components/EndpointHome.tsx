@@ -1,11 +1,15 @@
 /** What an endpoint account sees: its own endpoint's status, detections, incidents and restores.
  *
- * The backend scopes every row to the account's endpoint (GET /api/v1/my/endpoint); no other
- * route is open to it. Refreshes every 10 s rather than over the admin's live-updates socket.
+ * The backend scopes every row to the account's endpoint (GET /api/v1/my/endpoint, and the incident
+ * assistant under /api/v1/my/assistant/); no other route is open to it. Refreshes every 10 s rather
+ * than over the admin's live-updates socket.
  */
 import { useEffect, useState } from 'react'
 import { auth, type MyEndpoint, type SessionInfo } from '../api'
 import { Empty, Led, Panel, endpointLevel, severityLevel, when } from './Appliance'
+import { IncidentAssistant } from './IncidentAssistant'
+import { LogoMark } from './Logo'
+import { ThemeToggle } from './ThemeToggle'
 import { ago } from './Widget'
 
 const REFRESH_MS = 10_000
@@ -13,6 +17,7 @@ const REFRESH_MS = 10_000
 export function EndpointHome({ session, onSignOut }: { session: SessionInfo; onSignOut: () => void }) {
   const [data, setData] = useState<MyEndpoint | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [explaining, setExplaining] = useState<number | null>(null)
 
   useEffect(() => {
     let live = true
@@ -37,14 +42,19 @@ export function EndpointHome({ session, onSignOut }: { session: SessionInfo; onS
 
   const ep = data?.endpoint
   const r = data?.recovery
+  const explained = data?.incidents.find((i) => i.id === explaining)
 
   return (
     <div className="au-endpoint ap">
       <header className="au-bar">
-        <span>
-          <b>REVENANT</b> · endpoint view
+        <span className="au-bar-brand">
+          <LogoMark size={22} />
+          <span>
+            <b>REVENANT</b> · endpoint view
+          </span>
         </span>
         <span className="au-bar-right">
+          <ThemeToggle className="fx-icon-btn" />
           <span className="mono">{session.username}</span>
           <button type="button" className="ap-btn" onClick={onSignOut}>
             Sign out
@@ -155,6 +165,7 @@ export function EndpointHome({ session, onSignOut }: { session: SessionInfo; onS
                   <th>Severity</th>
                   <th>State</th>
                   <th>Title</th>
+                  <th aria-label="Explain" />
                 </tr>
               </thead>
               <tbody>
@@ -166,6 +177,17 @@ export function EndpointHome({ session, onSignOut }: { session: SessionInfo; onS
                     </td>
                     <td>{i.state}</td>
                     <td>{i.title}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className="ap-btn"
+                        aria-pressed={explaining === i.id}
+                        aria-label={`Explain incident ${i.id}`}
+                        onClick={() => setExplaining(explaining === i.id ? null : i.id)}
+                      >
+                        {explaining === i.id ? 'Hide' : 'Explain'}
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -174,6 +196,17 @@ export function EndpointHome({ session, onSignOut }: { session: SessionInfo; onS
             <Empty>{data ? 'No incident has been opened for this endpoint.' : 'Loading…'}</Empty>
           )}
         </Panel>
+        {explained && (
+          <Panel title={`What happened in incident #${explained.id}`} sub={explained.title}>
+            <IncidentAssistant
+              key={explained.id}
+              incidentId={explained.id}
+              explain={auth.explainMyIncident}
+              askAbout={auth.askAboutMyIncident}
+              fallback="The incident list above is unaffected."
+            />
+          </Panel>
+        )}
       </main>
     </div>
   )

@@ -1,0 +1,435 @@
+/* Appliance console — the chrome of a router/firewall configuration page.
+ *
+ * Design rules (docs/planned-features.md, feature 3):
+ *   - fixed top banner + fixed left nav; content is bordered panels with title bars, not cards
+ *   - dense rows, 1px borders on everything, tabular figures so numbers and hashes line up
+ *   - status is a coloured dot PLUS a word, never colour alone (colour-blind readers, printing)
+ *   - light "appliance grey" by default because it screenshots better in the dissertation;
+ *     the dark theme is kept and follows the OS preference
+ */
+
+:root {
+  --ap-bg: #eceef1;
+  --ap-panel: #ffffff;
+  --ap-banner: #1f2a37;
+  --ap-banner-fg: #e7ebf0;
+  --ap-nav: #f4f6f8;
+  --ap-nav-active: #ffffff;
+  --ap-border: #c6ccd4;
+  --ap-border-soft: #dfe3e8;
+  --ap-text: #10151c;
+  --ap-muted: #5b6672;
+  --ap-accent: #1d4ed8;
+  --ap-row-alt: #f7f9fb;
+  --ap-head: #eef1f5;
+
+  --ap-ok: #137a35;
+  --ap-warn: #9a6400;
+  --ap-bad: #b3261e;
+  --ap-info: #1d4ed8;
+  --ap-idle: #7a8591;
+
+  --ap-mono: 'JetBrains Mono', 'Cascadia Mono', 'SF Mono', Consolas, 'Liberation Mono', monospace;
+}
+
+:root[data-theme='dark'] {
+  --ap-bg: #0d1117;
+  --ap-panel: #151b23;
+  --ap-banner: #080b0f;
+  --ap-banner-fg: #dfe5ec;
+  --ap-nav: #11161d;
+  --ap-nav-active: #151b23;
+  --ap-border: #2b333d;
+  --ap-border-soft: #222932;
+  --ap-text: #e3e8ee;
+  --ap-muted: #98a3b0;
+  --ap-accent: #5b8def;
+  --ap-row-alt: #121820;
+  --ap-head: #1a212a;
+
+  --ap-ok: #51c877;
+  --ap-warn: #d9a441;
+  --ap-bad: #f2695e;
+  --ap-info: #6f9bf2;
+  --ap-idle: #76818d;
+}
+
+.ap {
+  min-height: 100vh;
+  background: var(--ap-bg);
+  color: var(--ap-text);
+  font-family: ui-sans-serif, system-ui, 'Segoe UI', Roboto, Arial, sans-serif;
+  font-size: 13px;
+  display: grid;
+  grid-template-rows: auto 1fr;
+}
+
+/* ----------------------------------------------------------------- banner */
+.ap-banner {
+  background: var(--ap-banner);
+  color: var(--ap-banner-fg);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 14px;
+  height: 46px;
+  border-bottom: 1px solid #000;
+}
+.ap-brand {
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  font-size: 14px;
+}
+.ap-firmware {
+  font-family: var(--ap-mono);
+  font-size: 11px;
+  opacity: 0.72;
+}
+.ap-banner-spacer { flex: 1; }
+.ap-banner-item {
+  font-family: var(--ap-mono);
+  font-size: 11.5px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.ap-banner-item b { font-weight: 600; }
+
+/* ----------------------------------------------------------------- layout */
+.ap-body {
+  display: grid;
+  grid-template-columns: 196px 1fr;
+  min-height: 0;
+}
+.ap-nav {
+  background: var(--ap-nav);
+  border-right: 1px solid var(--ap-border);
+  padding: 8px 0 24px;
+  overflow-y: auto;
+}
+.ap-nav-group {
+  padding: 10px 12px 4px;
+  font-size: 10.5px;
+  letter-spacing: 0.9px;
+  text-transform: uppercase;
+  color: var(--ap-muted);
+  font-weight: 700;
+}
+.ap-nav button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-left: 3px solid transparent;
+  padding: 6px 12px 6px 18px;
+  font: inherit;
+  color: var(--ap-text);
+  cursor: pointer;
+}
+.ap-nav button:hover { background: var(--ap-row-alt); }
+.ap-nav button.active {
+  background: var(--ap-nav-active);
+  border-left-color: var(--ap-accent);
+  font-weight: 600;
+}
+.ap-main {
+  padding: 14px 14px 56px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* ----------------------------------------------------------------- panels */
+.ap-panel {
+  background: var(--ap-panel);
+  border: 1px solid var(--ap-border);
+  border-radius: 2px;
+}
+.ap-panel > header {
+  background: var(--ap-head);
+  border-bottom: 1px solid var(--ap-border);
+  padding: 6px 10px;
+  font-weight: 700;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ap-panel > header .ap-sub {
+  font-weight: 400;
+  color: var(--ap-muted);
+  font-size: 11.5px;
+}
+.ap-panel-body { padding: 10px; }
+.ap-panel-note {
+  padding: 8px 10px;
+  border-top: 1px solid var(--ap-border-soft);
+  color: var(--ap-muted);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+.ap-grid2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
+  gap: 14px;
+}
+
+/* ----------------------------------------------------------------- tables */
+.ap-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.ap-table th {
+  text-align: left;
+  background: var(--ap-head);
+  border-bottom: 1px solid var(--ap-border);
+  padding: 5px 8px;
+  font-size: 11px;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  color: var(--ap-muted);
+  white-space: nowrap;
+}
+.ap-table td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--ap-border-soft);
+  height: 24px;
+  vertical-align: middle;
+}
+.ap-table tbody tr:nth-child(even) { background: var(--ap-row-alt); }
+.ap-table .num,
+.ap-table .mono {
+  font-family: var(--ap-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
+}
+.ap-table .num { text-align: right; }
+.ap-table td.wrap { word-break: break-all; }
+.ap-empty {
+  padding: 14px 10px;
+  color: var(--ap-muted);
+  font-style: italic;
+}
+
+/* key/value rows, the "System Information" block every router has */
+.ap-kv {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.ap-kv th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--ap-muted);
+  padding: 4px 8px;
+  width: 46%;
+  border-bottom: 1px solid var(--ap-border-soft);
+  white-space: nowrap;
+}
+.ap-kv td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--ap-border-soft);
+  font-family: var(--ap-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
+}
+
+/* ----------------------------------------------------------------- status */
+.ap-led {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.ap-led::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ap-idle);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18) inset;
+  flex: none;
+}
+.ap-led-ok::before { background: var(--ap-ok); }
+.ap-led-warn::before { background: var(--ap-warn); }
+.ap-led-bad::before { background: var(--ap-bad); }
+.ap-led-info::before { background: var(--ap-info); }
+.ap-led-ok { color: var(--ap-ok); }
+.ap-led-warn { color: var(--ap-warn); }
+.ap-led-bad { color: var(--ap-bad); }
+
+.ap-tag {
+  display: inline-block;
+  border: 1px solid var(--ap-border);
+  border-radius: 2px;
+  padding: 0 5px;
+  font-family: var(--ap-mono);
+  font-size: 10.5px;
+  line-height: 16px;
+  color: var(--ap-muted);
+}
+.ap-tag-auto { border-color: var(--ap-ok); color: var(--ap-ok); }
+.ap-tag-held { border-color: var(--ap-warn); color: var(--ap-warn); }
+
+/* ----------------------------------------------------------------- forms */
+.ap-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 0;
+}
+.ap-field > label {
+  width: 170px;
+  color: var(--ap-muted);
+  flex: none;
+}
+.ap-radio {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ap-radio button {
+  font: inherit;
+  padding: 3px 10px;
+  border: 1px solid var(--ap-border);
+  background: var(--ap-panel);
+  color: var(--ap-text);
+  border-radius: 2px;
+  cursor: pointer;
+}
+.ap-radio button.staged {
+  border-color: var(--ap-warn);
+  box-shadow: inset 0 0 0 1px var(--ap-warn);
+  font-weight: 600;
+}
+.ap-radio button.current {
+  border-color: var(--ap-accent);
+  background: var(--ap-accent);
+  color: #fff;
+  font-weight: 600;
+}
+.ap-help {
+  color: var(--ap-muted);
+  font-size: 11.5px;
+  padding: 2px 0 6px 180px;
+  line-height: 1.45;
+}
+
+.ap-btn {
+  font: inherit;
+  padding: 4px 12px;
+  border: 1px solid var(--ap-border);
+  background: var(--ap-panel);
+  color: var(--ap-text);
+  border-radius: 2px;
+  cursor: pointer;
+}
+.ap-btn:disabled { opacity: 0.45; cursor: default; }
+.ap-btn-primary {
+  background: var(--ap-accent);
+  border-color: var(--ap-accent);
+  color: #fff;
+  font-weight: 600;
+}
+.ap-btn-danger { border-color: var(--ap-bad); color: var(--ap-bad); }
+
+/* the pending-changes bar every appliance has: nothing applies on keystroke */
+/* Fixed, not sticky: a pending-changes bar is useless if you have to scroll to find it, and
+   sticky does not pin reliably inside this grid when the page itself is the scroll container. */
+.ap-applybar {
+  position: fixed;
+  left: 196px;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  background: var(--ap-panel);
+  border: 1px solid var(--ap-warn);
+  border-left-width: 4px;
+  border-radius: 2px;
+  padding: 8px 10px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.1);
+}
+.ap-applybar .ap-changes {
+  flex: 1;
+  font-size: 12px;
+}
+.ap-applybar code {
+  font-family: var(--ap-mono);
+  font-size: 11.5px;
+}
+
+.ap-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ap-toolbar input[type='text'] {
+  font: inherit;
+  font-family: var(--ap-mono);
+  padding: 3px 7px;
+  border: 1px solid var(--ap-border);
+  background: var(--ap-panel);
+  color: var(--ap-text);
+  border-radius: 2px;
+  min-width: 190px;
+}
+.ap-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ap-muted);
+}
+
+.ap-split {
+  display: grid;
+  grid-template-columns: minmax(230px, 300px) 1fr;
+  gap: 14px;
+  align-items: start;
+}
+.ap-list { list-style: none; margin: 0; padding: 0; }
+.ap-list li { border-bottom: 1px solid var(--ap-border-soft); }
+.ap-list button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-left: 3px solid transparent;
+  padding: 6px 9px;
+  font: inherit;
+  color: var(--ap-text);
+  cursor: pointer;
+}
+.ap-list button:hover { background: var(--ap-row-alt); }
+.ap-list button.active {
+  background: var(--ap-row-alt);
+  border-left-color: var(--ap-accent);
+  font-weight: 600;
+}
+
+@media (max-width: 860px) {
+  .ap-body { grid-template-columns: 1fr; }
+  .ap-nav {
+    display: flex;
+    flex-wrap: wrap;
+    border-right: 0;
+    border-bottom: 1px solid var(--ap-border);
+    padding: 4px;
+  }
+  .ap-nav-group { display: none; }
+  .ap-nav button { width: auto; border-left: 0; border-bottom: 3px solid transparent; }
+  .ap-nav button.active { border-left: 0; border-bottom-color: var(--ap-accent); }
+  .ap-split { grid-template-columns: 1fr; }
+  .ap-applybar { left: 0; }
+  .ap-field { flex-direction: column; align-items: flex-start; gap: 4px; }
+  .ap-field > label { width: auto; }
+  .ap-help { padding-left: 0; }
+}

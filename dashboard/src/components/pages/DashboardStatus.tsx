@@ -24,7 +24,7 @@ import {
   bytes,
   clock,
   duration,
-  seriesColors,
+  useSeriesColors,
   useApi,
   TIP,
 } from '../Widget'
@@ -86,7 +86,7 @@ export function DashboardStatus({
   const timeline = useApi(() => api.timeline(minutes), [tick, minutes]).data
   const threats = useApi(() => api.threatStats(), [tick]).data
   const commands = useApi(() => api.commandLog({ limit: 200 }), [tick]).data
-  const colors = seriesColors()
+  const colors = useSeriesColors()
 
   const bySeverity = ['critical', 'high', 'medium', 'low'].map((s) => ({
     name: s,
@@ -409,7 +409,7 @@ function Topology({ config, endpoints }: { config: AppConfig | null; endpoints: 
       )}
       <Node
         x={210}
-        title="LAPTOP · AUTHORITY"
+        title="SERVER · AUTHORITY"
         lines={[`backend v${sys?.version ?? '—'}`, sys ? `${sys.models_loaded.length} models · db ${sys.database_ok ? 'ok' : 'down'}` : '']}
         level={sys ? (sys.database_ok ? 'ok' : 'bad') : 'idle'}
         state={sys ? (sys.database_ok ? 'online' : 'degraded') : '—'}

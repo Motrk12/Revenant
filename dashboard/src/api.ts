@@ -211,6 +211,11 @@ export const auth = {
     send<EndpointAccount>('POST', '/api/v1/accounts', { username, password, endpoint_id: endpointId }),
   deleteAccount: (id: number) => send<void>('DELETE', `/api/v1/accounts/${id}`),
   myEndpoint: () => getJson<MyEndpoint>('/api/v1/my/endpoint'),
+  // The incident assistant, scoped to this account's own endpoint (same text-only guarantees).
+  explainMyIncident: (id: number) =>
+    postJson<AssistantReply>(`/api/v1/my/assistant/incidents/${id}/explain`),
+  askAboutMyIncident: (id: number, question: string, history: AssistantTurn[] = []) =>
+    postJson<AssistantReply>(`/api/v1/my/assistant/incidents/${id}/chat`, { question, history }),
   enrollInfo: () => getJson<EnrollInfo>('/api/v1/enroll/info'),
   enrollCodes: () => getJson<EnrollCodeRow[]>('/api/v1/enroll/codes'),
   createEnrollCode: (name: string | null, label: string) =>

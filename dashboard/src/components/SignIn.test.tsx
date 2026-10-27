@@ -123,6 +123,42 @@ describe('endpoint page', () => {
     expect(await screen.findByText('Nothing has been detected on this endpoint.')).toBeTruthy()
     expect(screen.getByText('No file has needed restoring.')).toBeTruthy()
   })
+
+  it("explains one of the endpoint's own incidents through its own assistant route", async () => {
+    const fetchMock = vi.fn((path: string) =>
+      Promise.resolve(
+        path === '/api/v1/my/assistant/incidents/7/explain'
+          ? reply(200, {
+              incident_id: 7,
+              available: true,
+              answer: 'Your files were encrypted, the program was stopped and every file was restored.',
+              reason: '',
+              model: 'llama3.2:3b',
+              disclaimer: 'AI-generated explanation. It cannot take any action.',
+              context: {},
+            })
+          : reply(200, {
+              endpoint: pc,
+              detections: [],
+              incidents: [
+                { id: 7, severity: 'critical', state: 'resolved', title: 'Ransomware on documents', opened_at: new Date().toISOString(), resolved_at: null },
+              ],
+              recovery: { files_total: 8, restored: 8, hash_mismatch: 0, no_clean_version: 0, pending: 0 },
+            }),
+      ),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    render(<EndpointHome session={session({ role: 'endpoint', username: 'pc01' })} onSignOut={vi.fn()} />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Explain incident 7' }))
+    fireEvent.click(screen.getByTestId('explain-button'))
+
+    expect((await screen.findByTestId('assistant-answer')).textContent).toMatch(/every file was restored/)
+    expect(screen.getByTestId('ai-badge').textContent).toBe('AI-generated')
+    const paths = fetchMock.mock.calls.map(([p]) => p)
+    expect(paths).toContain('/api/v1/my/assistant/incidents/7/explain')
+    expect(paths.some((p) => p.startsWith('/api/v1/assistant/'))).toBe(false) // never the admin's route
+  })
 })
 
 describe('endpoint accounts', () => {

@@ -8,18 +8,16 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
 import { Icon } from './Icons'
 import type { Level } from './Appliance'
+import { useTheme } from '../theme'
 
 // Categorical series, fixed order, validated for colour-vision deficiency (light and dark).
 export const SERIES = {
   light: ['#2f6fb0', '#d9480f', '#1f9e89', '#8a5cc2'],
   dark: ['#4a86c5', '#e0622a', '#2aa48f', '#9373cf'],
 }
-export function seriesColors(): string[] {
-  const dark =
-    typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-color-scheme: dark)').matches
-  return dark ? SERIES.dark : SERIES.light
+/** The series palette for the active theme; re-renders the chart when the theme changes. */
+export function useSeriesColors(): string[] {
+  return useTheme() === 'dark' ? SERIES.dark : SERIES.light
 }
 
 export function Widget({

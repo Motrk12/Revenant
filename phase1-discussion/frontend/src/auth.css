@@ -1,0 +1,180 @@
+/* Sign-in screen, the endpoint's own page, and account management. Colours come from the console's
+   --ap-* / --fx-* variables, so light and dark follow the same prefers-color-scheme rules. */
+
+/* ----------------------------------------------------------------- sign-in */
+.au-screen {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+  background: var(--fx-side);
+  color: var(--ap-text);
+  font-family: ui-sans-serif, system-ui, 'Segoe UI', Roboto, Arial, sans-serif;
+  font-size: 13px;
+  box-sizing: border-box;
+}
+.au-card {
+  width: min(380px, 100%);
+  background: var(--ap-panel);
+  border: 1px solid var(--ap-border);
+  border-radius: 4px;
+  padding: 24px;
+  box-sizing: border-box;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+}
+.au-brand { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
+.au-brand b { display: block; letter-spacing: 0.08em; }
+.au-brand small { display: block; color: var(--ap-muted); }
+.au-theme { margin-left: auto; color: var(--ap-muted); }
+.au-mark {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+}
+.au-bar-brand { display: inline-flex; align-items: center; gap: 8px; }
+.au-title { margin: 0 0 14px; font-size: 18px; font-weight: 600; }
+.au-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border: 1px solid var(--ap-border);
+  border-radius: 3px;
+  overflow: hidden;
+  margin-bottom: 14px;
+}
+.au-tabs button {
+  font: inherit;
+  padding: 7px 8px;
+  border: 0;
+  background: var(--ap-head);
+  color: var(--ap-muted);
+  cursor: pointer;
+}
+.au-tabs button + button { border-left: 1px solid var(--ap-border); }
+.au-tabs button[aria-selected='true'] {
+  background: var(--ap-panel);
+  color: var(--ap-text);
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--fx-accent);
+}
+.au-form { display: grid; gap: 12px; }
+.au-hint { margin: 0; color: var(--ap-muted); }
+.au-form label,
+.au-account-form label {
+  display: grid;
+  gap: 4px;
+  font-weight: 600;
+}
+.au-form input,
+.au-account-form input,
+.au-account-form select {
+  font: inherit;
+  font-weight: 400;
+  padding: 7px 8px;
+  border: 1px solid var(--ap-border);
+  border-radius: 2px;
+  background: var(--ap-panel);
+  color: var(--ap-text);
+  min-width: 0;
+}
+.au-form input:focus-visible,
+.au-account-form input:focus-visible,
+.au-account-form select:focus-visible {
+  outline: 2px solid var(--fx-accent);
+  outline-offset: 0;
+}
+.au-submit { padding: 8px 12px; background: var(--fx-accent); border-color: var(--fx-accent); }
+.au-error {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--ap-bad);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ap-bad) 10%, var(--ap-panel));
+  color: var(--ap-text);
+}
+.au-notice {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--ap-ok);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ap-ok) 10%, var(--ap-panel));
+}
+
+/* ----------------------------------------------------------------- the endpoint's own page */
+.au-endpoint { grid-template-columns: minmax(0, 1fr); }
+.au-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 16px;
+  background: var(--fx-top);
+  color: var(--fx-top-fg);
+}
+.au-bar b { letter-spacing: 0.08em; }
+.au-bar-right { display: flex; align-items: center; gap: 10px; }
+.au-endpoint-body {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  width: min(1000px, 100%);
+  margin: 0 auto;
+  padding: 16px;
+  box-sizing: border-box;
+}
+.au-endpoint-body h1 { margin: 0; font-size: 20px; font-weight: 600; overflow-wrap: anywhere; }
+/* Grid children may shrink below their content, so wide tables scroll inside their panel instead
+   of pushing the whole page sideways on a phone. */
+.au-endpoint-body > *,
+.au-grid > * { min-width: 0; }
+.au-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 14px; }
+.au-endpoint-body .ap-table { width: 100%; }
+.au-endpoint-body .ap-panel-body { overflow-x: auto; }
+
+/* ----------------------------------------------------------------- account management */
+.au-account-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 12px;
+  align-items: end;
+}
+.fx-banner-warn {
+  background: color-mix(in srgb, var(--ap-warn) 12%, var(--ap-panel));
+  border: 1px solid var(--ap-warn);
+  color: var(--ap-text);
+  border-radius: 3px;
+  padding: 8px 12px;
+}
+
+/* ----------------------------------------------------------------- enrollment */
+.au-enroll {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--ap-border-soft);
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.au-enroll-head { font-weight: 600; }
+.au-download { background: var(--ap-panel); text-decoration: none; }
+.au-code {
+  margin-top: 14px;
+  padding: 12px;
+  border: 1px solid var(--ap-ok);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--ap-ok) 8%, var(--ap-panel));
+  display: grid;
+  gap: 8px;
+}
+.au-code p { margin: 0; }
+.au-code-cmd {
+  display: block;
+  padding: 10px 12px;
+  background: var(--fx-side);
+  color: var(--fx-side-fg);
+  border-radius: 3px;
+  font-family: var(--ap-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}

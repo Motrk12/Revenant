@@ -2,6 +2,7 @@
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from starlette.websockets import WebSocketDisconnect
 
 from revenant_backend.models import Detection, Endpoint, Incident
@@ -156,6 +157,40 @@ def test_deleting_an_account_signs_it_out_everywhere(laptop, remote, two_endpoin
 
 def test_the_admin_has_no_endpoint_page(laptop):
     assert _admin(laptop).get("/api/v1/my/endpoint").status_code == 403
+
+
+# ---- the incident assistant on the endpoint's own page
+def test_an_endpoint_account_can_ask_about_its_own_incidents_only(laptop, remote, session, two_endpoints):
+    mine, other = two_endpoints
+    own = Incident(endpoint_id=mine, severity="high", state="open", title="on DESKTOP-BF1QSE1")
+    session.add(own)
+    session.commit()
+    theirs = session.scalar(select(Incident).where(Incident.endpoint_id == other))
+    _create(_admin(laptop), mine)
+    remote.post("/api/v1/session/endpoint", json={"username": "pc01", "password": "correct horse"})
+
+    for suffix, kwargs in (("explain", {}), ("chat", {"json": {"question": "what happened?"}})):
+        ok = remote.post(f"/api/v1/my/assistant/incidents/{own.id}/{suffix}", **kwargs)
+        assert ok.status_code == 200, suffix
+        assert ok.json()["incident_id"] == own.id
+        assert ok.json()["context"]["endpoint"]["hostname"] == "DESKTOP-BF1QSE1"
+
+        # Another endpoint's incident is indistinguishable from one that does not exist.
+        hidden = remote.post(f"/api/v1/my/assistant/incidents/{theirs.id}/{suffix}", **kwargs)
+        missing = remote.post(f"/api/v1/my/assistant/incidents/9999/{suffix}", **kwargs)
+        assert hidden.status_code == missing.status_code == 404
+        assert hidden.json() == missing.json()
+
+    # The admin's assistant, which can explain any incident, stays closed to it.
+    assert remote.post(f"/api/v1/assistant/incidents/{own.id}/explain").status_code == 403
+
+
+def test_the_endpoint_assistant_needs_an_endpoint_sign_in(laptop, remote, session, two_endpoints):
+    _, other = two_endpoints
+    incident = session.scalar(select(Incident).where(Incident.endpoint_id == other))
+    path = f"/api/v1/my/assistant/incidents/{incident.id}/explain"
+    assert remote.post(path).status_code == 401
+    assert _admin(laptop).post(path).status_code == 403
 
 
 # ---- live updates and the open (no token) mode

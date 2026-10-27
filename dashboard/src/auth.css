@@ -25,16 +25,14 @@
 .au-brand { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
 .au-brand b { display: block; letter-spacing: 0.08em; }
 .au-brand small { display: block; color: var(--ap-muted); }
+.au-theme { margin-left: auto; color: var(--ap-muted); }
 .au-mark {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 4px;
-  background: var(--fx-accent);
-  color: #fff;
-  font-weight: 700;
+  width: 36px;
+  height: 36px;
 }
+.au-bar-brand { display: inline-flex; align-items: center; gap: 8px; }
 .au-title { margin: 0 0 14px; font-size: 18px; font-weight: 600; }
 .au-tabs {
   display: grid;

@@ -22,21 +22,19 @@
   --ap-bg: #e8ecef;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --fx-side: #10171d;
-    --fx-side-2: #16212a;
-    --fx-side-hover: #1d2a34;
-    --fx-side-fg: #b9c6cf;
-    --fx-side-dim: #74879a;
-    --fx-top: #141d24;
-    --fx-top-fg: #dfe7ec;
-    --fx-accent: #3aa585;
-    --fx-accent-soft: #18332b;
-    --fx-high: #ea7b46;
-    --ap-accent: #3aa585;
-    --ap-bg: #0c1116;
-  }
+:root[data-theme='dark'] {
+  --fx-side: #10171d;
+  --fx-side-2: #16212a;
+  --fx-side-hover: #1d2a34;
+  --fx-side-fg: #b9c6cf;
+  --fx-side-dim: #74879a;
+  --fx-top: #141d24;
+  --fx-top-fg: #dfe7ec;
+  --fx-accent: #3aa585;
+  --fx-accent-soft: #18332b;
+  --fx-high: #ea7b46;
+  --ap-accent: #3aa585;
+  --ap-bg: #0c1116;
 }
 
 body { background: var(--ap-bg); }
@@ -73,16 +71,12 @@ body { background: var(--ap-bg); }
   border-bottom: 1px solid #0b1116;
   flex: none;
 }
+.rv-mark { color: var(--fx-accent); flex: none; display: block; }
 .fx-logo-mark {
   width: 30px;
   height: 30px;
-  border-radius: 6px;
-  background: var(--fx-accent);
-  color: #fff;
-  font-weight: 800;
   display: grid;
   place-items: center;
-  font-size: 15px;
   flex: none;
 }
 .fx-logo-text { display: flex; flex-direction: column; line-height: 1.15; }

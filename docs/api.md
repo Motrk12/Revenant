@@ -74,8 +74,9 @@ address lock it out for 60 s (`429` with `Retry-After`).
 - **Network admin**: the operator token (`REVENANT_OPERATOR_TOKEN`; the launcher keeps it in
   `infra/.env` as `OPERATOR_TOKEN`). Sees every dashboard route below. Scripts may send the token
   as `X-Operator-Token` instead of signing in.
-- **Endpoint account**: a username and password the admin created. Sees `/api/v1/my/endpoint` only;
-  every other dashboard route answers `403`.
+- **Endpoint account**: a username and password the admin created. Sees `/api/v1/my/endpoint` and
+  the incident assistant for its own incidents (`/api/v1/my/assistant/...`) only; every other
+  dashboard route answers `403`.
 
 With no operator token configured the dashboard is open, as for local development; the launcher
 always configures one.
@@ -87,6 +88,8 @@ always configures one.
 | POST | `/api/v1/session/endpoint` | `{"username", "password"}` → sign in as an endpoint account. A wrong password and an unknown username give the same `401`. |
 | POST | `/api/v1/session/logout` | End this session. |
 | GET | `/api/v1/my/endpoint` | Endpoint accounts only: that endpoint's status, its last 50 detections and incidents, and its restore counts. |
+| POST | `/api/v1/my/assistant/incidents/{id}/explain` | Endpoint accounts only: the incident assistant's plain-English explanation of one of **its own** incidents. Same reply and guarantees as the admin's route (text only, no tools). Another endpoint's incident answers `404`, exactly like a missing one. |
+| POST | `/api/v1/my/assistant/incidents/{id}/chat` | Endpoint accounts only: `{"question", "history"}` → a follow-up question about one of its own incidents. Text only. |
 | GET | `/api/v1/accounts` | Admin: the endpoint accounts (never the passwords). |
 | POST | `/api/v1/accounts` | Admin, **from the laptop itself only**: `{"username", "password", "endpoint_id"}`. Usernames are 3–64 of `A-Z a-z 0-9 . _ -`; passwords at least 8 characters, stored as scrypt hashes. |
 | DELETE | `/api/v1/accounts/{id}` | Admin, from the laptop itself only. Also ends that account's sessions. |

@@ -32,28 +32,26 @@
   --ap-mono: 'JetBrains Mono', 'Cascadia Mono', 'SF Mono', Consolas, 'Liberation Mono', monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --ap-bg: #0d1117;
-    --ap-panel: #151b23;
-    --ap-banner: #080b0f;
-    --ap-banner-fg: #dfe5ec;
-    --ap-nav: #11161d;
-    --ap-nav-active: #151b23;
-    --ap-border: #2b333d;
-    --ap-border-soft: #222932;
-    --ap-text: #e3e8ee;
-    --ap-muted: #98a3b0;
-    --ap-accent: #5b8def;
-    --ap-row-alt: #121820;
-    --ap-head: #1a212a;
+:root[data-theme='dark'] {
+  --ap-bg: #0d1117;
+  --ap-panel: #151b23;
+  --ap-banner: #080b0f;
+  --ap-banner-fg: #dfe5ec;
+  --ap-nav: #11161d;
+  --ap-nav-active: #151b23;
+  --ap-border: #2b333d;
+  --ap-border-soft: #222932;
+  --ap-text: #e3e8ee;
+  --ap-muted: #98a3b0;
+  --ap-accent: #5b8def;
+  --ap-row-alt: #121820;
+  --ap-head: #1a212a;
 
-    --ap-ok: #51c877;
-    --ap-warn: #d9a441;
-    --ap-bad: #f2695e;
-    --ap-info: #6f9bf2;
-    --ap-idle: #76818d;
-  }
+  --ap-ok: #51c877;
+  --ap-warn: #d9a441;
+  --ap-bad: #f2695e;
+  --ap-info: #6f9bf2;
+  --ap-idle: #76818d;
 }
 
 .ap {

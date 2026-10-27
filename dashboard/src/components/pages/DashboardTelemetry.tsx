@@ -5,7 +5,7 @@ import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YA
 import { api, type EventRow } from '../../api'
 import { Empty } from '../Appliance'
 import type { Page } from '../Shell'
-import { BarCell, Donut, Widget, WidgetGrid, ago, clock, seriesColors, useApi, TIP } from '../Widget'
+import { BarCell, Donut, Widget, WidgetGrid, ago, clock, useSeriesColors, useApi, TIP } from '../Widget'
 import { WindowSelect } from './DashboardStatus'
 
 const SAMPLE = 1000
@@ -34,7 +34,7 @@ export function DashboardTelemetry({ tick, onNavigate }: { tick: number; onNavig
   const [minutes, setMinutes] = useState(60)
   const timeline = useApi(() => api.timeline(minutes), [tick, minutes]).data
   const events = useApi(() => api.events({ limit: SAMPLE }), [tick]).data ?? []
-  const colors = seriesColors()
+  const colors = useSeriesColors()
 
   const types = top(events, (e) => e.type, 6)
   const processes = top(events, (e) => (e.type === 'process' ? String(e.payload.image ?? '') : undefined))
