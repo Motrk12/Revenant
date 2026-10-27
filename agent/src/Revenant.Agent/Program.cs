@@ -30,6 +30,7 @@ builder.Services.AddSingleton<BackendClient>();
 builder.Services.AddSingleton<VaultClient>();
 builder.Services.AddSingleton<CommandExecutor>();
 builder.Services.AddSingleton<ProcessMonitor>();
+builder.Services.AddSingleton<NetworkMonitor>();
 
 // Load the backend's Ed25519 command-signing public key if it has been installed.
 builder.Services.AddSingleton(sp =>

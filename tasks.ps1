@@ -4,7 +4,7 @@
 #   powershell -ExecutionPolicy Bypass -File .\tasks.ps1 <target>
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('help', 'setup', 'run-backend', 'run-agent-api', 'run-dashboard', 'gen-certs', 'agent-bundle', 'test', 'test-docker', 'e2e', 'e2e-guardrails', 'train', 'eval', 'launcher', 'agent-download')]
+    [ValidateSet('help', 'setup', 'run-backend', 'run-agent-api', 'run-dashboard', 'gen-certs', 'agent-bundle', 'test', 'test-docker', 'e2e', 'e2e-guardrails', 'demo-dos', 'demo-portscan', 'train', 'eval', 'launcher', 'agent-download')]
     [string]$Task = 'help'
 )
 
@@ -24,6 +24,28 @@ function New-Secret {
     $bytes = New-Object byte[] 24
     [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
     -join ($bytes | ForEach-Object { $_.ToString('x2') })
+}
+
+function Invoke-NetworkDemo {
+    # Replay a recorded network-flow fixture at the local backend over mutual TLS, as the agent-pc01
+    # certificate, pausing between flows so a live audience watches each detection arrive. The
+    # commands it triggers queue for the agent-pc01 endpoint (no live agent), so this machine's own
+    # network is never isolated during the demo.
+    param([string]$Fixture)
+    $certs = Join-Path $PSScriptRoot 'infra\certs'
+    $fixturePath = Join-Path $PSScriptRoot "sim\fixtures\$Fixture"
+    foreach ($needed in @((Join-Path $certs 'agent\agent.crt'), $fixturePath)) {
+        if (-not (Test-Path $needed)) { throw "missing $needed - run gen-certs, and make sure Revenant.exe is running" }
+    }
+    $env:SANDBOX = '1'
+    Write-Host "Replaying $Fixture at https://127.0.0.1:8443 - watch the console's Incidents page." -ForegroundColor Cyan
+    Invoke-Checked $VenvPy @(
+        '-m', 'revenant_sim.flow_replayer', $fixturePath,
+        '--backend-url', 'https://127.0.0.1:8443',
+        '--cert', (Join-Path $certs 'agent\agent.crt'),
+        '--key', (Join-Path $certs 'agent\agent.key'),
+        '--ca', (Join-Path $certs 'ca\ca.crt'),
+        '--delay', '1.5')
 }
 
 function New-EnvFile {
@@ -119,6 +141,16 @@ switch ($Task) {
         # per-endpoint rate limit. Needs the backend only - no vault, so no token.
         $env:SANDBOX = '1'
         Invoke-Checked $VenvPy @('-m', 'revenant_sim.scenario', '--mode', 'guardrails')
+    }
+    'demo-dos' {
+        # Live demo: replay recorded CIC-IDS2017 DoS flows at the running backend so the network
+        # model classifies them and the console shows a DoS incident + signed response, in real
+        # time. Recorded feature vectors only, never live attack traffic. Needs Revenant.exe running.
+        Invoke-NetworkDemo 'dos_flows.json'
+    }
+    'demo-portscan' {
+        # Same, with a port-scan fixture: the model detects portscan (T1046) and blocks the source.
+        Invoke-NetworkDemo 'portscan_flows.json'
     }
     'train' {
         # Pass SMOKE=1 in the environment for synthetic data (no dataset downloads).

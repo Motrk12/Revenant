@@ -29,6 +29,11 @@ public static class AgentSettingsFile
             options.SandboxMode = on;
         }
 
+        if (agent["CaptureNetwork"] is JsonValue capture && capture.TryGetValue<bool>(out var watch))
+        {
+            options.CaptureNetwork = watch;
+        }
+
         if (agent["ProtectedFolders"] is JsonArray folders)
         {
             options.ProtectedFolders = folders.Select(Text).OfType<string>().ToArray();
@@ -47,6 +52,8 @@ public static class AgentSettingsFile
     });
 
     public static void SetSandboxMode(string path, bool sandbox) => Edit(path, agent => agent["SandboxMode"] = sandbox);
+
+    public static void SetCaptureNetwork(string path, bool capture) => Edit(path, agent => agent["CaptureNetwork"] = capture);
 
     public static void SetProtectedFolders(string path, IEnumerable<string> folders) =>
         Edit(path, agent => agent["ProtectedFolders"] = new JsonArray(folders.Select(f => (JsonNode?)JsonValue.Create(f)).ToArray()));

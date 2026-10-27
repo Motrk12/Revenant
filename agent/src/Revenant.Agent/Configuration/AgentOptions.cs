@@ -35,6 +35,13 @@ public sealed class AgentOptions
     /// <summary>When true, the agent only observes and never executes commands (safe dry-run).</summary>
     public bool SandboxMode { get; set; }
 
+    /// <summary>
+    /// When true, the agent captures this PC's own network flows and sends them to the model for
+    /// intrusion detection. Needs administrator rights (a raw socket); off by default. Captured
+    /// traffic never leaves the machine as traffic — only the model's numeric flow features do.
+    /// </summary>
+    public bool CaptureNetwork { get; set; }
+
     /// <summary>Directory where events are buffered to disk while the backend is unreachable.</summary>
     public string SpoolDirectory { get; set; } = "spool";
 }

@@ -22,6 +22,7 @@ public sealed class Worker(
     CommandExecutor executor,
     CommandVerification verification,
     ProcessMonitor processMonitor,
+    NetworkMonitor networkMonitor,
     ILogger<Worker> logger) : BackgroundService
 {
     private readonly AgentOptions _options = options.Value;
@@ -67,6 +68,7 @@ public sealed class Worker(
 
         StartFileWatchers();
         processMonitor.Start();
+        networkMonitor.Start();
 
         var interval = TimeSpan.FromSeconds(Math.Max(1, _options.BatchIntervalSeconds));
         using var timer = new PeriodicTimer(interval);
@@ -90,6 +92,8 @@ public sealed class Worker(
         {
             watcher.Dispose();
         }
+
+        networkMonitor.Dispose();
     }
 
     private void StartFileWatchers()
@@ -266,6 +270,13 @@ public sealed class Worker(
                     WriteBytes = suspect.WriteBytes,
                 },
             });
+        }
+
+        // Finished network flows the sensor captured this cycle: one network feature sample each, so
+        // the model classifies the PC's real traffic the same way it classifies the replayed fixtures.
+        foreach (var flowSample in networkMonitor.DrainCompleted())
+        {
+            batch.Features.Add(flowSample);
         }
 
         if (batch.Events.Count == 0 && batch.Features.Count == 0)

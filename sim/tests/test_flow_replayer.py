@@ -9,7 +9,7 @@ from revenant_sim import flow_replayer
 
 def test_shipped_fixtures_load_and_are_the_same_width():
     """Every fixture flow must carry the 83-feature CIC-IDS2017 vector the network model expects."""
-    for name in ("benign_flows", "portscan_flows"):
+    for name in ("benign_flows", "portscan_flows", "dos_flows"):
         flows = flow_replayer.load_fixture(flow_replayer.FIXTURES_DIR / f"{name}.json")
         assert flows, f"{name} is empty"
         widths = {len(flow["values"]) for flow in flows}
@@ -63,3 +63,18 @@ def test_replay_sends_the_recorded_source_ips_in_order():
     seen = []
     flow_replayer.replay(flows, lambda b: seen.append(b["features"][0]["source_ip"]))
     assert seen == recorded
+
+
+def test_the_dos_fixture_carries_the_dos_hint():
+    flows = flow_replayer.load_fixture(flow_replayer.FIXTURES_DIR / "dos_flows.json")
+    assert flows and all(f["technique_hint"] == "T1498" and f["label"] == "dos" for f in flows)
+
+
+def test_the_cli_refuses_without_the_sandbox_flag(tmp_path, monkeypatch):
+    monkeypatch.delenv("SANDBOX", raising=False)
+    fixture = tmp_path / "f.json"
+    fixture.write_text("[]", encoding="utf-8")
+    from revenant_sim.sandbox import SandboxViolation
+
+    with pytest.raises(SandboxViolation):
+        flow_replayer.main([str(fixture), "--cert", "c", "--key", "k", "--ca", "a"])

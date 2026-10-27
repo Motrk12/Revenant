@@ -59,6 +59,7 @@ internal sealed class MainForm : Form
     private readonly RadioButton _simulation = new() { AutoSize = true, Text = "Simulation", Margin = new Padding(0, S(4), 0, 0) };
     private readonly RadioButton _active = new() { AutoSize = true, Text = "Active", Margin = new Padding(0, S(4), 0, 0) };
     private readonly ListBox _folders = new() { Width = S(400), Height = S(64), IntegralHeight = false };
+    private readonly CheckBox _captureNetwork = new() { AutoSize = true, Text = "Watch network traffic for intrusions (needs admin)" };
     private readonly Button _startStop = Primary("Start protection");
     private readonly Label _busy = Hint("");
     private bool _loading;
@@ -339,6 +340,12 @@ internal sealed class MainForm : Form
         page.Controls.Add(Row(_folders, folderButtons));
         page.Controls.Add(Gap());
 
+        page.Controls.Add(Words("Network", 9.75f, FontStyle.Bold));
+        page.Controls.Add(_captureNetwork);
+        page.Controls.Add(Indented(Hint("Classifies this PC's own connections (port scans, floods, intrusions) with the network model. In Active mode a detected attack blocks the source and can isolate this PC.")));
+        _captureNetwork.CheckedChanged += (_, _) => ChangeCaptureNetwork(_captureNetwork.Checked);
+        page.Controls.Add(Gap());
+
         _startStop.Click += async (_, _) => await StartStopAsync();
         var console = Secondary("Open console");
         console.Click += (_, _) => OpenConsole();
@@ -360,6 +367,7 @@ internal sealed class MainForm : Form
         var settings = AgentSettingsFile.Read(_settingsPath);
         _simulation.Checked = settings.SandboxMode;
         _active.Checked = !settings.SandboxMode;
+        _captureNetwork.Checked = settings.CaptureNetwork;
         _folders.Items.Clear();
         foreach (var folder in settings.ProtectedFolders)
         {
@@ -490,6 +498,20 @@ internal sealed class MainForm : Form
         _ = Work("Applying the new mode…", () =>
         {
             AgentSettingsFile.SetSandboxMode(_settingsPath, sandbox);
+            _service.Restart();
+        });
+    }
+
+    private void ChangeCaptureNetwork(bool capture)
+    {
+        if (_loading || AgentSettingsFile.Read(_settingsPath).CaptureNetwork == capture)
+        {
+            return;
+        }
+
+        _ = Work(capture ? "Turning on network monitoring…" : "Turning off network monitoring…", () =>
+        {
+            AgentSettingsFile.SetCaptureNetwork(_settingsPath, capture);
             _service.Restart();
         });
     }

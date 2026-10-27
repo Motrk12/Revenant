@@ -79,6 +79,7 @@ public static class Enroller
                 VaultToken = result.VaultToken,
                 BatchIntervalSeconds = 5,
                 SandboxMode = true,
+                CaptureNetwork = true,  // watch the PC's own traffic for network attacks (needs the service's admin rights)
                 SpoolDirectory = "spool",
             },
         };
