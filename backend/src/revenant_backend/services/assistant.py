@@ -1,13 +1,14 @@
-"""Incident assistant: explains an incident in plain English, using a local model via Ollama.
+"""Incident assistant: explains an incident in plain English, using Google Gemini on Vertex AI.
 
-Why local: the model runs on the laptop's own GPU through Ollama, so nothing leaves the machine, the
-offline test VM still works, and the project keeps its "no telemetry ever phones home" property —
-which matters more for a security product than answer quality does.
+Why cloud: the project first ran a local model through Ollama so nothing left the laptop. The owner
+chose Gemini instead (better answers, no GPU needed), accepting that incident *metadata* — titles,
+hostnames, scrubbed paths, scores, what the system did — is sent to Google, and that with no internet
+the assistant is simply unavailable. Ollama is still selectable (``REVENANT_LLM_PROVIDER=ollama``).
 
 ## The rules here are not optional
 
-1. **The assistant cannot act.** It has no tools and no function calling — the request to Ollama
-   never carries a ``tools`` key — and there is no route that lets it terminate, delete, approve or
+1. **The assistant cannot act.** It has no tools and no function calling — the request to the model
+   never carries ``tools`` or function declarations — and there is no route that lets it terminate, delete, approve or
    change the mode. The control unit stays the only decision-maker. Everything in this module
    returns text.
 
@@ -27,11 +28,12 @@ which matters more for a security product than answer quality does.
    context builder reads a fixed set of columns and touches no file, no vault and no settings path,
    so there is nothing secret for it to leak.
 
-4. If a cloud provider is ever used instead of Ollama, its API key lives in a backend environment
-   variable and **never** reaches the browser.
+4. The cloud API key lives in a backend environment variable, travels to Google in a request header
+   (never in a URL, where it could land in a log line), and **never** reaches the browser or any
+   message this module returns.
 
-When Ollama is unreachable the feature reports itself unavailable and returns the context anyway, so
-the incident view keeps working with the audit log as its source of truth.
+When the model is unreachable the feature reports itself unavailable and returns the context anyway,
+so the incident view keeps working with the audit log as its source of truth.
 """
 
 import re
@@ -52,9 +54,11 @@ MAX_HISTORY_TURNS = 8
 MAX_QUESTION_CHARS = 500
 
 DISCLAIMER = (
-    "AI-generated summary from a local model. It can be wrong and it cannot act on the system. "
+    "AI-generated summary. It can be wrong and it cannot act on the system. "
     "The audit log beside it is the source of truth."
 )
+
+GEMINI_URL = "https://aiplatform.googleapis.com/v1/publishers/google/models/{model}:generateContent"
 
 _CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
 
@@ -75,7 +79,7 @@ should check. If the evidence does not support a conclusion, say so instead of g
 
 
 class AssistantUnavailable(RuntimeError):
-    """The assistant is disabled, or the local model could not be reached."""
+    """The assistant is disabled, or the model could not be reached."""
 
 
 # --------------------------------------------------------------------------- sanitising
@@ -229,9 +233,14 @@ def build_messages(context: dict, question: str | None = None,
 
 # --------------------------------------------------------------------------- the model
 def available(settings: Settings, client: httpx.Client | None = None) -> tuple[bool, str]:
-    """Whether the local model can be reached. Returns (available, reason-if-not)."""
+    """Whether the model can be used. Returns (available, reason-if-not)."""
     if not settings.llm_enabled:
-        return False, "the incident assistant is disabled (set REVENANT_LLM_ENABLED=1)"
+        return False, "the incident assistant is disabled (set LLM_API_KEY in infra\\.env)"
+    if settings.llm_provider == "gemini":
+        # No probe call: the answer request itself says whether Google accepted the key.
+        if not settings.llm_api_key:
+            return False, "the incident assistant has no API key (LLM_API_KEY in infra\\.env)"
+        return True, ""
     owned = client is None
     client = client or httpx.Client(timeout=5.0)
     try:
@@ -246,6 +255,77 @@ def available(settings: Settings, client: httpx.Client | None = None) -> tuple[b
 
 
 def _ask(settings: Settings, messages: list[dict], client: httpx.Client | None = None) -> str:
+    if settings.llm_provider == "gemini":
+        return _ask_gemini(settings, messages, client)
+    return _ask_ollama(settings, messages, client)
+
+
+def gemini_request(messages: list[dict], model: str) -> dict:
+    """The generateContent body for the chat messages.
+
+    The system prompt becomes Gemini's system instruction; the rest become user/model turns, with
+    neighbours of the same role merged because Gemini expects the turns to alternate. There is no
+    ``tools`` key and no function declaration: the model has nothing it could call.
+    """
+    system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
+    contents: list[dict] = []
+    for message in messages:
+        if message["role"] == "system":
+            continue
+        role = "model" if message["role"] == "assistant" else "user"
+        if contents and contents[-1]["role"] == role:
+            contents[-1]["parts"].append({"text": message["content"]})
+        else:
+            contents.append({"role": role, "parts": [{"text": message["content"]}]})
+    generation: dict[str, Any] = {"temperature": 0.2, "maxOutputTokens": 2048}
+    if "flash" in model:
+        # A flash model would otherwise spend its output budget on hidden reasoning first.
+        generation["thinkingConfig"] = {"thinkingBudget": 0}
+    return {
+        "systemInstruction": {"parts": [{"text": system}]},
+        "contents": contents,
+        "generationConfig": generation,
+    }
+
+
+def _ask_gemini(settings: Settings, messages: list[dict], client: httpx.Client | None = None) -> str:
+    owned = client is None
+    client = client or httpx.Client(timeout=settings.llm_timeout_seconds)
+    key = settings.llm_api_key
+
+    def hidden(text: str) -> str:
+        return text.replace(key, "***") if key else text  # belt and braces: it is never in the URL
+
+    try:
+        response = client.post(
+            GEMINI_URL.format(model=settings.llm_model),
+            headers={"x-goog-api-key": key},
+            json=gemini_request(messages, settings.llm_model),
+        )
+        if response.status_code >= 400:
+            try:
+                detail = response.json()["error"]["message"]
+            except (ValueError, KeyError, TypeError):
+                detail = f"HTTP {response.status_code}"
+            raise AssistantUnavailable(hidden(f"Google Gemini refused the request ({detail})"))
+        payload = response.json()
+    except AssistantUnavailable:
+        raise
+    except Exception as exc:
+        raise AssistantUnavailable(hidden(f"Google Gemini did not answer ({exc})")) from exc
+    finally:
+        if owned:
+            client.close()
+
+    candidates = payload.get("candidates") or []
+    if not candidates:
+        blocked = (payload.get("promptFeedback") or {}).get("blockReason", "no answer")
+        raise AssistantUnavailable(f"Google Gemini gave no answer ({blocked})")
+    parts = (candidates[0].get("content") or {}).get("parts") or []
+    return "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
+
+
+def _ask_ollama(settings: Settings, messages: list[dict], client: httpx.Client | None = None) -> str:
     owned = client is None
     client = client or httpx.Client(timeout=settings.llm_timeout_seconds)
     try:

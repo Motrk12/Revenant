@@ -14,6 +14,14 @@
       "port": 8000
     },
     {
+      "name": "accounts-preview",
+      "runtimeExecutable": "D:\\Software Project\\.venv\\Scripts\\python.exe",
+      "runtimeArgs": [
+        "C:\\Users\\Mohamed\\AppData\\Local\\Temp\\claude\\D--Software-Project\\650222e0-e7c8-4132-b33f-be3f02f4b9d1\\scratchpad\\accounts_preview.py"
+      ],
+      "port": 8010
+    },
+    {
       "name": "phase1-demo",
       "runtimeExecutable": "npm.cmd",
       "runtimeArgs": ["--prefix", "D:\\Software Project\\phase1-discussion\\frontend", "run", "dev"],

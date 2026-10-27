@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -97,12 +98,17 @@ class Settings(BaseSettings):
     agent_download_path: Path | None = None
 
     # Incident assistant (optional, off by default). Explains an incident in plain English for a
-    # non-technical reader, using a local model through Ollama so nothing ever leaves the laptop.
+    # non-technical reader. It runs on Google Gemini through Vertex AI (the owner's choice, replacing
+    # local Ollama), so incident metadata leaves the laptop; file contents and secrets never do.
     # The assistant can only ever produce text: it has no tools, and its output never gates a
     # decision. See services/assistant.py for the rules that are not optional.
     llm_enabled: bool = False
-    llm_url: str = "http://localhost:11434"
-    llm_model: str = "llama3.1:8b"
+    llm_provider: Literal["gemini", "ollama"] = "gemini"
+    # The Vertex AI API key. Backend only: it is sent to Google in a request header and never to a
+    # browser. The launcher reads it from LLM_API_KEY in infra/.env.
+    llm_api_key: str = ""
+    llm_model: str = "gemini-2.5-flash"
+    llm_url: str = "http://localhost:11434"  # Ollama, when llm_provider is "ollama"
     llm_timeout_seconds: float = 60.0
 
     # Local dev only: when TLS is terminated elsewhere (or off), trust this header for the agent's

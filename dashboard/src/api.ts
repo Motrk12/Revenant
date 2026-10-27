@@ -121,7 +121,7 @@ async function send<T>(method: string, path: string, body?: unknown, signingIn =
   return (res.status === 204 ? undefined : await res.json()) as T
 }
 
-// The incident assistant's reply. `answer` is display text from a local model: it is advisory
+// The incident assistant's reply. `answer` is display text from the model: it is advisory
 // only, the model has no tools, and it can never act on the system. `context` is the sanitised
 // metadata the explanation was built from, returned even when the model is unavailable so the
 // incident view always has the audit log as its source of truth.

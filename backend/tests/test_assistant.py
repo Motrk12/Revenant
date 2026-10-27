@@ -74,8 +74,51 @@ def incident(session, endpoint) -> Incident:
 
 
 def _enabled(**kwargs) -> Settings:
-    return Settings(llm_enabled=True, llm_url="http://localhost:11434",
+    """The Ollama path: the rules below hold whichever model answers."""
+    return Settings(llm_enabled=True, llm_provider="ollama", llm_url="http://localhost:11434",
                     llm_model="llama3.1:8b", dev_trust_cn_header=True, operator_token="", **kwargs)
+
+
+GEMINI_KEY = "AQ.test-key-not-real"
+
+
+def _gemini(**overrides) -> Settings:
+    values = {"llm_enabled": True, "llm_provider": "gemini", "llm_api_key": GEMINI_KEY,
+              "llm_model": "gemini-2.5-flash", "dev_trust_cn_header": True, "operator_token": ""}
+    return Settings(**{**values, **overrides})
+
+
+def _keys(value) -> set[str]:
+    """Every dictionary key anywhere in a JSON body."""
+    if isinstance(value, dict):
+        return set(value) | {k for v in value.values() for k in _keys(v)}
+    if isinstance(value, list):
+        return {k for v in value for k in _keys(v)}
+    return set()
+
+
+class StubGemini:
+    """Stands in for Vertex AI's generateContent. Records each request."""
+
+    def __init__(self, answer="The PC was hit by ransomware; Revenant stopped it.", *, status=200,
+                 body=None, fail=False):
+        self.answer, self.status, self.body, self.fail = answer, status, body, fail
+        self.calls: list[dict] = []
+
+    def post(self, url, json=None, headers=None, **kwargs):
+        if self.fail:
+            raise httpx.ConnectError("no route to host")
+        self.calls.append({"url": url, "json": json or {}, "headers": headers or {}})
+        body = self.body if self.body is not None else {
+            "candidates": [{"content": {"role": "model", "parts": [{"text": self.answer}]}}]
+        }
+        return httpx.Response(self.status, json=body, request=httpx.Request("POST", url))
+
+    def get(self, url, **kwargs):  # pragma: no cover - the Gemini path never probes
+        raise AssertionError("no probe request should be made to Google")
+
+    def close(self):
+        pass
 
 
 class StubOllama:
@@ -280,6 +323,69 @@ def test_a_model_that_times_out_mid_answer_degrades_cleanly(session, incident):
     assert result["available"] is False
     assert "did not answer" in result["reason"]
     assert len(result["context"]["timeline"]) == 3
+
+
+# --------------------------------------------------------------------------- Google Gemini
+def test_gemini_is_asked_with_no_tools_and_the_key_only_in_a_header(session, incident):
+    stub = StubGemini()
+    result = assistant.respond(session, _gemini(), incident, client=stub)
+
+    assert result["available"] is True
+    assert result["answer"].startswith("The PC was hit")
+    call = stub.calls[0]
+    assert call["url"].endswith("/publishers/google/models/gemini-2.5-flash:generateContent")
+    assert GEMINI_KEY not in call["url"]  # never in a URL, where logs would keep it
+    assert call["headers"]["x-goog-api-key"] == GEMINI_KEY
+    body = call["json"]
+    assert set(body) == {"systemInstruction", "contents", "generationConfig"}
+    assert not _keys(body) & {"tools", "toolConfig", "functionDeclarations", "functionCall"}
+    assert "cannot act" in body["systemInstruction"]["parts"][0]["text"]
+
+
+def test_gemini_turns_alternate_and_keep_the_evidence_fenced(session, incident):
+    stub = StubGemini()
+    assistant.respond(session, _gemini(), incident, question="was anything lost?",
+                      history=[{"role": "assistant", "content": "Earlier answer."}], client=stub)
+
+    contents = stub.calls[0]["json"]["contents"]
+    roles = [c["role"] for c in contents]
+    assert roles[0] == "user" and all(a != b for a, b in zip(roles, roles[1:], strict=False))
+    sent = " ".join(p["text"] for c in contents for p in c["parts"])
+    assert "<untrusted>" in sent and "</untrusted>" in sent
+    assert "was anything lost?" in sent
+
+
+def test_gemini_never_sends_file_contents_or_secrets(session, incident):
+    stub = StubGemini()
+    assistant.respond(session, _gemini(), incident, client=stub)
+    sent = str(stub.calls[0]["json"])
+    for forbidden in ("content_base64", "clean_sha256", "BEGIN PRIVATE KEY", "password", GEMINI_KEY):
+        assert forbidden not in sent, forbidden
+
+
+def test_a_refused_key_degrades_cleanly_and_is_never_echoed(session, incident):
+    refused = StubGemini(status=403, body={"error": {
+        "message": f"API key not valid ({GEMINI_KEY}). Please pass a valid API key."}})
+    result = assistant.respond(session, _gemini(), incident, client=refused)
+
+    assert result["available"] is False
+    assert "refused" in result["reason"]
+    assert GEMINI_KEY not in result["reason"]
+    assert len(result["context"]["timeline"]) == 3  # the incident view still works
+
+
+def test_no_internet_and_a_blocked_answer_degrade_cleanly(session, incident):
+    offline = assistant.respond(session, _gemini(), incident, client=StubGemini(fail=True))
+    assert offline["available"] is False and "did not answer" in offline["reason"]
+
+    blocked = assistant.respond(session, _gemini(), incident,
+                                client=StubGemini(body={"promptFeedback": {"blockReason": "SAFETY"}}))
+    assert blocked["available"] is False and "SAFETY" in blocked["reason"]
+
+
+def test_gemini_without_a_key_is_unavailable(session, incident):
+    result = assistant.respond(session, _gemini(llm_api_key=""), incident, client=StubGemini())
+    assert result["available"] is False and "API key" in result["reason"]
 
 
 # --------------------------------------------------------------------------- routes

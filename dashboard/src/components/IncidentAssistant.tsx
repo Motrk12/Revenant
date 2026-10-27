@@ -1,5 +1,5 @@
-// Incident assistant panel: a plain-English explanation of an incident from a local model, plus a
-// follow-up chat box.
+// Incident assistant panel: a plain-English explanation of an incident from the assistant's model
+// (Google Gemini, called by the backend; the key never reaches this page), plus a follow-up chat box.
 //
 // Three things this component must get right, because they are what make the feature safe:
 //
@@ -7,8 +7,8 @@
 //    as the source of truth. The model cannot act on the system, and the panel never implies it can.
 // 2. Nothing here offers an action. There is no approve, delete or mode control in this panel — the
 //    operator uses the real controls, which are elsewhere.
-// 3. When the local model is unavailable (the default: the feature is off until Ollama is set up),
-//    the panel says so calmly and the rest of the incident view keeps working.
+// 3. When the model is unavailable (no API key set, or no internet), the panel says so calmly and
+//    the rest of the incident view keeps working.
 //
 // The model's output is rendered as plain text, never as HTML, so an injected string in a file path
 // cannot become markup.
