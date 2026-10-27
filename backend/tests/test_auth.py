@@ -102,6 +102,9 @@ def test_only_the_admin_on_the_laptop_can_create_accounts(laptop, remote, two_en
     created = _create(_admin(laptop), mine)
     assert created.status_code == 201
     assert created.json()["hostname"] == "DESKTOP-BF1QSE1"
+    assert created.json()["client_cn"] == "agent-pc01"  # the name given at enrollment
+    listed = laptop.get("/api/v1/endpoints").json()
+    assert {e["client_cn"] for e in listed} == {"agent-pc01", "agent-pc02"}
     assert "password" not in created.text
     assert _create(laptop, mine).status_code == 409  # username taken
 

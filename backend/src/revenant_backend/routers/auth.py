@@ -160,21 +160,21 @@ def sign_out(request: Request) -> Response:
 
 
 # --------------------------------------------------------------------------- endpoint accounts
-def _account_out(account: EndpointAccount, hostname: str) -> AccountOut:
+def _account_out(account: EndpointAccount, endpoint: Endpoint) -> AccountOut:
     return AccountOut(
         id=account.id, username=account.username, endpoint_id=account.endpoint_id,
-        hostname=hostname, created_at=account.created_at,
+        hostname=endpoint.hostname, client_cn=endpoint.client_cn, created_at=account.created_at,
     )
 
 
 @router.get("/accounts", response_model=list[AccountOut], dependencies=[Depends(require_operator)])
 def list_accounts(session: Session = Depends(get_session)) -> list[AccountOut]:
     rows = session.execute(
-        select(EndpointAccount, Endpoint.hostname)
+        select(EndpointAccount, Endpoint)
         .join(Endpoint, Endpoint.id == EndpointAccount.endpoint_id)
         .order_by(EndpointAccount.username)
     ).all()
-    return [_account_out(account, hostname) for account, hostname in rows]
+    return [_account_out(account, endpoint) for account, endpoint in rows]
 
 
 @router.post(
@@ -197,7 +197,7 @@ def create_account(body: AccountIn, session: Session = Depends(get_session)) -> 
     )
     session.add(account)
     session.flush()
-    return _account_out(account, endpoint.hostname)
+    return _account_out(account, endpoint)
 
 
 @router.delete(

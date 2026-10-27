@@ -13,6 +13,8 @@ export type EndpointStatus =
 export interface Endpoint {
   id: number
   hostname: string
+  /** The identity name given when the PC was enrolled (its certificate's common name). */
+  client_cn: string | null
   os_version: string
   status: EndpointStatus
   agent_version: string
@@ -165,7 +167,14 @@ export interface EndpointAccount {
   username: string
   endpoint_id: number
   hostname: string
+  client_cn: string | null
   created_at: string
+}
+
+/** "kimoo (DESKTOP-BF1QSE1)": the name chosen at enrollment, then the computer's own name. */
+export function endpointLabel(ep: { hostname: string; client_cn: string | null }): string {
+  const name = ep.client_cn?.trim()
+  return name && name.toLowerCase() !== ep.hostname.toLowerCase() ? `${name} (${ep.hostname})` : ep.hostname
 }
 
 /** Everything an endpoint account may see: its own endpoint and nothing about any other. */

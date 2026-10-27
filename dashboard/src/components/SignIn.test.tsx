@@ -25,6 +25,7 @@ function reply(status: number, body: unknown) {
 const pc: Endpoint = {
   id: 1,
   hostname: 'DESKTOP-BF1QSE1',
+  client_cn: 'agent-pc01',
   os_version: 'Microsoft Windows NT 10.0.26200.0',
   status: 'suspicious',
   agent_version: '0.1.0.0',
@@ -177,7 +178,7 @@ describe('endpoint page', () => {
 
 describe('endpoint accounts', () => {
   it('creates an account for the chosen endpoint, on the laptop', async () => {
-    const created = { id: 5, username: 'pc01', endpoint_id: 1, hostname: pc.hostname, created_at: new Date().toISOString() }
+    const created = { id: 5, username: 'pc01', endpoint_id: 1, hostname: pc.hostname, client_cn: null, created_at: new Date().toISOString() }
     const fetchMock = vi.fn((path: string, init?: RequestInit) =>
       Promise.resolve(
         init?.method === 'POST' ? reply(201, created) : reply(200, path === '/api/v1/accounts' ? [] : []),
@@ -193,6 +194,17 @@ describe('endpoint accounts', () => {
     expect(await screen.findByText(/Created pc01 for DESKTOP-BF1QSE1/)).toBeTruthy()
     const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!
     expect(JSON.parse(post[1]!.body as string)).toEqual({ username: 'pc01', password: 'correct horse', endpoint_id: 1 })
+  })
+
+  it('lists the endpoints by the names chosen at enrollment', () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply(200, [])))
+    const karim = { ...pc, id: 6, client_cn: 'kimoo' }
+    const lab = { ...pc, id: 3, hostname: 'YOUSSEF', client_cn: 'Youssef' } // same name: shown once
+    render(<Accounts endpoints={[karim, lab]} fromHost tick={0} />)
+
+    const options = Array.from((screen.getByLabelText('Endpoint') as HTMLSelectElement).options)
+    expect(options.map((o) => o.textContent)).toEqual(['kimoo (DESKTOP-BF1QSE1)', 'YOUSSEF'])
+    expect(options[0].value).toBe('6')
   })
 
   it('is read-only away from the laptop', async () => {

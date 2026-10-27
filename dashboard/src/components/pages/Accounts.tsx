@@ -5,7 +5,7 @@
  * hashes and are never shown again after creation.
  */
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { auth, type Endpoint, type EndpointAccount } from '../../api'
+import { auth, endpointLabel, type Endpoint, type EndpointAccount } from '../../api'
 import { Empty, Panel, when } from '../Appliance'
 import { PasswordInput } from '../PasswordInput'
 
@@ -30,7 +30,9 @@ export function Accounts({ endpoints, fromHost, tick }: { endpoints: Endpoint[];
     load()
   }, [load, tick])
 
-  const chosen = endpointId || (endpoints[0] ? String(endpoints[0].id) : '')
+  // Listed by the name given at enrollment, so the PC is found under the name the admin chose.
+  const byName = [...endpoints].sort((a, b) => endpointLabel(a).localeCompare(endpointLabel(b)))
+  const chosen = endpointId || (byName[0] ? String(byName[0].id) : '')
 
   const create = async (e: FormEvent) => {
     e.preventDefault()
@@ -40,7 +42,7 @@ export function Accounts({ endpoints, fromHost, tick }: { endpoints: Endpoint[];
     try {
       const made = await auth.createAccount(username.trim(), password, Number(chosen))
       setNotice(
-        `Created ${made.username} for ${made.hostname}. Give them the password now: it is not shown again. ` +
+        `Created ${made.username} for ${endpointLabel(made)}. Give them the password now: it is not shown again. ` +
           `They sign in at http://${window.location.hostname === 'localhost' ? "<this laptop's IP>" : window.location.host} ` +
           'on the Endpoint tab.',
       )
@@ -108,9 +110,9 @@ export function Accounts({ endpoints, fromHost, tick }: { endpoints: Endpoint[];
             <label>
               Endpoint
               <select value={chosen} onChange={(e) => setEndpointId(e.target.value)} disabled={!fromHost}>
-                {endpoints.map((ep) => (
+                {byName.map((ep) => (
                   <option key={ep.id} value={ep.id}>
-                    {ep.hostname}
+                    {endpointLabel(ep)}
                   </option>
                 ))}
               </select>
@@ -138,7 +140,7 @@ export function Accounts({ endpoints, fromHost, tick }: { endpoints: Endpoint[];
               {accounts.map((a) => (
                 <tr key={a.id}>
                   <td className="mono">{a.username}</td>
-                  <td className="mono">{a.hostname}</td>
+                  <td className="mono">{endpointLabel(a)}</td>
                   <td className="mono">{when(a.created_at)}</td>
                   <td>
                     <button
