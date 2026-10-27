@@ -36,6 +36,19 @@ public sealed class EventBatch
     [JsonPropertyName("agent_version")] public string? AgentVersion { get; set; }
     [JsonPropertyName("events")] public List<AgentEvent> Events { get; set; } = new();
     [JsonPropertyName("features")] public List<FeatureSample> Features { get; set; } = new();
+
+    /// <summary>When this batch was put together; kept in the spool file, so a resent batch keeps it.</summary>
+    [JsonPropertyName("captured_at")] public DateTimeOffset? CapturedAt { get; set; }
+
+    /// <summary>
+    /// Seconds since <see cref="CapturedAt"/>, set just before sending. The server records a batch
+    /// older than its evidence window without acting on it: a replay after an outage names
+    /// processes that have long gone.
+    /// </summary>
+    [JsonPropertyName("age_seconds")] public double? AgeSeconds { get; set; }
+
+    public double? AgeAt(DateTimeOffset now) =>
+        CapturedAt is { } at ? Math.Max(0, (now - at).TotalSeconds) : null;
 }
 
 public sealed class CommandAck

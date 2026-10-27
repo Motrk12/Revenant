@@ -1,9 +1,9 @@
 /** System → Endpoint accounts: enrolling a new protected PC's agent.
  *
  * The admin creates a one-time code here (on the laptop only). The endpoint downloads the agent
- * from the sign-in page and runs the shown command with the code; the laptop then signs that PC's
- * own certificate. No certificate or token is ever downloaded from a page — only in exchange for a
- * valid, short-lived code. See docs/two-machine-setup.md.
+ * from the sign-in page, opens RevenantAgent.exe and types the code; the laptop then signs that
+ * PC's own certificate. No certificate or token is ever downloaded from a page — only in exchange
+ * for a valid, short-lived code. See docs/two-machine-setup.md.
  */
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { auth, type EnrollCode, type EnrollCodeRow, type EnrollInfo } from '../../api'
@@ -77,7 +77,7 @@ export function Enrollment({ fromHost, tick }: { fromHost: boolean; tick: number
         title="Enroll a new endpoint"
         note={
           info?.download_available
-            ? 'The endpoint downloads the agent from the sign-in page, then runs the command below.'
+            ? 'Create a code, then type it into the Revenant Agent window on the new PC.'
             : 'Build the downloadable agent first: run “tasks.ps1 agent-download”, then restart Revenant.'
         }
       >
@@ -116,14 +116,26 @@ export function Enrollment({ fromHost, tick }: { fromHost: boolean; tick: number
         {created && (
           <div className="au-code" role="status">
             <p>
-              Run this on <b>{created.common_name}</b>, within {expiresIn(created.expires_in_seconds)}.
-              The code works once and is shown only now:
+              The code for <b>{created.common_name}</b>. It works once, within{' '}
+              {expiresIn(created.expires_in_seconds)}, and is shown only now:
             </p>
-            <code className="au-code-cmd">{created.command}</code>
-            <p className="au-hint">
-              Replace the address if the endpoint reaches this laptop differently. After it enrolls,
-              start the agent with <code>.\Revenant.Agent.exe</code>.
-            </p>
+            <code className="au-code-big">{created.code}</code>
+            <ol className="au-steps">
+              <li>
+                On the PC, open <b>{created.server_url}</b> in a browser, choose <i>Download the agent</i>{' '}
+                and extract the folder (for example to <code>C:\Revenant</code>).
+              </li>
+              <li>
+                Open <b>RevenantAgent.exe</b> in that folder. It finds this server by itself.
+              </li>
+              <li>
+                Type the code above and press <i>Connect and start protection</i>.
+              </li>
+            </ol>
+            <details className="au-hint">
+              <summary>Using a terminal instead</summary>
+              <code className="au-code-cmd">{created.command}</code>
+            </details>
           </div>
         )}
       </Panel>

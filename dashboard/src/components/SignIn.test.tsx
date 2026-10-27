@@ -71,7 +71,21 @@ describe('sign-in screen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
 
     expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'wrong username or password')
-    expect((screen.getByLabelText('Password') as HTMLInputElement).value).toBe('') // cleared for a retry
+    // Kept, so it can be checked with Show instead of being retyped blind into the lockout.
+    expect((screen.getByLabelText('Password') as HTMLInputElement).value).toBe('nope')
+  })
+
+  it('can show the password, and says when the keyboard types another language', () => {
+    render(<Login onSignedIn={vi.fn()} />)
+    fireEvent.click(screen.getByRole('tab', { name: 'Endpoint' }))
+    const box = screen.getByLabelText('Password') as HTMLInputElement
+    expect(box.type).toBe('password')
+    fireEvent.click(screen.getByRole('button', { name: 'Show password' }))
+    expect(box.type).toBe('text')
+
+    expect(screen.queryByText(/non-English letters/)).toBeNull()
+    fireEvent.change(box, { target: { value: 'ؤخقق' } }) // "correct" typed on an Arabic layout
+    expect(screen.getByText(/non-English letters/)).toBeTruthy()
   })
 })
 
@@ -208,7 +222,7 @@ describe('enrollment', () => {
     expect(link.getAttribute('href')).toBe('/download/revenant-agent.zip')
   })
 
-  it('creates an enrollment code and shows the command once', async () => {
+  it('creates an enrollment code and shows it once, with the agent window steps', async () => {
     const code = {
       id: 'c1', code: 'aa-bb-cc', common_name: 'agent-pc02', label: 'lab PC',
       expires_in_seconds: 1800, server_url: 'http://192.168.1.128:8000',
@@ -225,8 +239,10 @@ describe('enrollment', () => {
     render(<Enrollment fromHost tick={0} />)
 
     fireEvent.click(screen.getByRole('button', { name: 'Create enrollment code' }))
-    expect(await screen.findByText(code.command)).toBeTruthy()
+    expect(await screen.findByText(code.code)).toBeTruthy()
     expect(screen.getByText(/works once/)).toBeTruthy()
+    expect(screen.getByText('RevenantAgent.exe')).toBeTruthy()
+    expect(screen.getByText(code.command)).toBeTruthy() // still there, folded, for a terminal
     const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!
     expect(post[0]).toBe('/api/v1/enroll/codes')
   })

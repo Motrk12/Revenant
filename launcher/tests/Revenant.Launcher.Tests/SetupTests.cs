@@ -125,6 +125,29 @@ public sealed class SetupTests : IDisposable
         Assert.True(Options.Parse(["--lan"]).Lan);
     }
 
+    [Fact]
+    public void A_double_click_serves_the_network_and_the_agents()
+    {
+        var o = Options.Parse([]);
+        Assert.True(o.Lan);
+        Assert.True(o.WithAgentApi);
+
+        var local = Options.Parse(["--local-only"]);
+        Assert.False(local.Lan);
+        Assert.False(local.WithAgentApi);
+    }
+
+    [Fact]
+    public void The_respond_threshold_is_remembered_in_the_env_file()
+    {
+        var env = new Dictionary<string, string> { ["RESPOND_THRESHOLD"] = "0.73" };
+        Assert.Equal(0.73, Options.Parse([]).EffectiveRespondThreshold(env));
+        Assert.Equal(0.9, Options.Parse(["--respond-threshold", "0.9"]).EffectiveRespondThreshold(env)); // the flag wins
+        Assert.Null(Options.Parse([]).EffectiveRespondThreshold(new Dictionary<string, string>()));
+        Assert.Throws<ArgumentException>(() =>
+            Options.Parse([]).EffectiveRespondThreshold(new Dictionary<string, string> { ["RESPOND_THRESHOLD"] = "0.2" }));
+    }
+
     [Theory]
     [InlineData("0.75", 0.75)]
     [InlineData("1", 1.0)]

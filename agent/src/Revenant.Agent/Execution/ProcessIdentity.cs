@@ -39,15 +39,25 @@ public static class ProcessIdentity
     }
 
     /// <summary>True for a file in the Windows folder: never moved to quarantine (an interpreter such as powershell.exe).</summary>
-    public static bool IsSystemFile(string path, string windowsDirectory)
+    public static bool IsSystemFile(string path, string windowsDirectory) => IsUnderAny(path, [windowsDirectory]);
+
+    /// <summary>
+    /// True for a file under any of <paramref name="roots"/>. Quarantine passes the Windows folder
+    /// and both Program Files folders: installed software only an administrator can write. A false
+    /// positive once named msedgewebview2.exe and docker.exe; moving those would break the PC, while
+    /// stopping the process is undone by starting it again.
+    /// </summary>
+    public static bool IsUnderAny(string path, IEnumerable<string> roots)
     {
-        if (string.IsNullOrEmpty(windowsDirectory) || !System.IO.Path.IsPathRooted(path))
+        if (!System.IO.Path.IsPathRooted(path))
         {
             return false;
         }
 
         var full = System.IO.Path.GetFullPath(path);
-        var root = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(windowsDirectory)) + System.IO.Path.DirectorySeparatorChar;
-        return full.StartsWith(root, StringComparison.OrdinalIgnoreCase);
+        return roots.Where(r => !string.IsNullOrEmpty(r)).Any(r =>
+            full.StartsWith(
+                System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(r)) + System.IO.Path.DirectorySeparatorChar,
+                StringComparison.OrdinalIgnoreCase));
     }
 }

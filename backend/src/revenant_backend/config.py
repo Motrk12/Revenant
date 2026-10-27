@@ -46,6 +46,8 @@ class Settings(BaseSettings):
     # launcher and gen-certs; enrollment puts them in the agent's config with the laptop's address.
     agent_api_port: int = 8443
     vault_port: int = 8100
+    # The console's port, told to agents that rediscover the server (for their "open console" link).
+    console_port: int = 8000
 
     # Detection thresholds the control unit acts on: below alert -> log only; alert..respond ->
     # raise an alert and mark the endpoint suspicious; at/above respond -> open an incident and

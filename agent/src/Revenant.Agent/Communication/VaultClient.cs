@@ -13,16 +13,22 @@ namespace Revenant.Agent.Communication;
 /// </summary>
 public sealed class VaultClient : IDisposable
 {
-    private readonly HttpClient _http;
     private readonly string _token;
     private readonly ILogger<VaultClient> _logger;
+    private HttpClient _http;
 
     public VaultClient(AgentOptions options, ILogger<VaultClient> logger)
     {
         _logger = logger;
         _token = options.VaultToken;
-        _http = new HttpClient { BaseAddress = new Uri(options.VaultUrl) };
+        _http = NewClient(options.VaultUrl);
     }
+
+    /// <summary>Push to a different address from now on (the server was found somewhere new).</summary>
+    public void Retarget(string vaultUrl) => _http = NewClient(vaultUrl); // old one may still be pushing
+
+    private static HttpClient NewClient(string baseUrl) =>
+        new() { BaseAddress = new Uri(baseUrl), Timeout = TimeSpan.FromSeconds(60) };
 
     public async Task<bool> PushVersionAsync(int endpointId, string path, byte[] content, CancellationToken ct)
     {
@@ -49,9 +55,9 @@ public sealed class VaultClient : IDisposable
 
             return resp.IsSuccessStatusCode;
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
         {
-            _logger.LogWarning(ex, "vault unreachable while pushing {Path}", path);
+            _logger.LogWarning("vault unreachable while pushing {Path}: {Reason}", path, ex.Message);
             return false;
         }
     }

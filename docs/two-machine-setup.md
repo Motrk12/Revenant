@@ -27,26 +27,36 @@ the credentials that would let it.
 
 ---
 
-## The easy path: `Revenant.exe --lan` and enrollment
+## The easy path: `Revenant.exe` and the agent window
 
 Most of this guide sets the two machines up by hand, which is worth reading once to see what the
-pieces are. For an ordinary run there is a shorter way that needs no USB stick:
+pieces are. For an ordinary run there is a shorter way that needs no USB stick and no terminal:
 
 1. On the laptop: `.\tasks.ps1 agent-download` once (builds the downloadable agent), then
-   `& "$env:USERPROFILE\Desktop\Revenant.exe" --with-agent-api --lan`. It prints the laptop's
-   address and the operator token. Open the firewall for ports 8000, 8443 and 8100 on your LAN
-   (§2.4).
-2. On the protected PC: browse to `http://<laptop-ip>:8000`, click **Download the agent**, unzip it.
-3. On the laptop dashboard (signed in as network admin): **System → Endpoints → Enroll a new
-   endpoint**. It shows a one-time command.
-4. On the PC, run that command: `.\Revenant.Agent.exe --enroll <code> --server http://<laptop-ip>:8000`.
-   The agent generates its own key pair, the laptop signs it, and `certs\` and `appsettings.json`
-   are written for you. Then `.\Revenant.Agent.exe` to start it.
+   double-click `Revenant.exe`. The console is open to your network and the agent listener runs
+   on 8443 by default; it prints the laptop's address and the operator token. Open the firewall
+   for ports 8000, 8443 and 8100 on your LAN (§2.4).
+2. On the protected PC: browse to `http://<laptop-ip>:8000`, click **Download the agent**, extract
+   the folder (for example to `C:\Revenant`).
+3. On the laptop console (signed in as network admin): **System → Endpoints → Enroll a new
+   endpoint**. It shows a one-time code.
+4. On the PC, open `RevenantAgent.exe`. It finds the laptop on the network by itself; type the code
+   and press **Connect and start protection**. The agent generates its own key pair, the laptop
+   signs it, and the agent is installed as a Windows service that starts with Windows. The same
+   window shows whether the PC is protected, and switches between Simulation and Active mode.
 
-The private key never leaves the PC; only a short-lived code crosses the network. The certificate
-still requires the backend's address to be in `BACKEND_HOSTS` when you issue the server certificate
-(§2.2) — enrollment warns you if it is missing. The manual steps below remain the reference, and are
-what the VM guide (`docs/single-laptop-vm-guide.md`) uses for the guardrail scenario.
+The private key never leaves the PC; only a short-lived code crosses the network.
+
+**When the laptop's address changes** (home routers do this), the agent notices that the server
+stopped answering, broadcasts a question on UDP 8444, and follows the answer that carries *its own*
+CA's fingerprint, saving the new address. Nothing is trusted because of that answer: the agent
+authenticates the server by its certificate (signed by the pinned CA, issued for server use, named
+`revenant-backend`) and checks every command's Ed25519 signature, so the backend certificate no
+longer needs to list every address the laptop is given. A DHCP reservation in the router still
+saves the half-minute it takes to notice.
+
+The manual steps below remain the reference, and are what the VM guide
+(`docs/single-laptop-vm-guide.md`) uses for the guardrail scenario.
 
 ---
 
@@ -63,8 +73,9 @@ substitute your own.
 
 ### 2.2 Issue the certificates, naming that address
 
-The backend's certificate must list the address the agent dials, or the agent will reject it — a
-certificate for `localhost` says nothing about `192.168.1.3`.
+The agent authenticates the backend by CA, server usage and the name `revenant-backend`, not by
+address, so the address list is for other TLS clients (a browser, `curl`); listing the laptop's
+current address keeps those happy.
 
 ```bash
 BACKEND_HOSTS="DNS:localhost,IP:127.0.0.1,IP:192.168.1.3" AGENT_ID=agent-pc01 FORCE=1 \
@@ -120,8 +131,11 @@ Windows will silently drop the agent's connections otherwise, which looks exactl
 ```powershell
 New-NetFirewallRule -DisplayName "Revenant agent API" -Direction Inbound -LocalPort 8443 -Protocol TCP -Action Allow
 New-NetFirewallRule -DisplayName "Revenant vault"     -Direction Inbound -LocalPort 8100 -Protocol TCP -Action Allow
-# Only if you use the dashboard or agent download from other machines (Revenant.exe --lan):
+# The console and the agent download, from other machines (Revenant.exe does this by default):
 New-NetFirewallRule -DisplayName "Revenant dashboard" -Direction Inbound -LocalPort 8000 -Protocol TCP -Action Allow
+# Agents re-finding the laptop after its address changes. Not needed when Windows already allows
+# python.exe on this network (it asks the first time Python listens):
+New-NetFirewallRule -DisplayName "Revenant discovery" -Direction Inbound -LocalPort 8444 -Protocol UDP -Action Allow
 ```
 
 Scope them to your LAN (`-RemoteAddress 192.168.1.0/24`) rather than leaving them open to anything

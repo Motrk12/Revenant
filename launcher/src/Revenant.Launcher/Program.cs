@@ -12,8 +12,9 @@ namespace Revenant.Launcher;
 ///
 /// It starts the vault and the backend natively from the project's own Python environment (no
 /// Docker needed), keeps the database (SQLite) and the vault's versions under %LOCALAPPDATA%\Revenant,
-/// waits until both answer their health checks, and opens http://localhost:8000. Everything binds to
-/// 127.0.0.1 unless --with-agent-api is given, and the development identity header is always OFF.
+/// waits until both answer their health checks, and opens http://localhost:8000. By default the
+/// console is open to the network and the agent API listens on 8443; --local-only binds everything to
+/// 127.0.0.1. The development identity header is always OFF.
 /// </summary>
 public static class Program
 {
@@ -180,7 +181,18 @@ public static class Program
         {
             backendEnv["REVENANT_AGENT_DOWNLOAD_PATH"] = agentZip;
         }
-        if (o.RespondThreshold is { } threshold)
+        // The agent window's "Open console" link uses this when an agent re-finds the server.
+        backendEnv["REVENANT_CONSOLE_PORT"] = o.BackendPort.ToString(CultureInfo.InvariantCulture);
+        double? respondThreshold;
+        try
+        {
+            respondThreshold = o.EffectiveRespondThreshold(env);
+        }
+        catch (ArgumentException)
+        {
+            throw new LaunchException($"RESPOND_THRESHOLD in infra\\.env must be a number above {Options.AlertThreshold} and at most 1, e.g. 0.75");
+        }
+        if (respondThreshold is { } threshold)
         {
             backendEnv["REVENANT_RESPOND_THRESHOLD"] = threshold.ToString(CultureInfo.InvariantCulture);
             Warn($"respond threshold {threshold:0.00} (default {Options.DefaultRespondThreshold:0.00}): "
@@ -220,6 +232,11 @@ public static class Program
                 Console.WriteLine($"  on your network: http://{address}:{o.BackendPort}/");
             }
             Warn($"the dashboard is open to your network; allow TCP {o.BackendPort} in the firewall for your LAN only");
+        }
+        if (o.WithAgentApi)
+        {
+            Console.WriteLine("  protected PCs: open RevenantAgent.exe on the PC; it finds this server by itself,");
+            Console.WriteLine("    also after this laptop's address changes");
         }
         Console.WriteLine($"  sign in as network admin with the operator token: {operatorToken}");
         Console.WriteLine("    (kept in infra\\.env as OPERATOR_TOKEN; endpoint accounts are made under System)");

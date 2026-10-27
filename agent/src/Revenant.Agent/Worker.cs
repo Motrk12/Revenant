@@ -25,6 +25,18 @@ public sealed class Worker(
     ILogger<Worker> logger) : BackgroundService
 {
     private readonly AgentOptions _options = options.Value;
+    private readonly string _settingsPath = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
+    private readonly string _statusPath = Path.Combine(AppContext.BaseDirectory, AgentStatus.FileName);
+
+    private const int ResendPerCycle = 25;
+
+    // Re-finding the server after its address changes: only servers carrying this agent's own CA.
+    private static readonly TimeSpan SearchInterval = TimeSpan.FromSeconds(30);
+    private string? _caFingerprint;
+    private DateTimeOffset _lastSearch = DateTimeOffset.MinValue;
+    private int _consolePort = 8000;
+    private string? _note;
+
     private readonly ConcurrentQueue<FileChange> _changes = new();
     private readonly ConcurrentQueue<AgentEvent> _events = new();
     private readonly List<FileSystemWatcher> _watchers = [];
@@ -46,9 +58,12 @@ public sealed class Worker(
             "Revenant agent starting (sandbox={Sandbox}); watching {Count} folder(s)",
             _options.SandboxMode, _options.ProtectedFolders.Length);
 
+        _caFingerprint = ServerDiscovery.CaFingerprint(_options.CaCertPath);
+
         // Learn the endpoint id before anything is backed up: versions filed under the wrong id are
         // invisible to recovery. If the backend is unreachable, the first batch that lands teaches it.
         await backend.SendBatchAsync(NewBatch(), stoppingToken);
+        WriteStatus();
 
         StartFileWatchers();
         processMonitor.Start();
@@ -61,11 +76,14 @@ public sealed class Worker(
             {
                 await FlushAsync(processMonitor, stoppingToken);
                 await ProcessCommandsAsync(stoppingToken);
+                await FindServerIfLostAsync(stoppingToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 logger.LogError(ex, "agent cycle failed");
             }
+
+            WriteStatus();
         }
 
         foreach (var watcher in _watchers)
@@ -271,6 +289,7 @@ public sealed class Worker(
         Hostname = Environment.MachineName,
         OsVersion = Environment.OSVersion.VersionString,
         AgentVersion = GetType().Assembly.GetName().Version?.ToString(),
+        CapturedAt = DateTimeOffset.UtcNow,
     };
 
     private async Task ProcessCommandsAsync(CancellationToken ct)
@@ -304,6 +323,83 @@ public sealed class Worker(
         }
     }
 
+    /// <summary>
+    /// The server stopped answering: ask the local network where it is now. A home router gives the
+    /// laptop a new address from time to time, which used to mean editing appsettings.json by hand.
+    /// </summary>
+    private async Task FindServerIfLostAsync(CancellationToken ct)
+    {
+        if (backend.UnreachableInARow < 2 || DateTimeOffset.UtcNow - _lastSearch < SearchInterval)
+        {
+            return;
+        }
+
+        _lastSearch = DateTimeOffset.UtcNow;
+        if (_caFingerprint is null)
+        {
+            _note = "cannot search for the server: the CA certificate is missing (connect this PC again)";
+            return;
+        }
+
+        var found = await ServerDiscovery.FindAsync(_caFingerprint, TimeSpan.FromSeconds(3), ct);
+        if (found is null)
+        {
+            _note = "searching the network for the server; is Revenant running on the server laptop?";
+            return;
+        }
+
+        _consolePort = found.ConsolePort;
+        if (Uri.TryCreate(backend.BaseUrl, UriKind.Absolute, out var current)
+            && current.Host == found.Address.ToString() && current.Port == found.AgentApiPort)
+        {
+            _note = $"the server at {found.Address} answers on the network but not on port {found.AgentApiPort}";
+            return;
+        }
+
+        logger.LogInformation("found the server at its new address {Address}; reporting there from now on", found.Address);
+        backend.Retarget(found.BackendUrl);
+        vault.Retarget(found.VaultUrl);
+        _note = null;
+        try
+        {
+            AgentSettingsFile.SetServer(_settingsPath, found.BackendUrl, found.VaultUrl);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning("could not save the new server address: {Reason}", ex.Message);
+        }
+    }
+
+    private void WriteStatus()
+    {
+        var consoleUrl = Uri.TryCreate(backend.BaseUrl, UriKind.Absolute, out var api)
+            ? $"http://{api.Host}:{_consolePort}"
+            : null;
+        try
+        {
+            AgentStatus.Write(_statusPath, new AgentStatus
+            {
+                UpdatedUtc = DateTimeOffset.UtcNow,
+                Connected = backend.LastContact is not null && backend.UnreachableInARow == 0,
+                LastContactUtc = backend.LastContact,
+                LastError = backend.LastError,
+                BackendUrl = backend.BaseUrl,
+                ConsoleUrl = consoleUrl,
+                EndpointId = backend.AssignedEndpointId,
+                Sandbox = _options.SandboxMode,
+                ProtectedFolders = _options.ProtectedFolders,
+                WaitingBatches = Directory.Exists(_options.SpoolDirectory)
+                    ? Directory.EnumerateFiles(_options.SpoolDirectory, "*.json").Count()
+                    : 0,
+                Note = backend.UnreachableInARow > 0 ? _note : null,
+            });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogDebug(ex, "could not write {Path}", _statusPath);
+        }
+    }
+
     private void Spool(EventBatch batch)
     {
         try
@@ -325,12 +421,23 @@ public sealed class Worker(
             return;
         }
 
-        foreach (var file in Directory.EnumerateFiles(_options.SpoolDirectory, "*.json"))
+        // Oldest first, and a slice per cycle: after a long outage the backlog runs to hundreds of
+        // batches, and sending them all at once kept the agent from fetching its commands for minutes.
+        var backlog = Directory.GetFiles(_options.SpoolDirectory, "*.json")
+            .OrderBy(File.GetLastWriteTimeUtc)
+            .Take(ResendPerCycle);
+        foreach (var file in backlog)
         {
             try
             {
                 var batch = System.Text.Json.JsonSerializer.Deserialize<EventBatch>(
                     await File.ReadAllTextAsync(file, ct));
+                if (batch is not null)
+                {
+                    // Spooled by an agent from before captured_at existed: the file's own time is when.
+                    batch.CapturedAt ??= new DateTimeOffset(File.GetLastWriteTimeUtc(file), TimeSpan.Zero);
+                }
+
                 if (batch is not null && await backend.SendBatchAsync(batch, ct))
                 {
                     File.Delete(file);

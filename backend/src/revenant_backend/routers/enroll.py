@@ -131,14 +131,10 @@ def enroll(
     except ca.EnrollmentError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
+    # The address the agent dialled. It may change later; the agent then re-finds the server on the
+    # LAN (discovery.py) and authenticates it by CA and server usage, not by address, so the backend
+    # certificate does not need to list every address the laptop is ever given.
     host = request.url.hostname or _lan_address()
-    warning = None
-    san = ca.certificate_hosts(settings.tls_cert_path)
-    if san and host not in san:
-        warning = (
-            f"the backend certificate does not list {host}; the agent will reject the connection. "
-            f"Re-run gen-certs with this address in BACKEND_HOSTS. It lists: {', '.join(san)}"
-        )
     _register(session, entry)
     return EnrollResultOut(
         common_name=entry.common_name,
@@ -148,7 +144,6 @@ def enroll(
         vault_token=settings.vault_agent_token,
         backend_url=f"https://{host}:{settings.agent_api_port}",
         vault_url=f"http://{host}:{settings.vault_port}",
-        warning=warning,
     )
 
 

@@ -6,6 +6,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { auth, type EnrollInfo, type SessionInfo } from '../api'
 import { LogoMark } from './Logo'
+import { PasswordInput } from './PasswordInput'
 import { ThemeToggle } from './ThemeToggle'
 
 type As = 'admin' | 'endpoint'
@@ -32,7 +33,7 @@ export function Login({ onSignedIn }: { onSignedIn: (session: SessionInfo) => vo
     } catch (err) {
       setError((err as Error).message)
       setToken('')
-      setPassword('')
+      // Kept, so a wrong one can be checked with Show rather than retyped blind into a lockout.
     } finally {
       setBusy(false)
     }
@@ -83,19 +84,24 @@ export function Login({ onSignedIn }: { onSignedIn: (session: SessionInfo) => vo
             </>
           ) : (
             <>
-              <p className="au-hint">This endpoint's own status. Your network admin creates the account.</p>
+              <p className="au-hint">
+                This endpoint's own status. Your network admin creates the account; the username is not
+                case-sensitive, the password is.
+              </p>
               <label>
                 Username
-                <input autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus />
+                <input
+                  autoComplete="username"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  autoFocus
+                />
               </label>
               <label>
                 Password
-                <input
-                  type="password"
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
+                <PasswordInput value={password} onChange={setPassword} autoComplete="current-password" />
               </label>
             </>
           )}
@@ -115,8 +121,8 @@ export function Login({ onSignedIn }: { onSignedIn: (session: SessionInfo) => vo
               Download the agent
             </a>
             <p className="au-hint">
-              Unzip it on that PC, then run the enrollment command your network admin gives you. The
-              agent gets its own certificate; nothing secret is downloaded here.
+              Extract it on that PC, open RevenantAgent.exe and type the code your network admin gives
+              you. The agent gets its own certificate; nothing secret is downloaded here.
             </p>
           </div>
         )}

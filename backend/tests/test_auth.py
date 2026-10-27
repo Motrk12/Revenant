@@ -135,6 +135,19 @@ def test_an_endpoint_account_sees_its_own_endpoint_only(laptop, remote, two_endp
     assert remote.post("/api/v1/mode", json={"mode": "manual"}).status_code == 403
 
 
+def test_usernames_are_not_case_sensitive(laptop, remote, two_endpoints):
+    mine, _ = two_endpoints
+    made = _create(_admin(laptop), mine, username="Karim")
+    assert made.json()["username"] == "karim"
+    assert _create(laptop, mine, username="KARIM").status_code == 409  # the same name
+    for typed in ("karim", "Karim", " KARIM "):
+        signed_in = remote.post("/api/v1/session/endpoint", json={"username": typed, "password": "correct horse"})
+        assert signed_in.status_code == 200, typed
+    # the password still is case-sensitive
+    assert remote.post("/api/v1/session/endpoint",
+                       json={"username": "karim", "password": "Correct Horse"}).status_code == 401
+
+
 def test_wrong_password_and_unknown_user_look_the_same(laptop, remote, two_endpoints):
     mine, _ = two_endpoints
     _create(_admin(laptop), mine)

@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { auth, type Endpoint, type EndpointAccount } from '../../api'
 import { Empty, Panel, when } from '../Appliance'
+import { PasswordInput } from '../PasswordInput'
 
 export function Accounts({ endpoints, fromHost, tick }: { endpoints: Endpoint[]; fromHost: boolean; tick: number }) {
   const [accounts, setAccounts] = useState<EndpointAccount[] | null>(null)
@@ -38,7 +39,11 @@ export function Accounts({ endpoints, fromHost, tick }: { endpoints: Endpoint[];
     setNotice(null)
     try {
       const made = await auth.createAccount(username.trim(), password, Number(chosen))
-      setNotice(`Created ${made.username} for ${made.hostname}. Give them the password now: it is not shown again.`)
+      setNotice(
+        `Created ${made.username} for ${made.hostname}. Give them the password now: it is not shown again. ` +
+          `They sign in at http://${window.location.hostname === 'localhost' ? "<this laptop's IP>" : window.location.host} ` +
+          'on the Endpoint tab.',
+      )
       setUsername('')
       setPassword('')
       await load()
@@ -98,13 +103,7 @@ export function Accounts({ endpoints, fromHost, tick }: { endpoints: Endpoint[];
             </label>
             <label>
               Password (8 or more characters)
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                autoComplete="new-password"
-                disabled={!fromHost}
-              />
+              <PasswordInput value={password} onChange={setPassword} autoComplete="new-password" disabled={!fromHost} />
             </label>
             <label>
               Endpoint

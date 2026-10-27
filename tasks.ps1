@@ -145,6 +145,10 @@ switch ($Task) {
         if (Test-Path $program) { Remove-Item $program -Recurse -Force }
         Invoke-Checked 'dotnet' @('publish', 'agent\src\Revenant.Agent\Revenant.Agent.csproj',
             '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true', '-o', $program)
+        # RevenantAgent.exe, the window that connects the PC and runs the agent as a service. Same
+        # runtime, same folder: the two share its files.
+        Invoke-Checked 'dotnet' @('publish', 'agent\src\Revenant.Agent.App\Revenant.Agent.App.csproj',
+            '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true', '-o', $program)
         # The published appsettings.json is the repo default (SandboxMode on, no token); enrollment
         # overwrites it. Make sure nothing secret rode along.
         Remove-Item (Join-Path $program 'certs') -Recurse -Force -ErrorAction SilentlyContinue

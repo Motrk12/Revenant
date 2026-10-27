@@ -14,8 +14,13 @@ if (enrollArgs is not null)
     return await EnrollCommand.RunAsync(enrollArgs, AppContext.BaseDirectory, Console.Out);
 }
 
+// A Windows service starts in C:\Windows\System32; the configured paths (certs\, spool\) are
+// relative to the program's own folder.
+Directory.SetCurrentDirectory(AppContext.BaseDirectory);
+
 var builder = Host.CreateApplicationBuilder(args);
-builder.Services.AddWindowsService(options => options.ServiceName = "Revenant Agent");
+builder.Services.AddWindowsService(options => options.ServiceName = "RevenantAgent");
+builder.Logging.AddProvider(new Revenant.Agent.Logging.FileLoggerProvider(Path.Combine(AppContext.BaseDirectory, "logs")));
 
 builder.Services.Configure<AgentOptions>(builder.Configuration.GetSection(AgentOptions.Section));
 

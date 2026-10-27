@@ -31,10 +31,11 @@ console isn't built yet, the launcher runs `npm run build` once.
 
 | Option | Effect |
 | --- | --- |
-| *(none)* | Start, then open the console |
+| *(none)* | Start, then open the console. The console is open to your network (other devices browse to `http://<this laptop's IP>:8000`; the launcher prints the address) and the mutual-TLS listener for agents runs on 8443, with LAN discovery on UDP 8444 so agents re-find this laptop when its address changes (needs `gen-certs` first). Allow TCP 8000, 8100 and 8443 in the firewall for your LAN only (`docs/two-machine-setup.md`, 2.4). |
+| `--local-only` | Keep everything on `127.0.0.1`: no console on the network, no agent listener |
 | `--no-browser` | Start without opening the browser |
-| `--lan` | Open the dashboard to your network: other devices browse to `http://<this laptop's IP>:8000` and sign in. The launcher prints the address. Allow TCP 8000 in the firewall for your LAN only. |
-| `--with-agent-api` | Also start the mutual-TLS listener on 8443 for the agent, in a VM or on a second PC (needs `gen-certs` first). The vault then listens on all interfaces, so keep the firewall rules scoped to the agent's network (`docs/two-machine-setup.md`, 2.4). |
+| `--respond-threshold 0.75` | Respond automatically from this score (default 0.85). `RESPOND_THRESHOLD=0.75` in `infra\.env` sets it for every start, so a double-click keeps it |
+| `--lan`, `--with-agent-api` | Accepted for older shortcuts; both are on by default now |
 | `--repo <path>` | Use this project folder |
 | `--data <path>` | Keep the database and vault here |
 | `--port <n>` | Backend / console port (default 8000) |
@@ -50,10 +51,10 @@ Run it a second time while it is already running and it just opens the console. 
 | Database | SQLite, `%LOCALAPPDATA%\Revenant\revenant.db` | PostgreSQL |
 | Vault data | `%LOCALAPPDATA%\Revenant\vault` | Docker volume |
 | Logs | `%LOCALAPPDATA%\Revenant\logs\*.log` | `docker compose logs` |
-| Binds to | `127.0.0.1` only, unless `--lan` (dashboard) or `--with-agent-api` (vault and 8443) | `127.0.0.1` only |
+| Binds to | all interfaces (console 8000, vault 8100, agent API 8443), or `127.0.0.1` only with `--local-only` | `127.0.0.1` only |
 | Dev identity header | always **off** | your choice (`REVENANT_DEV_TRUST_CN_HEADER`) |
 | Sign-in | always: the operator token (`OPERATOR_TOKEN` in `infra\.env`, created if missing and printed at start-up), or an endpoint account | open unless `REVENANT_OPERATOR_TOKEN` is set |
-| Reachable from | this laptop; the network too with `--lan` | this laptop |
+| Reachable from | the network (this laptop only with `--local-only`) | this laptop |
 
 The two use separate data. Incidents recorded through Docker do not appear in the launcher's
 console, and the other way round.

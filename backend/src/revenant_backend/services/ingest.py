@@ -72,6 +72,7 @@ def ingest_batch(
     if batch.agent_version:
         endpoint.agent_version = batch.agent_version
 
+    late = _is_late(session, endpoint, batch, settings.evidence_window_seconds)
     persisted: list[Event] = []
     for event_in in batch.events:
         event = Event(
@@ -122,7 +123,15 @@ def ingest_batch(
                 technique=detection.technique,
             )
         )
-        if detection.verdict != "benign":
+        if detection.verdict != "benign" and late:
+            # Kept on the PC while the server was unreachable and sent now: the process it names
+            # has long gone (or its PID belongs to something else) and the files were written
+            # minutes ago. Recorded for the history, never acted on.
+            logger.info(
+                "endpoint %s: late %s detection %s (%.3f) recorded, not acted on",
+                endpoint.id, detection.model_kind, detection.verdict, detection.score,
+            )
+        elif detection.verdict != "benign":
             # A behaviour sample judges the last 30 s, not just this batch, so restore everything
             # written in that span.
             damaged, suspect = (
@@ -143,6 +152,28 @@ def ingest_batch(
         rejected_samples=rejected,
     )
     return result, notifications
+
+
+def _is_late(session: Session, endpoint: Endpoint, batch: EventBatchIn, window: float) -> bool:
+    """True for a batch captured longer ago than the evidence window: a replay from the agent's
+    disk spool after an outage, not something happening now.
+
+    An agent that reports the batch's age is taken at its word. For an older agent, the batch's
+    newest event is compared with the newest event this endpoint already reported, so both times
+    come from the same PC clock.
+    """
+    if batch.age_seconds is not None:
+        return batch.age_seconds > window
+    stamps = [_utc(e.ts) for e in batch.events if e.ts is not None]
+    if not stamps:
+        return False
+    seen = session.scalar(select(func.max(Event.ts)).where(Event.endpoint_id == endpoint.id))
+    return seen is not None and max(stamps) < _utc(seen) - timedelta(seconds=window)
+
+
+def _utc(ts: datetime) -> datetime:
+    """SQLite hands back naive datetimes; everything is stored in UTC."""
+    return ts if ts.tzinfo is not None else ts.replace(tzinfo=UTC)
 
 
 def _recently_changed(

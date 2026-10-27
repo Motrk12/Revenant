@@ -152,4 +152,15 @@ public class ProcessIdentityTests
         Assert.False(ProcessIdentity.IsSystemFile(@"C:\WindowsApps\x.exe", @"C:\Windows"));
         Assert.False(ProcessIdentity.IsSystemFile("encryptor.exe", @"C:\Windows")); // a bare name: not a system path
     }
+
+    [Fact]
+    public void InstalledProgramsAreNeverQuarantined()
+    {
+        string[] installed = [@"C:\Windows", @"C:\Program Files", @"C:\Program Files (x86)"];
+        Assert.True(ProcessIdentity.IsUnderAny(@"C:\Program Files\Docker\Docker\resources\bin\docker.exe", installed));
+        Assert.True(ProcessIdentity.IsUnderAny(@"C:\Program Files (x86)\Microsoft\EdgeWebView\Application\msedgewebview2.exe", installed));
+        Assert.False(ProcessIdentity.IsUnderAny(@"C:\Users\karim\Downloads\encryptor.exe", installed));
+        Assert.False(ProcessIdentity.IsUnderAny(@"C:\Program Files Evil\x.exe", installed)); // a look-alike folder
+        Assert.False(ProcessIdentity.IsUnderAny(@"C:\Users\karim\AppData\Local\Temp\a.exe", ["", null!])); // no roots known
+    }
 }

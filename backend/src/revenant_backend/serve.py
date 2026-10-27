@@ -19,6 +19,7 @@ import sys
 import uvicorn
 
 from revenant_backend.config import Settings, get_settings
+from revenant_backend.discovery import DiscoveryResponder
 from revenant_backend.main import create_app
 from revenant_backend.security.mtls import build_server_ssl_context
 from revenant_backend.security.uvicorn_tls import protocol_class
@@ -80,6 +81,15 @@ def main(argv: list[str] | None = None) -> int:
     print("                (only certificates this CA signed are accepted)")
     print("  client cert : REQUIRED — a peer without one cannot complete the handshake")
 
+    # Agents that lose the server after its address changes ask for it on the LAN (discovery.py).
+    responder = None
+    try:
+        responder = DiscoveryResponder(settings).start()
+        print(f"  discovery   : answering on UDP {responder.port} (agents re-find this server)")
+    except OSError as exc:
+        print(f"  discovery   : off ({exc}); agents keep the address they enrolled with",
+              file=sys.stderr)
+
     # ssl_context_factory hands uvicorn the context mtls.py built, instead of letting it derive one
     # from file paths. That keeps CERT_REQUIRED and the minimum TLS version defined in exactly one
     # place; setting config.ssl afterwards would be overwritten by Config.load().
@@ -93,7 +103,11 @@ def main(argv: list[str] | None = None) -> int:
         # and every route then answers 403: nothing carries the verified identity into the app.
         http=protocol_class(),
     )
-    uvicorn.Server(config).run()
+    try:
+        uvicorn.Server(config).run()
+    finally:
+        if responder is not None:
+            responder.stop()
     return 0
 
 

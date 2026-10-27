@@ -57,6 +57,10 @@ class EventBatchIn(BaseModel):
     agent_version: str | None = Field(default=None, max_length=64)
     events: list[EventIn] = Field(default_factory=list)
     features: list[FeatureSampleIn] = Field(default_factory=list)
+    # Seconds since the agent captured this batch, measured on the agent's own clock at sending
+    # (so the two machines' clocks never need to agree). Large for a batch kept on disk while the
+    # server was unreachable; agents older than this send none.
+    age_seconds: float | None = Field(default=None, ge=0)
 
 
 class DetectionSummary(BaseModel):

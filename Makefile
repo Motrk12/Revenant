@@ -94,6 +94,7 @@ launcher:
 # from the sign-in page. The certificate and vault token come separately, through enrollment.
 agent-download:
 	dotnet publish agent/src/Revenant.Agent/Revenant.Agent.csproj -c Release -r win-x64 --self-contained true -o dist/agent-download/revenant-agent
+	dotnet publish agent/src/Revenant.Agent.App/Revenant.Agent.App.csproj -c Release -r win-x64 --self-contained true -o dist/agent-download/revenant-agent
 	rm -rf dist/agent-download/revenant-agent/certs
 	cp docs/agent-download-readme.txt dist/agent-download/revenant-agent/README.txt
 	cd dist/agent-download && rm -f revenant-agent.zip && zip -rq revenant-agent.zip revenant-agent

@@ -75,11 +75,18 @@ public sealed class CommandExecutor(AgentOptions options, ILogger<CommandExecuto
         }
     }
 
+    private static readonly string[] InstalledSoftware =
+    [
+        Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+        Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+        Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+    ];
+
     private ExecutionResult Quarantine(string path)
     {
-        if (ProcessIdentity.IsSystemFile(path, Environment.GetFolderPath(Environment.SpecialFolder.Windows)))
+        if (ProcessIdentity.IsUnderAny(path, InstalledSoftware))
         {
-            return new ExecutionResult(false, $"refused: {path} is a Windows system file");
+            return new ExecutionResult(false, $"refused: {path} is installed software (Windows or Program Files), not moved");
         }
 
         var dir = Path.Combine(AppContext.BaseDirectory, "quarantine");

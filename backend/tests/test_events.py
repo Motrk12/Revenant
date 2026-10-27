@@ -1,8 +1,10 @@
 """Agent event ingestion: batches become events, detections and alerts; identity is enforced."""
 
+from datetime import UTC, datetime, timedelta
+
 from sqlalchemy import select
 
-from revenant_backend.models import Alert, Detection, Endpoint, Event, FileVersion
+from revenant_backend.models import Alert, Command, Detection, Endpoint, Event, FileVersion, Incident
 
 
 def test_events_require_client_certificate(client):
@@ -31,6 +33,58 @@ def test_event_batch_creates_events_and_registers_endpoint(client, session, agen
     assert endpoint is not None
     assert endpoint.hostname == "PC-01" and endpoint.agent_version == "0.1.0"
     assert len(session.scalars(select(Event)).all()) == 2
+
+
+def test_a_re_enrolled_pc_reporting_its_old_name_is_accepted(client, session, agent_headers):
+    # The PC's first enrollment (an older certificate) still holds its computer name. Its new
+    # certificate is a new endpoint; its reports must not be refused for repeating the name.
+    session.add(Endpoint(hostname="DESKTOP-BF1QSE1", client_cn="agent-first-cert", status="healthy"))
+    session.commit()
+
+    response = client.post("/api/v1/events", headers=agent_headers,
+                           json={"hostname": "DESKTOP-BF1QSE1", "events": [], "features": []})
+
+    assert response.status_code == 200
+    rows = session.scalars(select(Endpoint).where(Endpoint.hostname == "DESKTOP-BF1QSE1")).all()
+    assert {r.client_cn for r in rows} == {"agent-first-cert", agent_headers["X-Client-Cert-CN"]}
+
+
+RANSOMWARE_SAMPLE = {"kind": "behaviour", "values": [[0.0] * 4] * 30}  # FakeHost: ransomware 0.97
+
+
+def test_a_late_batch_is_recorded_but_not_acted_on(client, session, agent_headers):
+    # Kept on the PC's disk for ten minutes while the server was unreachable, then sent.
+    late = {"hostname": "PC-01", "events": [], "features": [RANSOMWARE_SAMPLE], "age_seconds": 600}
+    response = client.post("/api/v1/events", headers=agent_headers, json=late)
+
+    assert response.status_code == 200
+    assert response.json()["detections"][0]["verdict"] == "ransomware"  # still recorded
+    assert session.scalars(select(Detection)).one().score == 0.97
+    assert session.scalars(select(Incident)).all() == []
+    assert session.scalars(select(Command)).all() == []
+
+
+def test_a_fresh_batch_that_says_its_age_is_still_acted_on(client, session, agent_headers):
+    fresh = {"hostname": "PC-01", "events": [], "features": [RANSOMWARE_SAMPLE], "age_seconds": 1.5}
+    client.post("/api/v1/events", headers=agent_headers, json=fresh)
+    assert len(session.scalars(select(Incident)).all()) == 1
+
+
+def test_an_older_agents_replay_is_recognised_by_its_event_times(client, session, agent_headers):
+    # An agent that sends no age: its replayed batch carries events far older than what it
+    # already reported, by the same PC clock.
+    now = datetime.now(UTC)
+    live = {"hostname": "PC-01", "features": [],
+            "events": [{"type": "file", "ts": now.isoformat(), "payload": {"path": "C:/docs/new.txt"}}]}
+    client.post("/api/v1/events", headers=agent_headers, json=live)
+    replay = {"hostname": "PC-01", "features": [RANSOMWARE_SAMPLE],
+              "events": [{"type": "file", "ts": (now - timedelta(minutes=20)).isoformat(),
+                          "payload": {"path": "C:/docs/old.txt"}}]}
+    client.post("/api/v1/events", headers=agent_headers, json=replay)
+
+    assert len(session.scalars(select(Detection)).all()) == 1
+    assert session.scalars(select(Incident)).all() == []
+    assert session.scalars(select(Command)).all() == []
 
 
 def test_ransomware_feature_batch_yields_detection_and_alert(client, session, agent_headers):

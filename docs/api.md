@@ -43,12 +43,20 @@ under `/api/v1` unless noted.
   "features": [
     {"kind": "behaviour", "values": [[0.0, 0.0, 0.0, 0.0], "… 30 windows …"]},
     {"kind": "network", "values": ["… 83 flow features …"]}
-  ]
+  ],
+  "captured_at": "2026-01-01T00:00:00Z",
+  "age_seconds": 0.4
 }
 ```
 
 Response: `{endpoint_id, accepted_events, detections: [{id, model_kind, verdict, score, technique}]}`.
 A non-benign detection at or above the alert threshold also raises an alert.
+
+`age_seconds` is how long ago the agent captured the batch, by the agent's own clock. A batch older
+than the evidence window (35 s) is a replay from the agent's disk after an outage: its events and
+detections are recorded, but the control unit does not act on it, because the process it names has
+gone and its PID may belong to something else. For an agent that sends no age, a batch whose newest
+event is older than that endpoint's newest recorded event by more than the window is treated the same.
 
 ### Signed commands
 
@@ -85,7 +93,7 @@ always configures one.
 | --- | --- | --- |
 | GET | `/api/v1/session` | Who this browser is signed in as (`role` is `admin`, `endpoint` or null), whether sign-in is required, and whether the request comes from the laptop itself. |
 | POST | `/api/v1/session/admin` | `{"token"}` → sign in as the network admin. |
-| POST | `/api/v1/session/endpoint` | `{"username", "password"}` → sign in as an endpoint account. A wrong password and an unknown username give the same `401`. |
+| POST | `/api/v1/session/endpoint` | `{"username", "password"}` → sign in as an endpoint account. The username is not case-sensitive (stored lowercase); the password is. A wrong password and an unknown username give the same `401`; five failures from one address lock it out for 60 s (`429`). |
 | POST | `/api/v1/session/logout` | End this session. |
 | GET | `/api/v1/my/endpoint` | Endpoint accounts only: that endpoint's status, its last 50 detections and incidents, and its restore counts. |
 | POST | `/api/v1/my/assistant/incidents/{id}/explain` | Endpoint accounts only: the incident assistant's plain-English explanation of one of **its own** incidents. Same reply and guarantees as the admin's route (text only, no tools). Another endpoint's incident answers `404`, exactly like a missing one. |
@@ -108,7 +116,7 @@ private key never leaves it; the laptop signs the request in exchange for a one-
 | POST | `/api/v1/enroll/codes` | Admin, **from the laptop itself only**: create a one-time code. `{"name"?, "label"?}`; `name` becomes the certificate common name (auto if omitted). Returns the code and the command to run, shown once. |
 | GET | `/api/v1/enroll/codes` | Admin: the pending codes (state and time left, never a used code's value). |
 | DELETE | `/api/v1/enroll/codes/{id}` | Admin, from the laptop itself only: revoke a code. |
-| POST | `/api/v1/enroll` | Public but code-gated: `{"code", "csr"}` (a PEM certificate request). Signs the CSR with the CA and returns the certificate, the CA certificate, the command-signing public key, the write-only vault token, and the `backend_url`/`vault_url` to dial (derived from the address the agent reached the laptop on). One-time; a wrong, used or expired code is `401`. |
+| POST | `/api/v1/enroll` | Public but code-gated: `{"code", "csr"}` (a PEM certificate request). Signs the CSR with the CA and returns the certificate, the CA certificate, the command-signing public key, the write-only vault token, and the `backend_url`/`vault_url` to dial (derived from the address the agent reached the laptop on). One-time; a wrong, used or expired code is `401`. Case, spaces and dashes in the typed code are ignored. |
 
 ## Dashboard-facing (network admin)
 

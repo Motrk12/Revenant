@@ -20,7 +20,8 @@ class Endpoint(Base):
     __tablename__ = "endpoints"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    hostname: Mapped[str] = mapped_column(String(255), unique=True, index=True)
+    # A label, not an identity (that is client_cn): a re-enrolled PC reports the same name again.
+    hostname: Mapped[str] = mapped_column(String(255), index=True)
     os_version: Mapped[str] = mapped_column(String(255), default="")
     # healthy | suspicious | infected | quarantined | restoring | recovered
     status: Mapped[str] = mapped_column(String(32), default="healthy")

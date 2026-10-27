@@ -80,13 +80,3 @@ def public_key_pem(private_key_path: Path) -> str:
     return key.public_key().public_bytes(
         serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
     ).decode("ascii")
-
-
-def certificate_hosts(cert_path: Path) -> list[str]:
-    """The DNS names and IPs in a certificate subjectAltName, for a reachability check."""
-    try:
-        cert = x509.load_pem_x509_certificate(cert_path.read_bytes())
-        san = cert.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
-    except (ValueError, x509.ExtensionNotFound, FileNotFoundError):
-        return []
-    return [str(name.value) for name in san]

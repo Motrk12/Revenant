@@ -134,8 +134,11 @@ def sign_in_endpoint(
             detail="sign-in is off: no operator token is configured",
         )
     _refuse_if_locked_out(request)
+    # Usernames are not case-sensitive: "Karim" typed on the PC is the account made as "karim".
     account = session.scalar(
-        select(EndpointAccount).where(EndpointAccount.username == body.username)
+        select(EndpointAccount).where(
+            func.lower(EndpointAccount.username) == body.username.strip().lower()
+        )
     )
     stored = account.password_hash if account else _dummy_hash()
     if not verify_password(body.password, stored) or account is None:
@@ -182,13 +185,14 @@ def create_account(body: AccountIn, session: Session = Depends(get_session)) -> 
     endpoint = session.get(Endpoint, body.endpoint_id)
     if endpoint is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="no such endpoint")
+    username = body.username.lower()  # stored lowercase; sign-in ignores case
     taken = session.scalar(
-        select(func.count(EndpointAccount.id)).where(EndpointAccount.username == body.username)
+        select(func.count(EndpointAccount.id)).where(func.lower(EndpointAccount.username) == username)
     )
     if taken:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="that username is taken")
     account = EndpointAccount(
-        username=body.username, password_hash=hash_password(body.password),
+        username=username, password_hash=hash_password(body.password),
         endpoint_id=endpoint.id,
     )
     session.add(account)

@@ -71,14 +71,14 @@ public static class EnrollCommand
                 output.WriteLine($"  WARNING: {result.Warning}");
             }
 
-            output.WriteLine("  Done. Start the agent normally: .\\Revenant.Agent.exe");
-            output.WriteLine("  It stays in sandbox mode until you set SandboxMode:false in appsettings.json.");
+            output.WriteLine("  Done. Open RevenantAgent.exe to run it as a service, or start it here: .\\Revenant.Agent.exe");
+            output.WriteLine("  It stays in Simulation mode until you switch to Active in RevenantAgent.exe.");
             return 0;
         }
         catch (HttpRequestException ex)
         {
             output.WriteLine($"  could not reach {args.Server}: {ex.Message}");
-            output.WriteLine("  Check the laptop's IP and that Revenant is running with --lan.");
+            output.WriteLine("  Check the server laptop's IP and that Revenant is running there.");
             return 1;
         }
         finally

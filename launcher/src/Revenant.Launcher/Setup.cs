@@ -14,8 +14,11 @@ public sealed record Options
     public int BackendPort { get; init; } = 8000;
     public int VaultPort { get; init; } = 8100;
     public bool OpenBrowser { get; init; } = true;
-    public bool WithAgentApi { get; init; }
-    public bool Lan { get; init; }
+
+    // On by default: a double-click should give a server the protected PCs can reach and whose
+    // console opens from any browser on the network. --local-only keeps everything on this laptop.
+    public bool WithAgentApi { get; init; } = true;
+    public bool Lan { get; init; } = true;
     public double? RespondThreshold { get; init; }
     public bool Help { get; init; }
 
@@ -37,6 +40,7 @@ public sealed record Options
                 "--no-browser" => o with { OpenBrowser = false },
                 "--with-agent-api" => o with { WithAgentApi = true },
                 "--lan" => o with { Lan = true },
+                "--local-only" => o with { Lan = false, WithAgentApi = false },
                 "--respond-threshold" => o with { RespondThreshold = ParseThreshold(Next()) },
                 "-h" or "--help" or "/?" => o with { Help = true },
                 _ => throw new ArgumentException($"unknown option {args[i]}"),
@@ -44,6 +48,14 @@ public sealed record Options
         }
         return o;
     }
+
+    /// <summary>
+    /// The threshold from the command line, else RESPOND_THRESHOLD in infra\.env (so a double-click
+    /// keeps the value chosen once), else null for the backend's default.
+    /// </summary>
+    public double? EffectiveRespondThreshold(IReadOnlyDictionary<string, string> env) =>
+        RespondThreshold
+        ?? (env.TryGetValue("RESPOND_THRESHOLD", out var saved) && saved.Length > 0 ? ParseThreshold(saved) : null);
 
     private static double ParseThreshold(string value)
     {
@@ -60,14 +72,15 @@ public sealed record Options
     public const string Usage = """
         Revenant.exe — runs the laptop side of Project Revenant on this machine and opens the console.
 
-          Revenant.exe                     start, then open http://localhost:8000
+          Revenant.exe                     start, then open http://localhost:8000. The console is
+                                           open to your network (http://<this laptop's IP>:8000)
+                                           and protected PCs connect on 8443 (mutual TLS)
+          Revenant.exe --local-only        keep everything on this laptop: no network access
           Revenant.exe --no-browser        start without opening the browser
-          Revenant.exe --with-agent-api    also start the mutual-TLS listener (8443) for the agent
-          Revenant.exe --lan               open the dashboard to your network: other devices browse
-                                           to http://<this laptop's IP>:8000 and sign in
           Revenant.exe --respond-threshold 0.75
                                            respond automatically from this score (default 0.85);
-                                           lower means fewer missed attacks and more false responses
+                                           lower means fewer missed attacks and more false responses.
+                                           RESPOND_THRESHOLD=0.75 in infra\.env sets it for every start
           Revenant.exe --repo <path>       use this project folder
           Revenant.exe --data <path>       keep the database and vault here
                                            (default %LOCALAPPDATA%\Revenant)

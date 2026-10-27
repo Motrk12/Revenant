@@ -152,6 +152,15 @@ def test_a_code_is_one_time_and_wrong_codes_are_refused(enrolling):
         "/api/v1/enroll", json={"code": "00-00-00", "csr": _make_csr()}).status_code == 401
 
 
+def test_a_code_typed_in_capitals_or_with_spaces_still_works_once(enrolling):
+    code = _admin(_laptop(enrolling)).post("/api/v1/enroll/codes", json={}).json()["code"]
+    assert code == code.lower()  # the console shows lowercase
+    typed = " " + code.upper().replace("-", " ") + " "  # e.g. " A1B2 C3D4 E5F6 "
+    assert _remote(enrolling).post("/api/v1/enroll", json={"code": typed, "csr": _make_csr()}).status_code == 200
+    again = _remote(enrolling).post("/api/v1/enroll", json={"code": code.replace("-", ""), "csr": _make_csr()})
+    assert again.status_code == 401  # still one-time, however it is spelled
+
+
 def test_codes_are_managed_only_from_the_laptop(enrolling):
     assert _admin(_remote(enrolling)).post("/api/v1/enroll/codes", json={}).status_code == 403
     assert _laptop(enrolling).post("/api/v1/enroll/codes", json={}).status_code == 401  # signed out
@@ -159,12 +168,14 @@ def test_codes_are_managed_only_from_the_laptop(enrolling):
     assert _admin(_remote(enrolling)).get("/api/v1/enroll/codes").status_code == 200
 
 
-def test_enroll_warns_when_the_backend_cert_omits_the_dialled_address(enrolling):
-    # this client reaches the backend on 10.0.0.9, which the test backend cert does not list
+def test_enroll_works_on_an_address_the_backend_cert_does_not_list(enrolling):
+    # The laptop's address changes; agents authenticate it by CA and server usage, not address, so
+    # an address missing from the certificate is no reason to warn or refuse.
     code = _admin(_laptop(enrolling)).post("/api/v1/enroll/codes", json={}).json()["code"]
     other = TestClient(enrolling, client=("10.0.0.9", 5000), base_url="http://10.0.0.9")
     body = other.post("/api/v1/enroll", json={"code": code, "csr": _make_csr()}).json()
-    assert body["warning"] is not None and "does not list 10.0.0.9" in body["warning"]
+    assert body["warning"] is None
+    assert body["backend_url"] == "https://10.0.0.9:8443"
 
 
 def test_enroll_info_reports_no_download_until_one_is_built(enrolling):

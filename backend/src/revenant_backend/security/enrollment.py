@@ -12,6 +12,10 @@ import time
 from dataclasses import dataclass, field
 
 
+def _normalise(code: str) -> str:
+    return "".join(ch for ch in code.lower() if ch.isalnum())
+
+
 @dataclass
 class EnrollmentCode:
     id: str
@@ -47,12 +51,17 @@ class EnrollmentCodes:
         return entry
 
     def redeem(self, code: str) -> EnrollmentCode | None:
-        """Return the matching active code and mark it used, or None if unusable."""
+        """Return the matching active code and mark it used, or None if unusable.
+
+        A code is read off one screen and typed on another, so case, spaces and the dashes
+        between groups do not matter: "A1B2 c3d4-E5F6" redeems "a1b2-c3d4-e5f6".
+        """
+        typed = _normalise(code)
         now = time.monotonic()
         with self._lock:
             self._prune(now)
             for entry in self._codes.values():
-                if entry.used_at is None and secrets.compare_digest(entry.code, code):
+                if entry.used_at is None and secrets.compare_digest(_normalise(entry.code), typed):
                     entry.used_at = now
                     return entry
             return None

@@ -13,8 +13,18 @@ namespace Revenant.Agent.Communication;
 /// </summary>
 public sealed class BackendClient : IDisposable
 {
-    private readonly HttpClient _http;
+    /// <summary>The CN gen-certs gives the management server's TLS certificate.</summary>
+    public const string ServerCommonName = "revenant-backend";
+
+    private const string ServerAuthOid = "1.3.6.1.5.5.7.3.1";
+
+    // A server that stopped answering must not stall the agent's cycle for Windows' ~21 s TCP
+    // connect timeout on every call; long enough for a large batch on a slow link.
+    private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(15);
+
+    private readonly HttpClientHandler _handler;
     private readonly ILogger<BackendClient> _logger;
+    private HttpClient _http;
 
     /// <summary>
     /// The endpoint id the backend assigned this agent, learned from its batch replies (0 until the
@@ -22,54 +32,85 @@ public sealed class BackendClient : IDisposable
     /// </summary>
     public int AssignedEndpointId { get; private set; }
 
+    public string BaseUrl => _http.BaseAddress?.ToString().TrimEnd('/') ?? "";
+
+    /// <summary>When the server last answered anything; null until it has.</summary>
+    public DateTimeOffset? LastContact { get; private set; }
+
+    /// <summary>Why the last call failed, in words for the Revenant Agent window; null after a success.</summary>
+    public string? LastError { get; private set; }
+
+    /// <summary>Calls in a row that could not reach the server at all (an HTTP error answer is not counted).</summary>
+    public int UnreachableInARow { get; private set; }
+
     public BackendClient(AgentOptions options, ILogger<BackendClient> logger)
     {
         _logger = logger;
-        var handler = new HttpClientHandler
+        _handler = new HttpClientHandler
         {
             ClientCertificateOptions = ClientCertificateOption.Manual,
         };
         if (File.Exists(options.ClientCertPath))
         {
-            handler.ClientCertificates.Add(
+            _handler.ClientCertificates.Add(
                 new X509Certificate2(options.ClientCertPath, options.ClientCertPassword));
         }
 
-        handler.ServerCertificateCustomValidationCallback =
-            (_, cert, chain, errors) => ValidateAgainstCa(cert, chain, errors, options.CaCertPath);
+        X509Certificate2? ca = File.Exists(options.CaCertPath) ? new X509Certificate2(options.CaCertPath) : null;
+        _handler.ServerCertificateCustomValidationCallback =
+            (_, cert, _, _) => ca is not null && cert is not null && IsTrustedServer(cert, ca);
 
-        _http = new HttpClient(handler) { BaseAddress = new Uri(options.BackendUrl) };
+        _http = NewClient(options.BackendUrl);
     }
 
-    private static bool ValidateAgainstCa(
-        X509Certificate2? cert,
-        X509Chain? chain,
-        System.Net.Security.SslPolicyErrors errors,
-        string caCertPath)
+    /// <summary>
+    /// The management server is whoever holds a certificate our CA issued <i>for a server</i>: it
+    /// must chain to the pinned CA, carry the serverAuth usage and the backend's name. The address
+    /// is deliberately not checked, because the laptop's address changes; the usage check is what
+    /// stops another agent's certificate (same CA, clientAuth only) from posing as the server.
+    /// </summary>
+    public static bool IsTrustedServer(X509Certificate2 cert, X509Certificate2 ca)
     {
-        if (cert is null || !File.Exists(caCertPath))
+        using var chain = new X509Chain();
+        chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
+        chain.ChainPolicy.CustomTrustStore.Add(ca);
+        chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+        chain.ChainPolicy.ApplicationPolicy.Add(new System.Security.Cryptography.Oid(ServerAuthOid));
+        if (!chain.Build(cert))
         {
             return false;
         }
 
-        using var ca = new X509Certificate2(caCertPath);
-        using var customChain = new X509Chain();
-        customChain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
-        customChain.ChainPolicy.CustomTrustStore.Add(ca);
-        customChain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
-        return customChain.Build(cert);
+        var forServers = cert.Extensions.OfType<X509EnhancedKeyUsageExtension>()
+            .Any(eku => eku.EnhancedKeyUsages.Cast<System.Security.Cryptography.Oid>().Any(o => o.Value == ServerAuthOid));
+        return forServers && cert.GetNameInfo(X509NameType.SimpleName, forIssuer: false) == ServerCommonName;
     }
+
+    /// <summary>Dial a different address from now on (the server was found somewhere new).</summary>
+    public void Retarget(string backendUrl)
+    {
+        // The old client is left for the collector rather than disposed: a call may still be using it.
+        _http = NewClient(backendUrl);
+        UnreachableInARow = 0;
+    }
+
+    private HttpClient NewClient(string baseUrl) =>
+        new(_handler, disposeHandler: false) { BaseAddress = new Uri(baseUrl), Timeout = Timeout.InfiniteTimeSpan };
 
     public async Task<bool> SendBatchAsync(EventBatch batch, CancellationToken ct)
     {
+        batch.AgeSeconds = batch.AgeAt(DateTimeOffset.UtcNow);
         try
         {
-            var resp = await _http.PostAsJsonAsync("/api/v1/events", batch, ct);
+            using var timeout = Deadline(ct);
+            var resp = await _http.PostAsJsonAsync("/api/v1/events", batch, timeout.Token);
             if (!resp.IsSuccessStatusCode)
             {
+                Answered($"the server refused a report ({(int)resp.StatusCode} {resp.ReasonPhrase})");
                 return false;
             }
 
+            Answered(null);
             var assigned = ParseAssignedEndpointId(await resp.Content.ReadAsStringAsync(ct));
             if (assigned > 0 && assigned != AssignedEndpointId)
             {
@@ -79,9 +120,8 @@ public sealed class BackendClient : IDisposable
 
             return true;
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (Unreachable(ex, ct))
         {
-            _logger.LogWarning(ex, "backend unreachable; batch will be re-spooled");
             return false;
         }
     }
@@ -109,10 +149,19 @@ public sealed class BackendClient : IDisposable
     {
         try
         {
-            var list = await _http.GetFromJsonAsync<CommandList>("/api/v1/commands", ct);
+            using var timeout = Deadline(ct);
+            var resp = await _http.GetAsync("/api/v1/commands", timeout.Token);
+            if (!resp.IsSuccessStatusCode)
+            {
+                Answered($"the server refused the command check ({(int)resp.StatusCode} {resp.ReasonPhrase})");
+                return [];
+            }
+
+            Answered(null);
+            var list = await resp.Content.ReadFromJsonAsync<CommandList>(cancellationToken: ct);
             return list?.Commands ?? [];
         }
-        catch (HttpRequestException)
+        catch (Exception ex) when (Unreachable(ex, ct) || ex is JsonException)
         {
             return [];
         }
@@ -122,15 +171,81 @@ public sealed class BackendClient : IDisposable
     {
         try
         {
-            await _http.PostAsJsonAsync("/api/v1/commands/ack", ack, ct);
+            using var timeout = Deadline(ct);
+            await _http.PostAsJsonAsync("/api/v1/commands/ack", ack, timeout.Token);
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (Unreachable(ex, ct))
         {
-            _logger.LogWarning(ex, "failed to ack command {CommandId}", ack.CommandId);
+            _logger.LogWarning("could not acknowledge command {CommandId}: {Reason}", ack.CommandId, LastError);
         }
     }
 
-    public void Dispose() => _http.Dispose();
+    public void Dispose()
+    {
+        _http.Dispose();
+        _handler.Dispose();
+    }
+
+    private static CancellationTokenSource Deadline(CancellationToken ct)
+    {
+        var source = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        source.CancelAfter(RequestTimeout);
+        return source;
+    }
+
+    /// <summary>The server answered (an HTTP error still means it is there).</summary>
+    private void Answered(string? error)
+    {
+        if (UnreachableInARow > 0)
+        {
+            _logger.LogInformation("reconnected to the server at {Url}", BaseUrl);
+        }
+
+        LastContact = DateTimeOffset.UtcNow;
+        UnreachableInARow = 0;
+        if (error is not null && error != LastError)
+        {
+            _logger.LogWarning("{Error}", error);
+        }
+
+        LastError = error;
+    }
+
+    /// <summary>Records a failure to reach the server; false for an exception that is not one (it propagates).</summary>
+    private bool Unreachable(Exception ex, CancellationToken ct)
+    {
+        if (ex is OperationCanceledException && ct.IsCancellationRequested)
+        {
+            return false; // the agent is stopping, not the server failing
+        }
+
+        if (ex is not (HttpRequestException or OperationCanceledException or IOException))
+        {
+            return false;
+        }
+
+        LastError = ex is OperationCanceledException
+            ? $"the server at {BaseUrl} did not answer within {RequestTimeout.TotalSeconds:0} s"
+            : $"cannot reach the server at {BaseUrl}: {Innermost(ex).Message}";
+        UnreachableInARow++;
+        // One line when the server is lost, then one a minute, instead of a stack trace every 5 s.
+        if (UnreachableInARow == 1 || UnreachableInARow % 12 == 0)
+        {
+            _logger.LogWarning("{Error}; reports are kept on disk and sent once it is back", LastError);
+        }
+
+        return true;
+    }
+
+    private static Exception Innermost(Exception ex)
+    {
+        while (ex.InnerException is not null)
+        {
+            ex = ex.InnerException;
+        }
+
+        return ex;
+    }
 
     private sealed class CommandList
     {

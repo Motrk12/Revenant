@@ -1,19 +1,26 @@
-Revenant agent — set up this endpoint
+Revenant agent — set up this PC
 
 This folder is the agent PROGRAM only. It holds no certificate and no token; those
-are granted during enrollment, in exchange for a one-time code.
+are granted when the PC connects, in exchange for a one-time code.
 
-1. Your network admin creates an enrollment code on the laptop:
-   dashboard -> System -> Endpoints -> "Enroll a new endpoint".
+1. Extract this folder somewhere it can stay, for example C:\Revenant.
+   (Do not run it from inside the zip.)
 
-2. In PowerShell, in this folder, run the command the admin gives you, for example:
-     .\Revenant.Agent.exe --enroll <code> --server http://<laptop-ip>:8000
-   This generates THIS machine's own key pair, asks the laptop to sign it, and writes
-   certs\ and appsettings.json here. The private key never leaves this machine.
+2. Open RevenantAgent.exe and allow it to make changes (it installs a Windows service).
 
-3. Start the agent:
-     .\Revenant.Agent.exe
+3. The window finds the Revenant server on your network by itself. On the server
+   laptop, open the console -> System -> Endpoints -> "Enroll a new endpoint" and
+   type the code it shows. Pick the folder to protect and press
+   "Connect and start protection".
 
-The agent starts in sandbox mode: it reports and logs what it WOULD do, but does not
-terminate processes or delete files. Turn that off (SandboxMode:false in appsettings.json)
-only inside the offline test VM or on a disposable machine — never on a PC whose files matter.
+That's all. The agent now runs in the background, starts with Windows, and finds the
+server again by itself if the server laptop's address changes. Open RevenantAgent.exe
+any time to see whether this PC is protected, change the protected folders, or switch
+the response mode.
+
+The agent starts in Simulation mode: it reports threats and logs what it WOULD do,
+but changes nothing on this PC. Switch to Active mode in the window only when you want
+Revenant to stop programs, quarantine files, isolate the PC and restore files here.
+
+Without the window: .\Revenant.Agent.exe --enroll <code> --server http://<server-ip>:8000
+then .\Revenant.Agent.exe (see docs/two-machine-setup.md).
