@@ -1,0 +1,1745 @@
+[
+ {
+  "start": 1797532250.765173,
+  "end": 1797532313.2215369,
+  "workload": "simulator, paced",
+  "file_size": 4000,
+  "duration_s": 24.443918466567993,
+  "operations_blocked_by_agent": 0,
+  "samples": 5,
+  "max_score": 0.1392378807067871,
+  "samples_at_050": 0,
+  "samples_at_085": 0,
+  "respond_after_s": null,
+  "respond_after_end_s": null,
+  "max_score_during": 0.017504572868347168,
+  "scores": [
+   [
+    17.1,
+    0.0175
+   ],
+   [
+    22.1,
+    0.0171
+   ],
+   [
+    27.1,
+    0.0186
+   ],
+   [
+    34.2,
+    0.0701
+   ],
+   [
+    37.2,
+    0.1392
+   ]
+  ],
+  "terminate_after_s": null,
+  "files": 200,
+  "files_lost_before_terminate": null,
+  "commands": {},
+  "deletes_without_restore": 0,
+  "restores_of_files_that_existed": 0,
+  "restores_to_the_version_before_the_run": 0,
+  "no_clean_version": 0,
+  "files_turned_random": 200,
+  "rule3_after_s": 0.8959348201751709,
+  "rule5_after_s": 0.8959348201751709,
+  "rule10_after_s": 1.9065673351287842,
+  "rule3_files_lost": 8,
+  "rule5_files_lost": 8,
+  "rule10_files_lost": 16,
+  "writer_pid": 22792,
+  "named": null,
+  "named_image": null,
+  "named_the_writer": null,
+  "named_the_test_server": null
+ },
+ {
+  "start": 1797532363.467179,
+  "end": 1797532425.9689245,
+  "workload": "simulator, paced",
+  "file_size": 40000,
+  "duration_s": 24.49322533607483,
+  "operations_blocked_by_agent": 0,
+  "samples": 8,
+  "max_score": 0.6202382743358612,
+  "samples_at_050": 3,
+  "samples_at_085": 0,
+  "respond_after_s": null,
+  "respond_after_end_s": null,
+  "max_score_during": 0.04808133840560913,
+  "scores": [
+   [
+    11.5,
+    0.0481
+   ],
+   [
+    14.4,
+    0.0392
+   ],
+   [
+    19.4,
+    0.0446
+   ],
+   [
+    24.4,
+    0.0615
+   ],
+   [
+    29.4,
+    0.457
+   ],
+   [
+    34.4,
+    0.5336
+   ],
+   [
+    39.4,
+    0.6018
+   ],
+   [
+    44.4,
+    0.6202
+   ]
+  ],
+  "terminate_after_s": null,
+  "files": 200,
+  "files_lost_before_terminate": null,
+  "commands": {},
+  "deletes_without_restore": 0,
+  "restores_of_files_that_existed": 0,
+  "restores_to_the_version_before_the_run": 0,
+  "no_clean_version": 0,
+  "files_turned_random": 200,
+  "rule3_after_s": 0.8875234127044678,
+  "rule5_after_s": 0.8875234127044678,
+  "rule10_after_s": 1.9104304313659668,
+  "rule3_files_lost": 8,
+  "rule5_files_lost": 8,
+  "rule10_files_lost": 16,
+  "writer_pid": 7188,
+  "named": null,
+  "named_image": null,
+  "named_the_writer": null,
+  "named_the_test_server": null
+ },
+ {
+  "start": 1797532476.3442667,
+  "end": 1797532538.9117742,
+  "workload": "simulator, paced",
+  "file_size": 250000,
+  "duration_s": 24.46340537071228,
+  "operations_blocked_by_agent": 0,
+  "samples": 9,
+  "max_score": 0.8532712906599045,
+  "samples_at_050": 4,
+  "samples_at_085": 1,
+  "respond_after_s": 31.56495690345764,
+  "respond_after_end_s": 7.199831962585449,
+  "max_score_during": 0.21255218982696533,
+  "scores": [
+   [
+    6.6,
+    0.1779
+   ],
+   [
+    11.6,
+    0.1474
+   ],
+   [
+    16.6,
+    0.1635
+   ],
+   [
+    21.6,
+    0.2126
+   ],
+   [
+    26.6,
+    0.3272
+   ],
+   [
+    31.6,
+    0.8533
+   ],
+   [
+    36.8,
+    0.8168
+   ],
+   [
+    41.6,
+    0.8484
+   ],
+   [
+    46.6,
+    0.8394
+   ]
+  ],
+  "terminate_after_s": 37.576493978500366,
+  "files": 200,
+  "files_lost_before_terminate": 200,
+  "commands": {
+   "quarantine": 1,
+   "restore": 200,
+   "terminate": 1
+  },
+  "deletes_without_restore": 0,
+  "restores_of_files_that_existed": 200,
+  "restores_to_the_version_before_the_run": 200,
+  "no_clean_version": 0,
+  "files_turned_random": 200,
+  "rule3_after_s": 0.9092826843261719,
+  "rule5_after_s": 0.9092826843261719,
+  "rule10_after_s": 1.9493896961212158,
+  "rule3_files_lost": 8,
+  "rule5_files_lost": 8,
+  "rule10_files_lost": 17,
+  "writer_pid": 22812,
+  "named": "pid:3532",
+  "named_image": "Code.exe",
+  "named_the_writer": false,
+  "named_the_test_server": false
+ },
+ {
+  "start": 1797532589.0021164,
+  "end": 1797532651.614534,
+  "workload": "simulator, paced",
+  "file_size": 4000,
+  "duration_s": 24.50049328804016,
+  "operations_blocked_by_agent": 0,
+  "samples": 6,
+  "max_score": 0.1797913908958435,
+  "samples_at_050": 0,
+  "samples_at_085": 0,
+  "respond_after_s": null,
+  "respond_after_end_s": null,
+  "max_score_during": 0.020531296730041504,
+  "scores": [
+   [
+    13.9,
+    0.0205
+   ],
+   [
+    18.9,
+    0.0172
+   ],
+   [
+    23.9,
+    0.0177
+   ],
+   [
+    28.9,
+    0.0405
+   ],
+   [
+    33.9,
+    0.0898
+   ],
+   [
+    38.9,
+    0.1798
+   ]
+  ],
+  "terminate_after_s": null,
+  "files": 200,
+  "files_lost_before_terminate": null,
+  "commands": {},
+  "deletes_without_restore": 0,
+  "restores_of_files_that_existed": 0,
+  "restores_to_the_version_before_the_run": 0,
+  "no_clean_version": 0,
+  "files_turned_random": 200,
+  "rule3_after_s": 0.8950061798095703,
+  "rule5_after_s": 0.8950061798095703,
+  "rule10_after_s": 1.904024600982666,
+  "rule3_files_lost": 8,
+  "rule5_files_lost": 8,
+  "rule10_files_lost": 16,
+  "writer_pid": 21016,
+  "named": null,
+  "named_image": null,
+  "named_the_writer": null,
+  "named_the_test_server": null
+ },
+ {
+  "start": 1797532701.8320026,
+  "end": 1797532764.3534927,
+  "workload": "simulator, paced",
+  "file_size": 40000,
+  "duration_s": 24.442885637283325,
+  "operations_blocked_by_agent": 0,
+  "samples": 8,
+  "max_score": 0.6597023904323578,
+  "samples_at_050": 4,
+  "samples_at_085": 0,
+  "respond_after_s": null,
+  "respond_after_end_s": null,
+  "max_score_during": 0.05530637502670288,
+  "scores": [
+   [
+    13.1,
+    0.0424
+   ],
+   [
+    16.1,
+    0.0426
+   ],
+   [
+    21.1,
+    0.0553
+   ],
+   [
+    26.1,
+    0.0723
+   ],
+   [
+    31.1,
+    0.5605
+   ],
+   [
+    36.1,
+    0.6405
+   ],
+   [
+    41.1,
+    0.649
+   ],
+   [
+    46.1,
+    0.6597
+   ]
+  ],
+  "terminate_after_s": null,
+  "files": 200,
+  "files_lost_before_terminate": null,
+  "commands": {},
+  "deletes_without_restore": 0,
+  "restores_of_files_that_existed": 0,
+  "restores_to_the_version_before_the_run": 0,
+  "no_clean_version": 0,
+  "files_turned_random": 200,
+  "rule3_after_s": 0.9214358329772949,
+  "rule5_after_s": 0.9214358329772949,
+  "rule10_after_s": 1.9465088844299316,
+  "rule3_files_lost": 8,
+  "rule5_files_lost": 8,
+  "rule10_files_lost": 16,
+  "writer_pid": 2488,
+  "named": null,
+  "named_image": null,
+  "named_the_writer": null,
+  "named_the_test_server": null
+ },
+ {
+  "start": 1797532814.6978838,
+  "end": 1797532877.2927473,
+  "workload": "simulator, paced",
+  "file_size": 250000,
+  "duration_s": 24.52266550064087,
+  "operations_blocked_by_agent": 0,
+  "samples": 9,
+  "max_score": 0.8439633250236511,
+  "samples_at_050": 5,
+  "samples_at_085": 0,
+  "respond_after_s": null,
+  "respond_after_end_s": null,
+  "max_score_during": 0.2231164574623108,
+  "scores": [
+   [
+    8.2,
+    0.1365
+   ],
+   [
+    13.2,
+    0.1257
+   ],
+   [
+    18.2,
+    0.1618
+   ],
+   [
+    23.2,
+    0.2231
+   ],
+   [
+    28.2,
+    0.6245
+   ],
+   [
+    33.2,
+    0.844
+   ],
+   [
+    38.2,
+    0.8398
+   ],
+   [
+    43.2,
+    0.838
+   ],
+   [
+    48.2,
+    0.8259
+   ]
+  ],
+  "terminate_after_s": null,
+  "files": 200,
+  "files_lost_before_terminate": null,
+  "commands": {},
+  "deletes_without_restore": 0,
+  "restores_of_files_that_existed": 0,
+  "restores_to_the_version_before_the_run": 0,
+  "no_clean_version": 0,
+  "files_turned_random": 200,
+  "rule3_after_s": 0.9073655605316162,
+  "rule5_after_s": 0.9073655605316162,
+  "rule10_after_s": 1.9421207904815674,
+  "rule3_files_lost": 8,
+  "rule5_files_lost": 8,
+  "rule10_files_lost": 16,
+  "writer_pid": 14780,
+  "named": null,
+  "named_image": null,
+  "named_the_writer": null,
+  "named_the_test_server": null
+ },
+ {
+  "start": 1797532927.3913732,
+  "end": 1797532989.9541483,
+  "workload": "simulator, paced",
+  "file_size": 4000,
+  "duration_s": 24.47943425178528,
+  "operations_blocked_by_agent": 0,
+  "samples": 6,
+  "max_score": 0.23470348119735718,
+  "samples_at_050": 0,
+  "samples_at_085": 0,
+  "respond_after_s": null,
+  "respond_after_end_s": null,
+  "max_score_during": 0.018442511558532715,
+  "scores": [
+   [
+    15.5,
+    0.0184
+   ],
+   [
+    20.5,
+    0.017
+   ],
+   [
+    27.6,
+    0.0109
+   ],
+   [
+    30.6,
+    0.0597
+   ],
+   [
+    35.5,
+    0.1142
+   ],
+   [
+    40.5,
+    0.2347
+   ]
+  ],
+  "terminate_after_s": null,
+  "files": 200,
+  "files_lost_before_terminate": null,
+  "commands": {},
+  "deletes_without_restore": 0,
+  "restores_of_files_that_existed": 0,
+  "restores_to_the_version_before_the_run": 0,
+  "no_clean_version": 0,
+  "files_turned_random": 200,
+  "rule3_after_s": 0.9167332649230957,
+  "rule5_after_s": 0.9167332649230957,
+  "rule10_after_s": 1.9253034591674805,
+  "rule3_files_lost": 8,
+  "rule5_files_lost": 8,
+  "rule10_files_lost": 16,
+  "writer_pid": 15672,
+  "named": null,
+  "named_image": null,
+  "named_the_writer": null,
+  "named_the_test_server": null
+ },
+ {
+  "start": 1797533040.1690128,
+  "end": 1797533102.7303069,
+  "workload": "simulator, paced",
+  "file_size": 40000,
+  "duration_s": 24.47940492630005,
+  "operations_blocked_by_agent": 0,
+  "samples": 8,
+  "max_score": 0.6743908524513245,
+  "samples_at_050": 3,
+  "samples_at_085": 0,
+  "respond_after_s": null,
+  "respond_after_end_s": null,
+  "max_score_during": 0.06410109996795654,
+  "scores": [
+   [
+    7.7,
+    0.0631
+   ],
+   [
+    12.8,
+    0.0433
+   ],
+   [
+    17.8,
+    0.0472
+   ],
+   [
+    22.7,
+    0.0641
+   ],
+   [
+    27.7,
+    0.1708
+   ],
+   [
+    32.7,
+    0.585
+   ],
+   [
+    37.7,
+    0.6363
+   ],
+   [
+    42.7,
+    0.6744
+   ]
+  ],
+  "terminate_after_s": null,
+  "files": 200,
+  "files_lost_before_terminate": null,
+  "commands": {},
+  "deletes_without_restore": 0,
+  "restores_of_files_that_existed": 0,
+  "restores_to_the_version_before_the_run": 0,
+  "no_clean_version": 0,
+  "files_turned_random": 200,
+  "rule3_after_s": 0.9141616821289062,
+  "rule5_after_s": 0.9141616821289062,
+  "rule10_after_s": 1.9291996955871582,
+  "rule3_files_lost": 8,
+  "rule5_files_lost": 8,
+  "rule10_files_lost": 16,
+  "writer_pid": 13960,
+  "named": null,
+  "named_image": null,
+  "named_the_writer": null,
+  "named_the_test_server": null
+ },
+ {
+  "start": 1797533153.0602448,
+  "end": 1797533215.7628918,
+  "workload": "simulator, paced",
+  "file_size": 250000,
+  "duration_s": 24.513864755630493,
+  "operations_blocked_by_agent": 0,
+  "samples": 8,
+  "max_score": 0.8587530255317688,
+  "samples_at_050": 4,
+  "samples_at_085": 1,
+  "respond_after_s": 31.872579336166382,
+  "respond_after_end_s": 7.469252347946167,
+  "max_score_during": 0.18731039762496948,
+  "scores": [
+   [
+    9.8,
+    0.1446
+   ],
+   [
+    14.8,
+    0.1478
+   ],
+   [
+    19.8,
+    0.1873
+   ],
+   [
+    24.8,
+    0.2447
+   ],
+   [
+    31.9,
+    0.8588
+   ],
+   [
+    35.4,
+    0.8337
+   ],
+   [
+    39.8,
+    0.8308
+   ],
+   [
+    44.8,
+    0.81
+   ]
+  ],
+  "terminate_after_s": 37.16980838775635,
+  "files": 200,
+  "files_lost_before_terminate": 200,
+  "commands": {
+   "quarantine": 1,
+   "restore": 200,
+   "terminate": 1
+  },
+  "deletes_without_restore": 0,
+  "restores_of_files_that_existed": 200,
+  "restores_to_the_version_before_the_run": 200,
+  "no_clean_version": 0,
+  "files_turned_random": 200,
+  "rule3_after_s": 0.9138097763061523,
+  "rule5_after_s": 0.9138097763061523,
+  "rule10_after_s": 1.9448902606964111,
+  "rule3_files_lost": 8,
+  "rule5_files_lost": 8,
+  "rule10_files_lost": 16,
+  "writer_pid": 17376,
+  "named": "pid:1816",
+  "named_image": "python.exe",
+  "named_the_writer": false,
+  "named_the_test_server": true
+ },
+ {
+  "start": 1797533265.9658084,
+  "end": 1797533304.3527293,
+  "workload": "simulator, full speed",
+  "file_size": 40000,
+  "duration_s": 0.23875164985656738,
+  "operations_blocked_by_agent": 0,
+  "samples": 0,
+  "max_score": null,
+  "samples_at_050": 0,
+  "samples_at_085": 0,
+  "respond_after_s": null,
+  "respond_after_end_s": null,
+  "max_score_during": null,
+  "scores": [],
+  "terminate_after_s": null,
+  "files": 200,
+  "files_lost_before_terminate": null,
+  "commands": {},
+  "deletes_without_restore": 0,
+  "restores_of_files_that_existed": 0,
+  "restores_to_the_version_before_the_run": 0,
+  "no_clean_version": 0,
+  "files_turned_random": 200,
+  "rule3_after_s": 0.9080753326416016,
+  "rule5_after_s": 0.9080753326416016,
+  "rule10_after_s": 0.9080753326416016,
+  "rule3_files_lost": 200,
+  "rule5_files_lost": 200,
+  "rule10_files_lost": 200,
+  "writer_pid": 17292,
+  "named": null,
+  "named_image": null,
+  "named_the_writer": null,
+  "named_the_test_server": null
+ },
+ {
+  "start": 1797533354.7076058,
+  "end": 1797533393.0964277,
+  "workload": "simulator, full speed",
+  "file_size": 250000,
+  "duration_s": 0.22222471237182617,
+  "operations_blocked_by_agent": 0,
+  "samples": 0,
+  "max_score": null,
+  "samples_at_050": 0,
+  "samples_at_085": 0,
+  "respond_after_s": null,
+  "respond_after_end_s": null,
+  "max_score_during": null,
+  "scores": [],
+  "terminate_after_s": null,
+  "files": 200,
+  "files_lost_before_terminate": null,
+  "commands": {},
+  "deletes_without_restore": 0,
+  "restores_of_files_that_existed": 0,
+  "restores_to_the_version_before_the_run": 0,
+  "no_clean_version": 0,
+  "files_turned_random": 200,
+  "rule3_after_s": 0.9195082187652588,
+  "rule5_after_s": 0.9195082187652588,
+  "rule10_after_s": 0.9195082187652588,
+  "rule3_files_lost": 200,
+  "rule5_files_lost": 200,
+  "rule10_files_lost": 200,
+  "writer_pid": 15868,
+  "named": null,
+  "named_image": null,
+  "named_the_writer": null,
+  "named_the_test_server": null
+ },
+ {
+  "start": 1797533443.3089695,
+  "end": 1797533481.7002106,
+  "workload": "simulator, full speed",
+  "file_size": 40000,
+  "duration_s": 0.20824527740478516,
+  "operations_blocked_by_agent": 0,
+  "samples": 0,
+  "max_score": null,
+  "samples_at_050": 0,
+  "samples_at_085": 0,
+  "respond_after_s": null,
+  "respond_after_end_s": null,
+  "max_score_during": null,
+  "scores": [],
+  "terminate_after_s": null,
+  "files": 200,
+  "files_lost_before_terminate": null,
+  "commands": {},
+  "deletes_without_restore": 0,
+  "restores_of_files_that_existed": 0,
+  "restores_to_the_version_before_the_run": 0,
+  "no_clean_version": 0,
+  "files_turned_random": 200,
+  "rule3_after_s": 0.9199578762054443,
+  "rule5_after_s": 0.9199578762054443,
+  "rule10_after_s": 0.9199578762054443,
+  "rule3_files_lost": 200,
+  "rule5_files_lost": 200,
+  "rule10_files_lost": 200,
+  "writer_pid": 5204,
+  "named": null,
+  "named_image": null,
+  "named_the_writer": null,
+  "named_the_test_server": null
+ },
+ {
+  "start": 1797533532.0410378,
+  "end": 1797533570.458066,
+  "workload": "simulator, full speed",
+  "file_size": 250000,
+  "duration_s": 0.23364663124084473,
+  "operations_blocked_by_agent": 0,
+  "samples": 0,
+  "max_score": null,
+  "samples_at_050": 0,
+  "samples_at_085": 0,
+  "respond_after_s": null,
+  "respond_after_end_s": null,
+  "max_score_during": null,
+  "scores": [],
+  "terminate_after_s": null,
+  "files": 200,
+  "files_lost_before_terminate": null,
+  "commands": {},
+  "deletes_without_restore": 0,
+  "restores_of_files_that_existed": 0,
+  "restores_to_the_version_before_the_run": 0,
+  "no_clean_version": 0,
+  "files_turned_random": 200,
+  "rule3_after_s": 0.9284420013427734,
+  "rule5_after_s": 0.9284420013427734,
+  "rule10_after_s": 0.9284420013427734,
+  "rule3_files_lost": 200,
+  "rule5_files_lost": 200,
+  "rule10_files_lost": 200,
+  "writer_pid": 13868,
+  "named": null,
+  "named_image": null,
+  "named_the_writer": null,
+  "named_the_test_server": null
+ },
+ {
+  "start": 1797533620.6758523,
+  "end": 1797533659.042608,
+  "workload": "simulator, full speed",
+  "file_size": 40000,
+  "duration_s": 0.19008684158325195,
+  "operations_blocked_by_agent": 0,
+  "samples": 0,
+  "max_score": null,
+  "samples_at_050": 0,
+  "samples_at_085": 0,
+  "respond_after_s": null,
+  "respond_after_end_s": null,
+  "max_score_during": null,
+  "scores": [],
+  "terminate_after_s": null,
+  "files": 200,
+  "files_lost_before_terminate": null,
+  "commands": {},
+  "deletes_without_restore": 0,
+  "restores_of_files_that_existed": 0,
+  "restores_to_the_version_before_the_run": 0,
+  "no_clean_version": 0,
+  "files_turned_random": 200,
+  "rule3_after_s": 0.9278008937835693,
+  "rule5_after_s": 0.9278008937835693,
+  "rule10_after_s": 0.9278008937835693,
+  "rule3_files_lost": 200,
+  "rule5_files_lost": 200,
+  "rule10_files_lost": 200,
+  "writer_pid": 15868,
+  "named": null,
+  "named_image": null,
+  "named_the_writer": null,
+  "named_the_test_server": null
+ },
+ {
+  "start": 1797533709.393392,
+  "end": 1797533747.763537,
+  "workload": "simulator, full speed",
+  "file_size": 250000,
+  "duration_s": 0.22394847869873047,
+  "operations_blocked_by_agent": 0,
+  "samples": 0,
+  "max_score": null,
+  "samples_at_050": 0,
+  "samples_at_085": 0,
+  "respond_after_s": null,
+  "respond_after_end_s": null,
+  "max_score_during": null,
+  "scores": [],
+  "terminate_after_s": null,
+  "files": 200,
+  "files_lost_before_terminate": null,
+  "commands": {},
+  "deletes_without_restore": 0,
+  "restores_of_files_that_existed": 0,
+  "restores_to_the_version_before_the_run": 0,
+  "no_clean_version": 0,
+  "files_turned_random": 200,
+  "rule3_after_s": 0.9136757850646973,
+  "rule5_after_s": 0.9136757850646973,
+  "rule10_after_s": 0.9136757850646973,
+  "rule3_files_lost": 200,
+  "rule5_files_lost": 200,
+  "rule10_files_lost": 200,
+  "writer_pid": 9344,
+  "named": null,
+  "named_image": null,
+  "named_the_writer": null,
+  "named_the_test_server": null
+ },
+ {
+  "start": 1797533797.8009727,
+  "end": 1797533896.1157024,
+  "workload": "edit one document for a minute",
+  "file_size": null,
+  "duration_s": 60.155420780181885,
+  "operations_blocked_by_agent": null,
+  "samples": 0,
+  "max_score": null,
+  "samples_at_050": 0,
+  "samples_at_085": 0,
+  "respond_after_s": null,
+  "respond_after_end_s": null,
+  "max_score_during": null,
+  "scores": [],
+  "terminate_after_s": null,
+  "files": null,
+  "files_lost_before_terminate": null,
+  "commands": {},
+  "deletes_without_restore": 0,
+  "restores_of_files_that_existed": 0,
+  "restores_to_the_version_before_the_run": 0,
+  "no_clean_version": 0,
+  "files_turned_random": 0,
+  "rule3_after_s": null,
+  "rule5_after_s": null,
+  "rule10_after_s": null,
+  "rule3_files_lost": null,
+  "rule5_files_lost": null,
+  "rule10_files_lost": null,
+  "writer_pid": 22772,
+  "named": null,
+  "named_image": null,
+  "named_the_writer": null,
+  "named_the_test_server": null
+ },
+ {
+  "start": 1797533946.1248558,
+  "end": 1797533984.527699,
+  "workload": "unzip 200 small text files",
+  "file_size": null,
+  "duration_s": 0.2443244457244873,
+  "operations_blocked_by_agent": null,
+  "samples": 0,
+  "max_score": null,
+  "samples_at_050": 0,
+  "samples_at_085": 0,
+  "respond_after_s": null,
+  "respond_after_end_s": null,
+  "max_score_during": null,
+  "scores": [],
+  "terminate_after_s": null,
+  "files": null,
+  "files_lost_before_terminate": null,
+  "commands": {},
+  "deletes_without_restore": 0,
+  "restores_of_files_that_existed": 0,
+  "restores_to_the_version_before_the_run": 0,
+  "no_clean_version": 0,
+  "files_turned_random": 0,
+  "rule3_after_s": null,
+  "rule5_after_s": null,
+  "rule10_after_s": null,
+  "rule3_files_lost": null,
+  "rule5_files_lost": null,
+  "rule10_files_lost": null,
+  "writer_pid": 15488,
+  "named": null,
+  "named_image": null,
+  "named_the_writer": null,
+  "named_the_test_server": null
+ },
+ {
+  "start": 1797534034.5502434,
+  "end": 1797534133.085564,
+  "workload": "copy 60 photos, one a second",
+  "file_size": null,
+  "duration_s": 60.33153176307678,
+  "operations_blocked_by_agent": null,
+  "samples": 16,
+  "max_score": 0.8756693080067635,
+  "samples_at_050": 5,
+  "samples_at_085": 3,
+  "respond_after_s": 68.44696855545044,
+  "respond_after_end_s": 8.115436792373657,
+  "max_score_during": 0.42040199041366577,
+  "scores": [
+   [
+    8.5,
+    0.2398
+   ],
+   [
+    13.5,
+    0.2274
+   ],
+   [
+    18.5,
+    0.2585
+   ],
+   [
+    25.5,
+    0.3005
+   ],
+   [
+    28.5,
+    0.3088
+   ],
+   [
+    35.5,
+    0.4204
+   ],
+   [
+    38.5,
+    0.4204
+   ],
+   [
+    43.5,
+    0.4204
+   ],
+   [
+    50.5,
+    0.4204
+   ],
+   [
+    53.5,
+    0.4204
+   ],
+   [
+    58.5,
+    0.4204
+   ],
+   [
+    65.5,
+    0.7825
+   ],
+   [
+    68.4,
+    0.8545
+   ],
+   [
+    73.5,
+    0.8495
+   ],
+   [
+    78.4,
+    0.8669
+   ],
+   [
+    83.5,
+    0.8757
+   ]
+  ],
+  "terminate_after_s": 70.72658371925354,
+  "files": null,
+  "files_lost_before_terminate": null,
+  "commands": {
+   "quarantine": 3,
+   "restore": 10,
+   "terminate": 3
+  },
+  "deletes_without_restore": 0,
+  "restores_of_files_that_existed": 0,
+  "restores_to_the_version_before_the_run": 0,
+  "no_clean_version": 25,
+  "files_turned_random": 0,
+  "rule3_after_s": null,
+  "rule5_after_s": null,
+  "rule10_after_s": null,
+  "rule3_files_lost": null,
+  "rule5_files_lost": null,
+  "rule10_files_lost": null,
+  "writer_pid": 11752,
+  "named": "pid:21100",
+  "named_image": "python.exe",
+  "named_the_writer": false,
+  "named_the_test_server": false
+ },
+ {
+  "start": 1797534183.1090684,
+  "end": 1797534221.5857084,
+  "workload": "copy 60 photos at once",
+  "file_size": null,
+  "duration_s": 0.2288377285003662,
+  "operations_blocked_by_agent": null,
+  "samples": 0,
+  "max_score": null,
+  "samples_at_050": 0,
+  "samples_at_085": 0,
+  "respond_after_s": null,
+  "respond_after_end_s": null,
+  "max_score_during": null,
+  "scores": [],
+  "terminate_after_s": null,
+  "files": null,
+  "files_lost_before_terminate": null,
+  "commands": {},
+  "deletes_without_restore": 0,
+  "restores_of_files_that_existed": 0,
+  "restores_to_the_version_before_the_run": 0,
+  "no_clean_version": 0,
+  "files_turned_random": 0,
+  "rule3_after_s": null,
+  "rule5_after_s": null,
+  "rule10_after_s": null,
+  "rule3_files_lost": null,
+  "rule5_files_lost": null,
+  "rule10_files_lost": null,
+  "writer_pid": 3672,
+  "named": null,
+  "named_image": null,
+  "named_the_writer": null,
+  "named_the_test_server": null
+ },
+ {
+  "start": 1797534271.6043544,
+  "end": 1797534371.3402805,
+  "workload": "build output, 20 files a second",
+  "file_size": null,
+  "duration_s": 61.52281880378723,
+  "operations_blocked_by_agent": null,
+  "samples": 15,
+  "max_score": 0.8058248311281204,
+  "samples_at_050": 11,
+  "samples_at_085": 0,
+  "respond_after_s": null,
+  "respond_after_end_s": null,
+  "max_score_during": 0.8058248311281204,
+  "scores": [
+   [
+    11.4,
+    0.1486
+   ],
+   [
+    16.4,
+    0.1112
+   ],
+   [
+    21.4,
+    0.1186
+   ],
+   [
+    26.5,
+    0.3468
+   ],
+   [
+    31.4,
+    0.8056
+   ],
+   [
+    36.4,
+    0.8046
+   ],
+   [
+    41.4,
+    0.8058
+   ],
+   [
+    46.4,
+    0.8051
+   ],
+   [
+    51.4,
+    0.8057
+   ],
+   [
+    56.4,
+    0.8048
+   ],
+   [
+    61.4,
+    0.8046
+   ],
+   [
+    66.4,
+    0.7385
+   ],
+   [
+    71.4,
+    0.7374
+   ],
+   [
+    76.4,
+    0.735
+   ],
+   [
+    81.4,
+    0.7291
+   ]
+  ],
+  "terminate_after_s": null,
+  "files": null,
+  "files_lost_before_terminate": null,
+  "commands": {},
+  "deletes_without_restore": 0,
+  "restores_of_files_that_existed": 0,
+  "restores_to_the_version_before_the_run": 0,
+  "no_clean_version": 0,
+  "files_turned_random": 0,
+  "rule3_after_s": null,
+  "rule5_after_s": null,
+  "rule10_after_s": null,
+  "rule3_files_lost": null,
+  "rule5_files_lost": null,
+  "rule10_files_lost": null,
+  "writer_pid": 12264,
+  "named": null,
+  "named_image": null,
+  "named_the_writer": null,
+  "named_the_test_server": null
+ },
+ {
+  "start": 1797534421.4451463,
+  "end": 1797534484.063879,
+  "workload": "write 200 text documents, paced",
+  "file_size": null,
+  "duration_s": 24.39991021156311,
+  "operations_blocked_by_agent": null,
+  "samples": 9,
+  "max_score": 0.9638041742146015,
+  "samples_at_050": 7,
+  "samples_at_085": 3,
+  "respond_after_s": 6.579289674758911,
+  "respond_after_end_s": -17.8206205368042,
+  "max_score_during": 0.9638041742146015,
+  "scores": [
+   [
+    6.6,
+    0.951
+   ],
+   [
+    11.6,
+    0.9638
+   ],
+   [
+    16.6,
+    0.9083
+   ],
+   [
+    21.6,
+    0.7409
+   ],
+   [
+    26.6,
+    0.0469
+   ],
+   [
+    31.5,
+    0.168
+   ],
+   [
+    38.6,
+    0.5651
+   ],
+   [
+    41.6,
+    0.7491
+   ],
+   [
+    46.6,
+    0.8229
+   ]
+  ],
+  "terminate_after_s": 9.027055740356445,
+  "files": null,
+  "files_lost_before_terminate": null,
+  "commands": {
+   "delete": 23,
+   "quarantine": 1,
+   "restore": 62,
+   "terminate": 1
+  },
+  "deletes_without_restore": 0,
+  "restores_of_files_that_existed": 0,
+  "restores_to_the_version_before_the_run": 0,
+  "no_clean_version": 74,
+  "files_turned_random": 0,
+  "rule3_after_s": null,
+  "rule5_after_s": null,
+  "rule10_after_s": null,
+  "rule3_files_lost": null,
+  "rule5_files_lost": null,
+  "rule10_files_lost": null,
+  "writer_pid": 22016,
+  "named": "pid:1816",
+  "named_image": "python.exe",
+  "named_the_writer": false,
+  "named_the_test_server": true
+ },
+ {
+  "start": 1797534534.4046838,
+  "end": 1797534599.1901488,
+  "workload": "compress 200 documents in place",
+  "file_size": null,
+  "duration_s": 26.558240175247192,
+  "operations_blocked_by_agent": null,
+  "samples": 8,
+  "max_score": 0.5614334642887115,
+  "samples_at_050": 1,
+  "samples_at_085": 0,
+  "respond_after_s": null,
+  "respond_after_end_s": null,
+  "max_score_during": 0.06580406427383423,
+  "scores": [
+   [
+    8.6,
+    0.0658
+   ],
+   [
+    13.6,
+    0.0352
+   ],
+   [
+    18.6,
+    0.0291
+   ],
+   [
+    23.6,
+    0.0314
+   ],
+   [
+    28.6,
+    0.0802
+   ],
+   [
+    33.6,
+    0.3029
+   ],
+   [
+    40.6,
+    0.4583
+   ],
+   [
+    43.6,
+    0.5614
+   ]
+  ],
+  "terminate_after_s": null,
+  "files": null,
+  "files_lost_before_terminate": null,
+  "commands": {},
+  "deletes_without_restore": 0,
+  "restores_of_files_that_existed": 0,
+  "restores_to_the_version_before_the_run": 0,
+  "no_clean_version": 0,
+  "files_turned_random": 200,
+  "rule3_after_s": 1.0082359313964844,
+  "rule5_after_s": 1.0082359313964844,
+  "rule10_after_s": 2.0194458961486816,
+  "rule3_files_lost": null,
+  "rule5_files_lost": null,
+  "rule10_files_lost": null,
+  "writer_pid": 18672,
+  "named": null,
+  "named_image": null,
+  "named_the_writer": null,
+  "named_the_test_server": null
+ },
+ {
+  "start": 1797534649.209072,
+  "end": 1797534747.6035643,
+  "workload": "edit one document for a minute",
+  "file_size": null,
+  "duration_s": 60.167840003967285,
+  "operations_blocked_by_agent": null,
+  "samples": 0,
+  "max_score": null,
+  "samples_at_050": 0,
+  "samples_at_085": 0,
+  "respond_after_s": null,
+  "respond_after_end_s": null,
+  "max_score_during": null,
+  "scores": [],
+  "terminate_after_s": null,
+  "files": null,
+  "files_lost_before_terminate": null,
+  "commands": {},
+  "deletes_without_restore": 0,
+  "restores_of_files_that_existed": 0,
+  "restores_to_the_version_before_the_run": 0,
+  "no_clean_version": 0,
+  "files_turned_random": 0,
+  "rule3_after_s": null,
+  "rule5_after_s": null,
+  "rule10_after_s": null,
+  "rule3_files_lost": null,
+  "rule5_files_lost": null,
+  "rule10_files_lost": null,
+  "writer_pid": 23092,
+  "named": null,
+  "named_image": null,
+  "named_the_writer": null,
+  "named_the_test_server": null
+ },
+ {
+  "start": 1797534797.6210308,
+  "end": 1797534836.1150103,
+  "workload": "unzip 200 small text files",
+  "file_size": null,
+  "duration_s": 0.22517824172973633,
+  "operations_blocked_by_agent": null,
+  "samples": 0,
+  "max_score": null,
+  "samples_at_050": 0,
+  "samples_at_085": 0,
+  "respond_after_s": null,
+  "respond_after_end_s": null,
+  "max_score_during": null,
+  "scores": [],
+  "terminate_after_s": null,
+  "files": null,
+  "files_lost_before_terminate": null,
+  "commands": {},
+  "deletes_without_restore": 0,
+  "restores_of_files_that_existed": 0,
+  "restores_to_the_version_before_the_run": 0,
+  "no_clean_version": 0,
+  "files_turned_random": 0,
+  "rule3_after_s": null,
+  "rule5_after_s": null,
+  "rule10_after_s": null,
+  "rule3_files_lost": null,
+  "rule5_files_lost": null,
+  "rule10_files_lost": null,
+  "writer_pid": 6528,
+  "named": null,
+  "named_image": null,
+  "named_the_writer": null,
+  "named_the_test_server": null
+ },
+ {
+  "start": 1797534886.1429746,
+  "end": 1797534984.8066773,
+  "workload": "copy 60 photos, one a second",
+  "file_size": null,
+  "duration_s": 60.31555652618408,
+  "operations_blocked_by_agent": null,
+  "samples": 16,
+  "max_score": 0.8733853697776794,
+  "samples_at_050": 5,
+  "samples_at_085": 3,
+  "respond_after_s": 66.8511643409729,
+  "respond_after_end_s": 6.535607814788818,
+  "max_score_during": 0.42040055990219116,
+  "scores": [
+   [
+    6.9,
+    0.2708
+   ],
+   [
+    13.9,
+    0.2235
+   ],
+   [
+    16.9,
+    0.244
+   ],
+   [
+    21.9,
+    0.2827
+   ],
+   [
+    28.9,
+    0.3149
+   ],
+   [
+    31.9,
+    0.4204
+   ],
+   [
+    38.9,
+    0.4204
+   ],
+   [
+    41.9,
+    0.4204
+   ],
+   [
+    46.9,
+    0.4204
+   ],
+   [
+    51.9,
+    0.4204
+   ],
+   [
+    56.9,
+    0.4204
+   ],
+   [
+    61.9,
+    0.5343
+   ],
+   [
+    66.9,
+    0.8582
+   ],
+   [
+    72.8,
+    0.8461
+   ],
+   [
+    76.9,
+    0.8603
+   ],
+   [
+    81.9,
+    0.8734
+   ]
+  ],
+  "terminate_after_s": 73.88601732254028,
+  "files": null,
+  "files_lost_before_terminate": null,
+  "commands": {
+   "quarantine": 1,
+   "restore": 35,
+   "terminate": 1
+  },
+  "deletes_without_restore": 0,
+  "restores_of_files_that_existed": 35,
+  "restores_to_the_version_before_the_run": 27,
+  "no_clean_version": 0,
+  "files_turned_random": 0,
+  "rule3_after_s": null,
+  "rule5_after_s": null,
+  "rule10_after_s": null,
+  "rule3_files_lost": null,
+  "rule5_files_lost": null,
+  "rule10_files_lost": null,
+  "writer_pid": 3416,
+  "named": "pid:1816",
+  "named_image": "python.exe",
+  "named_the_writer": false,
+  "named_the_test_server": true
+ },
+ {
+  "start": 1797535034.822585,
+  "end": 1797535073.444129,
+  "workload": "copy 60 photos at once",
+  "file_size": null,
+  "duration_s": 0.27777791023254395,
+  "operations_blocked_by_agent": null,
+  "samples": 0,
+  "max_score": null,
+  "samples_at_050": 0,
+  "samples_at_085": 0,
+  "respond_after_s": null,
+  "respond_after_end_s": null,
+  "max_score_during": null,
+  "scores": [],
+  "terminate_after_s": null,
+  "files": null,
+  "files_lost_before_terminate": null,
+  "commands": {},
+  "deletes_without_restore": 0,
+  "restores_of_files_that_existed": 0,
+  "restores_to_the_version_before_the_run": 0,
+  "no_clean_version": 0,
+  "files_turned_random": 0,
+  "rule3_after_s": null,
+  "rule5_after_s": null,
+  "rule10_after_s": null,
+  "rule3_files_lost": null,
+  "rule5_files_lost": null,
+  "rule10_files_lost": null,
+  "writer_pid": 20932,
+  "named": null,
+  "named_image": null,
+  "named_the_writer": null,
+  "named_the_test_server": null
+ },
+ {
+  "start": 1797535123.4604168,
+  "end": 1797535223.363584,
+  "workload": "build output, 20 files a second",
+  "file_size": null,
+  "duration_s": 61.54998159408569,
+  "operations_blocked_by_agent": null,
+  "samples": 15,
+  "max_score": 0.8063036948442459,
+  "samples_at_050": 11,
+  "samples_at_085": 0,
+  "respond_after_s": null,
+  "respond_after_end_s": null,
+  "max_score_during": 0.8063036948442459,
+  "scores": [
+   [
+    9.6,
+    0.1801
+   ],
+   [
+    14.6,
+    0.1198
+   ],
+   [
+    19.6,
+    0.1109
+   ],
+   [
+    24.6,
+    0.1294
+   ],
+   [
+    29.6,
+    0.775
+   ],
+   [
+    34.6,
+    0.8056
+   ],
+   [
+    39.6,
+    0.8047
+   ],
+   [
+    44.6,
+    0.8045
+   ],
+   [
+    49.5,
+    0.8063
+   ],
+   [
+    54.6,
+    0.8057
+   ],
+   [
+    59.6,
+    0.8046
+   ],
+   [
+    64.6,
+    0.7316
+   ],
+   [
+    69.5,
+    0.7323
+   ],
+   [
+    74.5,
+    0.7338
+   ],
+   [
+    79.5,
+    0.7308
+   ]
+  ],
+  "terminate_after_s": null,
+  "files": null,
+  "files_lost_before_terminate": null,
+  "commands": {},
+  "deletes_without_restore": 0,
+  "restores_of_files_that_existed": 0,
+  "restores_to_the_version_before_the_run": 0,
+  "no_clean_version": 0,
+  "files_turned_random": 0,
+  "rule3_after_s": null,
+  "rule5_after_s": null,
+  "rule10_after_s": null,
+  "rule3_files_lost": null,
+  "rule5_files_lost": null,
+  "rule10_files_lost": null,
+  "writer_pid": 22668,
+  "named": null,
+  "named_image": null,
+  "named_the_writer": null,
+  "named_the_test_server": null
+ },
+ {
+  "start": 1797535273.4629505,
+  "end": 1797535336.2905457,
+  "workload": "write 200 text documents, paced",
+  "file_size": null,
+  "duration_s": 24.344746351242065,
+  "operations_blocked_by_agent": null,
+  "samples": 10,
+  "max_score": 0.9707998931407928,
+  "samples_at_050": 7,
+  "samples_at_085": 2,
+  "respond_after_s": 9.554057598114014,
+  "respond_after_end_s": -14.790688753128052,
+  "max_score_during": 0.9707998931407928,
+  "scores": [
+   [
+    6.6,
+    0.8488
+   ],
+   [
+    9.6,
+    0.9708
+   ],
+   [
+    14.6,
+    0.938
+   ],
+   [
+    19.5,
+    0.8319
+   ],
+   [
+    24.6,
+    0.3792
+   ],
+   [
+    29.5,
+    0.062
+   ],
+   [
+    34.5,
+    0.4008
+   ],
+   [
+    41.6,
+    0.7014
+   ],
+   [
+    44.6,
+    0.8077
+   ],
+   [
+    49.6,
+    0.8098
+   ]
+  ],
+  "terminate_after_s": 12.777984619140625,
+  "files": null,
+  "files_lost_before_terminate": null,
+  "commands": {
+   "delete": 23,
+   "quarantine": 1,
+   "restore": 119,
+   "terminate": 1
+  },
+  "deletes_without_restore": 0,
+  "restores_of_files_that_existed": 119,
+  "restores_to_the_version_before_the_run": 119,
+  "no_clean_version": 0,
+  "files_turned_random": 0,
+  "rule3_after_s": null,
+  "rule5_after_s": null,
+  "rule10_after_s": null,
+  "rule3_files_lost": null,
+  "rule5_files_lost": null,
+  "rule10_files_lost": null,
+  "writer_pid": 1248,
+  "named": "pid:1816",
+  "named_image": "python.exe",
+  "named_the_writer": false,
+  "named_the_test_server": true
+ },
+ {
+  "start": 1797535386.6273122,
+  "end": 1797535451.6704648,
+  "workload": "compress 200 documents in place",
+  "file_size": null,
+  "duration_s": 26.636184692382812,
+  "operations_blocked_by_agent": null,
+  "samples": 8,
+  "max_score": 0.5957660973072052,
+  "samples_at_050": 2,
+  "samples_at_085": 0,
+  "respond_after_s": null,
+  "respond_after_end_s": null,
+  "max_score_during": 0.045784056186676025,
+  "scores": [
+   [
+    11.4,
+    0.0404
+   ],
+   [
+    16.4,
+    0.0309
+   ],
+   [
+    21.4,
+    0.0305
+   ],
+   [
+    26.4,
+    0.0458
+   ],
+   [
+    31.4,
+    0.2537
+   ],
+   [
+    36.4,
+    0.4184
+   ],
+   [
+    43.4,
+    0.5493
+   ],
+   [
+    46.4,
+    0.5958
+   ]
+  ],
+  "terminate_after_s": null,
+  "files": null,
+  "files_lost_before_terminate": null,
+  "commands": {},
+  "deletes_without_restore": 0,
+  "restores_of_files_that_existed": 0,
+  "restores_to_the_version_before_the_run": 0,
+  "no_clean_version": 0,
+  "files_turned_random": 200,
+  "rule3_after_s": 1.0109267234802246,
+  "rule5_after_s": 1.0109267234802246,
+  "rule10_after_s": 2.0200555324554443,
+  "rule3_files_lost": null,
+  "rule5_files_lost": null,
+  "rule10_files_lost": null,
+  "writer_pid": 16584,
+  "named": null,
+  "named_image": null,
+  "named_the_writer": null,
+  "named_the_test_server": null
+ }
+]

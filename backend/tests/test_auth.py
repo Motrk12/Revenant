@@ -19,8 +19,8 @@ def secured(app, settings):
 
 
 @pytest.fixture
-def laptop(secured) -> TestClient:
-    """A browser on the laptop itself."""
+def server(secured) -> TestClient:
+    """A browser on the management server itself."""
     return TestClient(secured, client=("127.0.0.1", 50000))
 
 
@@ -95,31 +95,31 @@ def test_scripts_can_still_send_the_token_as_a_header(remote):
 
 
 # ---- endpoint accounts
-def test_only_the_admin_on_the_laptop_can_create_accounts(laptop, remote, two_endpoints):
+def test_only_the_admin_on_the_server_can_create_accounts(server, remote, two_endpoints):
     mine, _ = two_endpoints
-    assert _create(laptop, mine).status_code == 401  # not signed in
-    assert _create(_admin(remote), mine).status_code == 403  # admin, but not on the laptop
-    created = _create(_admin(laptop), mine)
+    assert _create(server, mine).status_code == 401  # not signed in
+    assert _create(_admin(remote), mine).status_code == 403  # admin, but not on the server
+    created = _create(_admin(server), mine)
     assert created.status_code == 201
     assert created.json()["hostname"] == "DESKTOP-BF1QSE1"
     assert created.json()["client_cn"] == "agent-pc01"  # the name given at enrollment
-    listed = laptop.get("/api/v1/endpoints").json()
+    listed = server.get("/api/v1/endpoints").json()
     assert {e["client_cn"] for e in listed} == {"agent-pc01", "agent-pc02"}
     assert "password" not in created.text
-    assert _create(laptop, mine).status_code == 409  # username taken
+    assert _create(server, mine).status_code == 409  # username taken
 
 
-def test_account_rules(laptop, two_endpoints):
+def test_account_rules(server, two_endpoints):
     mine, _ = two_endpoints
-    _admin(laptop)
-    assert _create(laptop, mine, password="short").status_code == 422
-    assert _create(laptop, mine, username="a b").status_code == 422
-    assert _create(laptop, 9999).status_code == 404
+    _admin(server)
+    assert _create(server, mine, password="short").status_code == 422
+    assert _create(server, mine, username="a b").status_code == 422
+    assert _create(server, 9999).status_code == 404
 
 
-def test_an_endpoint_account_sees_its_own_endpoint_only(laptop, remote, two_endpoints):
+def test_an_endpoint_account_sees_its_own_endpoint_only(server, remote, two_endpoints):
     mine, _ = two_endpoints
-    _create(_admin(laptop), mine)
+    _create(_admin(server), mine)
 
     signed_in = remote.post(
         "/api/v1/session/endpoint", json={"username": "pc01", "password": "correct horse"}
@@ -138,11 +138,11 @@ def test_an_endpoint_account_sees_its_own_endpoint_only(laptop, remote, two_endp
     assert remote.post("/api/v1/mode", json={"mode": "manual"}).status_code == 403
 
 
-def test_usernames_are_not_case_sensitive(laptop, remote, two_endpoints):
+def test_usernames_are_not_case_sensitive(server, remote, two_endpoints):
     mine, _ = two_endpoints
-    made = _create(_admin(laptop), mine, username="Karim")
+    made = _create(_admin(server), mine, username="Karim")
     assert made.json()["username"] == "karim"
-    assert _create(laptop, mine, username="KARIM").status_code == 409  # the same name
+    assert _create(server, mine, username="KARIM").status_code == 409  # the same name
     for typed in ("karim", "Karim", " KARIM "):
         signed_in = remote.post("/api/v1/session/endpoint", json={"username": typed, "password": "correct horse"})
         assert signed_in.status_code == 200, typed
@@ -151,38 +151,38 @@ def test_usernames_are_not_case_sensitive(laptop, remote, two_endpoints):
                        json={"username": "karim", "password": "Correct Horse"}).status_code == 401
 
 
-def test_wrong_password_and_unknown_user_look_the_same(laptop, remote, two_endpoints):
+def test_wrong_password_and_unknown_user_look_the_same(server, remote, two_endpoints):
     mine, _ = two_endpoints
-    _create(_admin(laptop), mine)
+    _create(_admin(server), mine)
     wrong = remote.post("/api/v1/session/endpoint", json={"username": "pc01", "password": "nope"})
     unknown = remote.post("/api/v1/session/endpoint", json={"username": "ghost", "password": "x"})
     assert wrong.status_code == unknown.status_code == 401
     assert wrong.json() == unknown.json()
 
 
-def test_deleting_an_account_signs_it_out_everywhere(laptop, remote, two_endpoints):
+def test_deleting_an_account_signs_it_out_everywhere(server, remote, two_endpoints):
     mine, _ = two_endpoints
-    account = _create(_admin(laptop), mine).json()
+    account = _create(_admin(server), mine).json()
     remote.post("/api/v1/session/endpoint", json={"username": "pc01", "password": "correct horse"})
     assert remote.get("/api/v1/my/endpoint").status_code == 200
 
-    assert laptop.delete(f"/api/v1/accounts/{account['id']}").status_code == 204
+    assert server.delete(f"/api/v1/accounts/{account['id']}").status_code == 204
     assert remote.get("/api/v1/my/endpoint").status_code == 401
-    assert laptop.get("/api/v1/accounts").json() == []
+    assert server.get("/api/v1/accounts").json() == []
 
 
-def test_the_admin_has_no_endpoint_page(laptop):
-    assert _admin(laptop).get("/api/v1/my/endpoint").status_code == 403
+def test_the_admin_has_no_endpoint_page(server):
+    assert _admin(server).get("/api/v1/my/endpoint").status_code == 403
 
 
 # ---- the incident assistant on the endpoint's own page
-def test_an_endpoint_account_can_ask_about_its_own_incidents_only(laptop, remote, session, two_endpoints):
+def test_an_endpoint_account_can_ask_about_its_own_incidents_only(server, remote, session, two_endpoints):
     mine, other = two_endpoints
     own = Incident(endpoint_id=mine, severity="high", state="open", title="on DESKTOP-BF1QSE1")
     session.add(own)
     session.commit()
     theirs = session.scalar(select(Incident).where(Incident.endpoint_id == other))
-    _create(_admin(laptop), mine)
+    _create(_admin(server), mine)
     remote.post("/api/v1/session/endpoint", json={"username": "pc01", "password": "correct horse"})
 
     for suffix, kwargs in (("explain", {}), ("chat", {"json": {"question": "what happened?"}})):
@@ -201,12 +201,12 @@ def test_an_endpoint_account_can_ask_about_its_own_incidents_only(laptop, remote
     assert remote.post(f"/api/v1/assistant/incidents/{own.id}/explain").status_code == 403
 
 
-def test_the_endpoint_assistant_needs_an_endpoint_sign_in(laptop, remote, session, two_endpoints):
+def test_the_endpoint_assistant_needs_an_endpoint_sign_in(server, remote, session, two_endpoints):
     _, other = two_endpoints
     incident = session.scalar(select(Incident).where(Incident.endpoint_id == other))
     path = f"/api/v1/my/assistant/incidents/{incident.id}/explain"
     assert remote.post(path).status_code == 401
-    assert _admin(laptop).post(path).status_code == 403
+    assert _admin(server).post(path).status_code == 403
 
 
 # ---- live updates and the open (no token) mode

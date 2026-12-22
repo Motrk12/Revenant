@@ -117,12 +117,15 @@ class HttpBackend:
 class HttpVault:
     """The vault's push route with the agent (write-only) token."""
 
-    def __init__(self, base_url: str, token: str, timeout: float = 30.0, client=None):
+    def __init__(self, base_url: str, token: str, timeout: float = 30.0, client=None,
+                 ca_path: str | None = None):
         import httpx
 
         self._base = base_url.rstrip("/")
         self._headers = {"Authorization": f"Bearer {token}"}
-        self._client = client or httpx.Client(timeout=timeout)
+        # An HTTPS vault (any vault another machine can reach) is checked against the project CA.
+        verify = ca_path if ca_path and self._base.startswith("https://") else True
+        self._client = client or httpx.Client(timeout=timeout, verify=verify)
 
     def push(self, endpoint_id: int, path: str, content: bytes, sha256: str) -> dict:
         resp = self._client.post(
@@ -298,6 +301,12 @@ def execute_command(command: dict, root: Path) -> tuple[bool, str | None, str]:
     kind = command.get("kind", "")
     target = command.get("target", "")
     args = command.get("args") or {}
+    if kind == "restore" and "content_base64" not in args:
+        # The server keeps a restore's content in the signed payload only, as the agent reads it.
+        try:
+            args = json.loads(base64.b64decode(command.get("signed_payload", ""))).get("args", args)
+        except ValueError:
+            pass
 
     if kind in CONTAINMENT_COMMANDS:
         # No real process, service or firewall in the sandbox; acknowledge as simulated.
@@ -578,6 +587,8 @@ def main(argv: list[str] | None = None) -> int:
                                                               "http://127.0.0.1:8100"))
     parser.add_argument("--vault-token", default=os.environ.get("REVENANT_VAULT_AGENT_TOKEN", ""),
                         help="the vault's write-only agent token")
+    parser.add_argument("--vault-ca", default=os.environ.get("REVENANT_CA_CERT_PATH"),
+                        help="the project CA (infra/certs/ca/ca.crt), for an https:// vault")
     parser.add_argument("--agent-cn", default=os.environ.get("REVENANT_AGENT_CN", "agent-pc01"),
                         help="client-cert CN; honoured only in dev-header mode")
     parser.add_argument("--sandbox", default=None, help="sandbox folder (default: sim/sandbox)")
@@ -622,7 +633,7 @@ def main(argv: list[str] | None = None) -> int:
         features = json.loads(args.features_file.read_text(encoding="utf-8"))
 
     backend = HttpBackend(args.backend_url, args.agent_cn)
-    vault = HttpVault(args.vault_url, args.vault_token)
+    vault = HttpVault(args.vault_url, args.vault_token, ca_path=args.vault_ca)
 
     started = time.time()
     report = run_scenario(

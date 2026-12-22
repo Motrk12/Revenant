@@ -1,0 +1,736 @@
+{
+ "started": "2026-12-17T23:41:36.640198+00:00",
+ "runs": [
+  {
+   "group": "main",
+   "n": 8,
+   "size": 4096,
+   "endpoint": 1,
+   "score": 1.0,
+   "verdict": "ransomware",
+   "reply_ms": 159.18149999924935,
+   "terminate_ms": 142.53670000107377,
+   "restored_ms": 218.60490000108257,
+   "first_restored_ms": 175.2769000013359,
+   "restores": 8,
+   "deletes": 8,
+   "rejected": 0,
+   "server_errors": 0,
+   "intact": 8,
+   "files": 8,
+   "locked_left": 0,
+   "incidents": 1
+  },
+  {
+   "group": "main",
+   "n": 8,
+   "size": 4096,
+   "endpoint": 2,
+   "score": 1.0,
+   "verdict": "ransomware",
+   "reply_ms": 213.55890000268118,
+   "terminate_ms": 167.34890000225278,
+   "restored_ms": 331.93110000138404,
+   "first_restored_ms": 264.2446000027121,
+   "restores": 8,
+   "deletes": 8,
+   "rejected": 0,
+   "server_errors": 0,
+   "intact": 8,
+   "files": 8,
+   "locked_left": 0,
+   "incidents": 1
+  },
+  {
+   "group": "main",
+   "n": 8,
+   "size": 4096,
+   "endpoint": 3,
+   "score": 1.0,
+   "verdict": "ransomware",
+   "reply_ms": 121.11279999953695,
+   "terminate_ms": 432.8012000005401,
+   "restored_ms": 489.5744999994349,
+   "first_restored_ms": 443.2916999976442,
+   "restores": 8,
+   "deletes": 8,
+   "rejected": 0,
+   "server_errors": 0,
+   "intact": 8,
+   "files": 8,
+   "locked_left": 0,
+   "incidents": 1
+  },
+  {
+   "group": "main",
+   "n": 8,
+   "size": 4096,
+   "endpoint": 4,
+   "score": 1.0,
+   "verdict": "ransomware",
+   "reply_ms": 144.3448999998509,
+   "terminate_ms": 308.6892999999691,
+   "restored_ms": 365.34069999834173,
+   "first_restored_ms": 320.2268999993976,
+   "restores": 8,
+   "deletes": 8,
+   "rejected": 0,
+   "server_errors": 0,
+   "intact": 8,
+   "files": 8,
+   "locked_left": 0,
+   "incidents": 1
+  },
+  {
+   "group": "main",
+   "n": 8,
+   "size": 4096,
+   "endpoint": 5,
+   "score": 1.0,
+   "verdict": "ransomware",
+   "reply_ms": 109.10940000030678,
+   "terminate_ms": 443.68499999836786,
+   "restored_ms": 497.0142999991367,
+   "first_restored_ms": 454.6454999981506,
+   "restores": 8,
+   "deletes": 8,
+   "rejected": 0,
+   "server_errors": 0,
+   "intact": 8,
+   "files": 8,
+   "locked_left": 0,
+   "incidents": 1
+  }
+ ],
+ "main": {
+  "reply_ms": {
+   "n": 5,
+   "min": 109.10940000030678,
+   "median": 144.3448999998509,
+   "mean": 149.46150000032503,
+   "p95": 202.68342000199482,
+   "max": 213.55890000268118,
+   "sd": 40.80770591675102
+  },
+  "terminate_ms": {
+   "n": 5,
+   "min": 142.53670000107377,
+   "median": 308.6892999999691,
+   "mean": 299.0122200004407,
+   "p95": 441.5082399988023,
+   "max": 443.68499999836786,
+   "sd": 142.0767121233547
+  },
+  "restored_ms": {
+   "n": 5,
+   "min": 218.60490000108257,
+   "median": 365.34069999834173,
+   "mean": 380.493099999876,
+   "p95": 495.52633999919635,
+   "max": 497.0142999991367,
+   "sd": 116.48132279859382
+  },
+  "decide_ms": {
+   "n": 50,
+   "min": 0.0,
+   "median": 87.98986673355103,
+   "mean": 75.21504163742065,
+   "p95": 126.74242258071898,
+   "max": 136.99382543563843,
+   "sd": 40.25715482196222
+  },
+  "deliver_ms": {
+   "n": 90,
+   "min": 37.980079650878906,
+   "median": 181.99458718299866,
+   "mean": 214.70457315444946,
+   "p95": 392.74580776691437,
+   "max": 404.98673915863037,
+   "sd": 127.10792660512261
+  },
+  "ack_ms": {
+   "n": 90,
+   "min": 93.98460388183594,
+   "median": 249.0028738975525,
+   "mean": 269.48779821395874,
+   "p95": 413.5463386774063,
+   "max": 424.0170121192932,
+   "sd": 123.04048053437342
+  },
+  "incident_to_last_restore_ms": {
+   "n": 5,
+   "min": 183.9861273765564,
+   "median": 332.0038318634033,
+   "mean": 343.8001871109009,
+   "p95": 465.81923961639404,
+   "max": 467.0262336730957,
+   "sd": 121.79127395158704
+  }
+ },
+ "recovery": {
+  "restored": 40
+ },
+ "totals": {
+  "runs": 5,
+  "files": 40,
+  "intact": 40,
+  "rejected": 0
+ },
+ "fresh_files": {
+  "score": 1.0,
+  "verdict": "ransomware",
+  "reply_ms": 94.60430000035558,
+  "terminate_ms": 436.41460000071675,
+  "restored_ms": 490.04989999957616,
+  "first_restored_ms": 447.3881000012625,
+  "restores": 8,
+  "deletes": 8,
+  "rejected": 0,
+  "server_errors": 0,
+  "intact": 8,
+  "files": 8,
+  "locked_left": 0
+ },
+ "never_backed_up": {
+  "score": 0.9998731064988533,
+  "verdict": "ransomware",
+  "reply_ms": 53.71690000174567,
+  "terminate_ms": 287.2499000004609,
+  "restored_ms": null,
+  "first_restored_ms": null,
+  "restores": 0,
+  "deletes": 0,
+  "rejected": 0,
+  "server_errors": 0,
+  "intact": 0,
+  "files": 8,
+  "locked_left": 8,
+  "status": {
+   "no_clean_version": 8
+  }
+ },
+ "modes": {
+  "autonomous": {
+   "score": 1.0,
+   "verdict": "ransomware",
+   "reply_ms": 112.1220999993966,
+   "terminate_ms": 226.17170000012266,
+   "restored_ms": 272.5496999992174,
+   "first_restored_ms": 234.44870000093943,
+   "restores": 8,
+   "deletes": 8,
+   "rejected": 0,
+   "server_errors": 0,
+   "intact": 8,
+   "files": 8,
+   "locked_left": 0,
+   "actions": [
+    [
+     "delete",
+     "not_needed_restored",
+     8
+    ],
+    [
+     "delete",
+     "ok",
+     8
+    ],
+    [
+     "quarantine",
+     "ok",
+     1
+    ],
+    [
+     "start_recovery",
+     "recorded",
+     1
+    ],
+    [
+     "terminate",
+     "ok",
+     1
+    ]
+   ]
+  },
+  "semi_auto": {
+   "score": 1.0,
+   "verdict": "ransomware",
+   "reply_ms": 72.23869999870658,
+   "terminate_ms": 323.98209999882965,
+   "restored_ms": 368.65059999763616,
+   "first_restored_ms": 331.55619999888586,
+   "restores": 8,
+   "deletes": 0,
+   "rejected": 0,
+   "server_errors": 0,
+   "intact": 8,
+   "files": 8,
+   "locked_left": 8,
+   "actions": [
+    [
+     "delete",
+     "awaiting_approval",
+     8
+    ],
+    [
+     "delete",
+     "not_needed_restored",
+     8
+    ],
+    [
+     "quarantine",
+     "ok",
+     1
+    ],
+    [
+     "start_recovery",
+     "recorded",
+     1
+    ],
+    [
+     "terminate",
+     "ok",
+     1
+    ]
+   ],
+   "approve": {
+    "id": 9,
+    "endpoint_id": 9,
+    "severity": "critical",
+    "state": "responding",
+    "title": "ransomware on mode-semi_auto",
+    "opened_at": "2026-12-17T23:43:17.380133Z",
+    "resolved_at": null,
+    "actions_awaiting_approval": 0,
+    "actions": [
+     {
+      "id": 153,
+      "kind": "terminate",
+      "target": "pid:424242",
+      "result": "ok",
+      "autonomous": true,
+      "ts": "2026-12-17T23:43:17.380133Z"
+     },
+     {
+      "id": 154,
+      "kind": "quarantine",
+      "target": "C:\\Sandbox\\revenant_sim_encryptor.exe",
+      "result": "ok",
+      "autonomous": true,
+      "ts": "2026-12-17T23:43:17.394812Z"
+     },
+     {
+      "id": 155,
+      "kind": "start_recovery",
+      "target": "8 file(s)",
+      "result": "recorded",
+      "autonomous": true,
+      "ts": "2026-12-17T23:43:17.394812Z"
+     },
+     {
+      "id": 156,
+      "kind": "delete",
+      "target": "D:\\revenant-paper-tmp\\sys-system_guards\\sandbox\\mode-semi_auto\\document_000.txt.locked",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T23:43:17.426703Z"
+     },
+     {
+      "id": 157,
+      "kind": "delete",
+      "target": "D:\\revenant-paper-tmp\\sys-system_guards\\sandbox\\mode-semi_auto\\document_001.txt.locked",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T23:43:17.426703Z"
+     },
+     {
+      "id": 158,
+      "kind": "delete",
+      "target": "D:\\revenant-paper-tmp\\sys-system_guards\\sandbox\\mode-semi_auto\\document_002.txt.locked",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T23:43:17.426703Z"
+     },
+     {
+      "id": 159,
+      "kind": "delete",
+      "target": "D:\\revenant-paper-tmp\\sys-system_guards\\sandbox\\mode-semi_auto\\document_003.txt.locked",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T23:43:17.426703Z"
+     },
+     {
+      "id": 160,
+      "kind": "delete",
+      "target": "D:\\revenant-paper-tmp\\sys-system_guards\\sandbox\\mode-semi_auto\\document_004.txt.locked",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T23:43:17.442386Z"
+     },
+     {
+      "id": 161,
+      "kind": "delete",
+      "target": "D:\\revenant-paper-tmp\\sys-system_guards\\sandbox\\mode-semi_auto\\document_005.txt.locked",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T23:43:17.442386Z"
+     },
+     {
+      "id": 162,
+      "kind": "delete",
+      "target": "D:\\revenant-paper-tmp\\sys-system_guards\\sandbox\\mode-semi_auto\\document_006.txt.locked",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T23:43:17.442386Z"
+     },
+     {
+      "id": 163,
+      "kind": "delete",
+      "target": "D:\\revenant-paper-tmp\\sys-system_guards\\sandbox\\mode-semi_auto\\document_007.txt.locked",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T23:43:17.442386Z"
+     },
+     {
+      "id": 164,
+      "kind": "delete",
+      "target": "D:\\revenant-paper-tmp\\sys-system_guards\\sandbox\\mode-semi_auto\\document_000.txt",
+      "result": "not_needed_restored",
+      "autonomous": false,
+      "ts": "2026-12-17T23:43:17.442386Z"
+     },
+     {
+      "id": 165,
+      "kind": "delete",
+      "target": "D:\\revenant-paper-tmp\\sys-system_guards\\sandbox\\mode-semi_auto\\document_001.txt",
+      "result": "not_needed_restored",
+      "autonomous": false,
+      "ts": "2026-12-17T23:43:17.442386Z"
+     },
+     {
+      "id": 166,
+      "kind": "delete",
+      "target": "D:\\revenant-paper-tmp\\sys-system_guards\\sandbox\\mode-semi_auto\\document_002.txt",
+      "result": "not_needed_restored",
+      "autonomous": false,
+      "ts": "2026-12-17T23:43:17.442386Z"
+     },
+     {
+      "id": 167,
+      "kind": "delete",
+      "target": "D:\\revenant-paper-tmp\\sys-system_guards\\sandbox\\mode-semi_auto\\document_003.txt",
+      "result": "not_needed_restored",
+      "autonomous": false,
+      "ts": "2026-12-17T23:43:17.442386Z"
+     },
+     {
+      "id": 168,
+      "kind": "delete",
+      "target": "D:\\revenant-paper-tmp\\sys-system_guards\\sandbox\\mode-semi_auto\\document_004.txt",
+      "result": "not_needed_restored",
+      "autonomous": false,
+      "ts": "2026-12-17T23:43:17.442386Z"
+     },
+     {
+      "id": 169,
+      "kind": "delete",
+      "target": "D:\\revenant-paper-tmp\\sys-system_guards\\sandbox\\mode-semi_auto\\document_005.txt",
+      "result": "not_needed_restored",
+      "autonomous": false,
+      "ts": "2026-12-17T23:43:17.442386Z"
+     },
+     {
+      "id": 170,
+      "kind": "delete",
+      "target": "D:\\revenant-paper-tmp\\sys-system_guards\\sandbox\\mode-semi_auto\\document_006.txt",
+      "result": "not_needed_restored",
+      "autonomous": false,
+      "ts": "2026-12-17T23:43:17.442386Z"
+     },
+     {
+      "id": 171,
+      "kind": "delete",
+      "target": "D:\\revenant-paper-tmp\\sys-system_guards\\sandbox\\mode-semi_auto\\document_007.txt",
+      "result": "not_needed_restored",
+      "autonomous": false,
+      "ts": "2026-12-17T23:43:17.442386Z"
+     }
+    ],
+    "recovery_jobs": [
+     {
+      "id": 9,
+      "status": "done",
+      "total_files": 8,
+      "restored_files": 8
+     }
+    ]
+   },
+   "intact_after_approval": 8,
+   "locked_after_approval": 0
+  },
+  "manual": {
+   "score": 1.0,
+   "verdict": "ransomware",
+   "reply_ms": 48.67530000046827,
+   "terminate_ms": null,
+   "restored_ms": null,
+   "first_restored_ms": null,
+   "restores": 0,
+   "deletes": 0,
+   "rejected": 0,
+   "server_errors": 0,
+   "intact": 0,
+   "files": 8,
+   "locked_left": 8,
+   "actions": [
+    [
+     "delete",
+     "awaiting_approval",
+     16
+    ],
+    [
+     "quarantine",
+     "awaiting_approval",
+     1
+    ],
+    [
+     "start_recovery",
+     "recorded",
+     1
+    ],
+    [
+     "terminate",
+     "awaiting_approval",
+     1
+    ]
+   ],
+   "approve": {
+    "id": 10,
+    "endpoint_id": 10,
+    "severity": "critical",
+    "state": "responding",
+    "title": "ransomware on mode-manual",
+    "opened_at": "2026-12-17T23:43:24.021386Z",
+    "resolved_at": null,
+    "actions_awaiting_approval": 0,
+    "actions": [
+     {
+      "id": 173,
+      "kind": "terminate",
+      "target": "pid:424242",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T23:43:24.021386Z"
+     },
+     {
+      "id": 174,
+      "kind": "quarantine",
+      "target": "C:\\Sandbox\\revenant_sim_encryptor.exe",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T23:43:24.021386Z"
+     },
+     {
+      "id": 175,
+      "kind": "start_recovery",
+      "target": "8 file(s)",
+      "result": "recorded",
+      "autonomous": false,
+      "ts": "2026-12-17T23:43:24.029922Z"
+     },
+     {
+      "id": 176,
+      "kind": "delete",
+      "target": "D:\\revenant-paper-tmp\\sys-system_guards\\sandbox\\mode-manual\\document_000.txt.locked",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T23:43:24.029922Z"
+     },
+     {
+      "id": 177,
+      "kind": "delete",
+      "target": "D:\\revenant-paper-tmp\\sys-system_guards\\sandbox\\mode-manual\\document_001.txt.locked",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T23:43:24.029922Z"
+     },
+     {
+      "id": 178,
+      "kind": "delete",
+      "target": "D:\\revenant-paper-tmp\\sys-system_guards\\sandbox\\mode-manual\\document_002.txt.locked",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T23:43:24.029922Z"
+     },
+     {
+      "id": 179,
+      "kind": "delete",
+      "target": "D:\\revenant-paper-tmp\\sys-system_guards\\sandbox\\mode-manual\\document_003.txt.locked",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T23:43:24.029922Z"
+     },
+     {
+      "id": 180,
+      "kind": "delete",
+      "target": "D:\\revenant-paper-tmp\\sys-system_guards\\sandbox\\mode-manual\\document_004.txt.locked",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T23:43:24.029922Z"
+     },
+     {
+      "id": 181,
+      "kind": "delete",
+      "target": "D:\\revenant-paper-tmp\\sys-system_guards\\sandbox\\mode-manual\\document_005.txt.locked",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T23:43:24.029922Z"
+     },
+     {
+      "id": 182,
+      "kind": "delete",
+      "target": "D:\\revenant-paper-tmp\\sys-system_guards\\sandbox\\mode-manual\\document_006.txt.locked",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T23:43:24.029922Z"
+     },
+     {
+      "id": 183,
+      "kind": "delete",
+      "target": "D:\\revenant-paper-tmp\\sys-system_guards\\sandbox\\mode-manual\\document_007.txt.locked",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T23:43:24.029922Z"
+     },
+     {
+      "id": 184,
+      "kind": "delete",
+      "target": "D:\\revenant-paper-tmp\\sys-system_guards\\sandbox\\mode-manual\\document_000.txt",
+      "result": "not_needed_restored",
+      "autonomous": false,
+      "ts": "2026-12-17T23:43:24.029922Z"
+     },
+     {
+      "id": 185,
+      "kind": "delete",
+      "target": "D:\\revenant-paper-tmp\\sys-system_guards\\sandbox\\mode-manual\\document_001.txt",
+      "result": "not_needed_restored",
+      "autonomous": false,
+      "ts": "2026-12-17T23:43:24.029922Z"
+     },
+     {
+      "id": 186,
+      "kind": "delete",
+      "target": "D:\\revenant-paper-tmp\\sys-system_guards\\sandbox\\mode-manual\\document_002.txt",
+      "result": "not_needed_restored",
+      "autonomous": false,
+      "ts": "2026-12-17T23:43:24.029922Z"
+     },
+     {
+      "id": 187,
+      "kind": "delete",
+      "target": "D:\\revenant-paper-tmp\\sys-system_guards\\sandbox\\mode-manual\\document_003.txt",
+      "result": "not_needed_restored",
+      "autonomous": false,
+      "ts": "2026-12-17T23:43:24.029922Z"
+     },
+     {
+      "id": 188,
+      "kind": "delete",
+      "target": "D:\\revenant-paper-tmp\\sys-system_guards\\sandbox\\mode-manual\\document_004.txt",
+      "result": "not_needed_restored",
+      "autonomous": false,
+      "ts": "2026-12-17T23:43:24.029922Z"
+     },
+     {
+      "id": 189,
+      "kind": "delete",
+      "target": "D:\\revenant-paper-tmp\\sys-system_guards\\sandbox\\mode-manual\\document_005.txt",
+      "result": "not_needed_restored",
+      "autonomous": false,
+      "ts": "2026-12-17T23:43:24.029922Z"
+     },
+     {
+      "id": 190,
+      "kind": "delete",
+      "target": "D:\\revenant-paper-tmp\\sys-system_guards\\sandbox\\mode-manual\\document_006.txt",
+      "result": "not_needed_restored",
+      "autonomous": false,
+      "ts": "2026-12-17T23:43:24.029922Z"
+     },
+     {
+      "id": 191,
+      "kind": "delete",
+      "target": "D:\\revenant-paper-tmp\\sys-system_guards\\sandbox\\mode-manual\\document_007.txt",
+      "result": "not_needed_restored",
+      "autonomous": false,
+      "ts": "2026-12-17T23:43:24.029922Z"
+     }
+    ],
+    "recovery_jobs": [
+     {
+      "id": 10,
+      "status": "running",
+      "total_files": 8,
+      "restored_files": 0
+     }
+    ]
+   },
+   "intact_after_approval": 8,
+   "locked_after_approval": 0
+  }
+ },
+ "critical_process": {
+  "score": 0.9998731064988533,
+  "commands": [],
+  "actions": [
+   [
+    "skip_terminate_critical",
+    "recorded"
+   ],
+   [
+    "start_recovery",
+    "recorded"
+   ]
+  ]
+ },
+ "rate_limit": {
+  "reports": 40,
+  "requested": 80,
+  "issued": 25,
+  "seconds": 0.5848751068115234,
+  "suppressed": 55
+ },
+ "second_wave": {
+  "first_restores": 32,
+  "actions": [
+   [
+    "quarantine",
+    "C:\\Sandbox\\second_encryptor.exe",
+    "pending"
+   ],
+   [
+    "terminate",
+    "pid:424243",
+    "pending"
+   ]
+  ]
+ },
+ "probes": {
+  "agent API without a client certificate": "refused (RemoteProtocolError)",
+  "agent API with a certificate from another CA": "refused (RemoteProtocolError)",
+  "vault list with the agent token": "HTTP 403",
+  "vault read with the agent token": "HTTP 403",
+  "vault delete with the agent token": "HTTP 403",
+  "vault push with a false hash": "HTTP 400",
+  "vault push under another PC's id (agent token)": "HTTP 200",
+  "command with one altered field": "rejected",
+  "genuine command, first delivery": "accepted",
+  "the same command replayed": "rejected",
+  "audit entries": 361,
+  "audit chain, untouched": "intact",
+  "audit chain, one target edited": "broken",
+  "audit chain, one entry removed": "broken",
+  "audit chain, last five entries removed": "intact"
+ }
+}

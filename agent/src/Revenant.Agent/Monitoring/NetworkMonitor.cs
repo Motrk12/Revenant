@@ -15,12 +15,16 @@ namespace Revenant.Agent.Monitoring;
 /// counterpart to the recorded-flow replayer. Off unless <see cref="AgentOptions.CaptureNetwork"/>
 /// is set, and silently inert (behaviour monitoring unaffected) when the agent is not elevated.
 ///
-/// Flows to and from the management server are skipped: classifying the agent's own mTLS control
-/// channel would be noise, and worse, a feedback loop where reporting creates flows that create
-/// reports.
+/// The agent's own traffic to the management server is skipped: classifying its mTLS control channel
+/// would be noise, and worse, a feedback loop where reporting creates flows that create reports.
+/// Only that traffic: connections to the agent API and vault ports, and the discovery broadcast.
+/// Everything else to or from the server's address is still watched, because when the management
+/// server runs on this PC its address is this PC's own address.
 /// </summary>
 public sealed class NetworkMonitor(IOptions<AgentOptions> options, ILogger<NetworkMonitor> logger) : IDisposable
 {
+    private const int UdpProtocol = 17;
+
     private readonly AgentOptions _options = options.Value;
     private readonly FlowTable _table = new();
     private readonly FlowFeatureExtractor _extractor = new();
@@ -28,7 +32,9 @@ public sealed class NetworkMonitor(IOptions<AgentOptions> options, ILogger<Netwo
     private readonly Queue<FlowState> _finished = new();
     private readonly object _gate = new();
     private readonly Stopwatch _clock = Stopwatch.StartNew();
-    private HashSet<IPAddress> _management = [];
+    // Replaced whole (never changed in place) when the server moves, so the capture threads reading
+    // it need no lock.
+    private volatile IReadOnlySet<(IPAddress Address, int Port)> _controlChannel = new HashSet<(IPAddress, int)>();
     private bool _started;
 
     // Never queue more than one cycle could reasonably send; under a flood the rest are dropped so
@@ -47,7 +53,7 @@ public sealed class NetworkMonitor(IOptions<AgentOptions> options, ILogger<Netwo
         }
 
         _started = true;
-        _management = ManagementAddresses();
+        UseServer(_options.BackendUrl, _options.VaultUrl);
         foreach (var address in LocalIPv4Addresses())
         {
             try
@@ -78,9 +84,9 @@ public sealed class NetworkMonitor(IOptions<AgentOptions> options, ILogger<Netwo
             return;
         }
 
-        if (_management.Contains(packet.Key.A) || _management.Contains(packet.Key.B))
+        if (IsControlChannel(packet.Key, _controlChannel))
         {
-            return; // our own control channel to the server
+            return; // our own traffic to the server
         }
 
         lock (_gate)
@@ -155,19 +161,39 @@ public sealed class NetworkMonitor(IOptions<AgentOptions> options, ILogger<Netwo
         return addresses;
     }
 
-    private HashSet<IPAddress> ManagementAddresses()
+    /// <summary>Where the agent reports from now on; called again when discovery finds the server at a
+    /// new address, so the skipped traffic follows it.</summary>
+    public void UseServer(string backendUrl, string vaultUrl) =>
+        _controlChannel = ControlChannel(backendUrl, vaultUrl);
+
+    /// <summary>The far ends of the agent's own connections, as (address, port) from the agent API
+    /// and vault URLs. A URL naming a host rather than an address adds nothing.</summary>
+    public static IReadOnlySet<(IPAddress Address, int Port)> ControlChannel(params string[] urls)
     {
-        var hosts = new HashSet<IPAddress>();
-        foreach (var url in new[] { _options.BackendUrl, _options.VaultUrl })
+        var ends = new HashSet<(IPAddress, int)>();
+        foreach (var url in urls)
         {
             if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && IPAddress.TryParse(uri.Host, out var ip))
             {
-                hosts.Add(ip);
+                ends.Add((ip, uri.Port));
             }
         }
 
-        return hosts;
+        return ends;
     }
+
+    /// <summary>
+    /// True for the agent's own traffic to the management server: a connection with the agent API or
+    /// the vault at one end, or the UDP discovery question and answer. Address and port together:
+    /// matching the server's address alone dropped every packet when the server runs on this PC
+    /// (its address is then this PC's own, one end of everything the PC sends or receives), and
+    /// with it every attack on this PC. The price is that connections to those two ports from
+    /// elsewhere go unwatched; a scan of this PC still shows on every other port.
+    /// </summary>
+    public static bool IsControlChannel(FlowKey key, IReadOnlySet<(IPAddress Address, int Port)> controlChannel) =>
+        controlChannel.Contains((key.A, key.PortA))
+        || controlChannel.Contains((key.B, key.PortB))
+        || (key.Protocol == UdpProtocol && (key.PortA == ServerDiscovery.Port || key.PortB == ServerDiscovery.Port));
 
     private void OnCaptureError(Exception ex) =>
         logger.LogWarning(ex, "network capture stopped on an interface; behaviour monitoring continues");

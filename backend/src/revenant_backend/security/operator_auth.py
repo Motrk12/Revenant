@@ -118,10 +118,10 @@ def resolve_principal(conn: HTTPConnection) -> Principal | None:
 
 
 def from_host(conn: HTTPConnection) -> bool:
-    """True when the request comes from the laptop the backend runs on.
+    """True when the request comes from the management server the backend runs on.
 
-    Loopback, or the same address the connection arrived on: a browser on the laptop that opens
-    the laptop's own LAN address connects from that address to itself.
+    Loopback, or the same address the connection arrived on: a browser on the server that opens
+    the management server's own LAN address connects from that address to itself.
     """
     client = conn.client.host if conn.client else ""
     server = conn.scope.get("server") or ("", 0)
@@ -153,11 +153,11 @@ def require_endpoint_user(request: Request) -> Principal:
 
 
 def require_host_admin(request: Request) -> Principal:
-    """Account management: the network admin, and only from the laptop itself."""
+    """Account management: the network admin, and only from the management server itself."""
     principal = require_operator(request)
     if not from_host(request):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="endpoint accounts can only be managed from the laptop itself",
+            detail="endpoint accounts can only be managed from the management server itself",
         )
     return principal

@@ -248,7 +248,7 @@ describe('recovery', () => {
 describe('status dashboard', () => {
   it('flags unenforced mTLS on the topology and reports resources honestly', async () => {
     vi.spyOn(api, 'systemStatus').mockResolvedValue({
-      hostname: 'LAPTOP', platform: 'Windows-11', python: '3.11.9', cpu_count: 8,
+      hostname: 'SERVER', platform: 'Windows-11', python: '3.11.9', cpu_count: 8,
       started_at: new Date().toISOString(), uptime_seconds: 3725, cpu_percent: null,
       memory: { total_bytes: 8 * 1024 ** 3, used_bytes: 4 * 1024 ** 3, percent: 50 }, disk: null,
       row_counts: { events: 12, actions: 3 },

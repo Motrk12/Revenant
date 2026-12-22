@@ -1,0 +1,28 @@
+{
+ "runs": [
+  {
+   "file_size": 40000,
+   "files": 200,
+   "damaged": 200,
+   "detected_by": "rule",
+   "actions_held_for_approval": 657,
+   "commands_before_the_request": 0,
+   "identical_after_restore": 200,
+   "seconds": 4.504064083099365
+  },
+  {
+   "file_size": 250000,
+   "files": 200,
+   "damaged": 200,
+   "detected_by": "rule",
+   "actions_held_for_approval": 1380,
+   "commands_before_the_request": 200,
+   "identical_after_restore": 200,
+   "seconds": 14.138617753982544
+  }
+ ],
+ "commands": {
+  "restore": 600
+ },
+ "verified_by_the_server": 600
+}

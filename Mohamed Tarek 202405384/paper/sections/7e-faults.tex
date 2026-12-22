@@ -1,0 +1,34 @@
+\subsection{Faults the Experiments Exposed}
+\label{sec:faults}
+
+\begin{table*}[t]
+\caption{Faults that the automated tests had not caught and the experiments did. All are corrected, each with tests that fail on the earlier code.}
+\label{tab:faults}
+\centering\small
+\setlength{\tabcolsep}{5pt}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\begin{tabular}{@{}lL{0.255\textwidth}L{0.335\textwidth}L{0.325\textwidth}@{}}
+\toprule
+& Fault & How it showed & Correction \\
+\midrule
+F1 & The server froze while it responded & Repairing 128~files took a median of \FreezeBig\,s and up to \FreezeWorst\,s; corrected, \FreezeFixed\,s & The long poll no longer touches the database on the thread that serves every request; SQLite uses write-ahead logging \\
+F2 & The stop order waited for the last restore & Stop order acknowledged after \StopBigFirst\,s in an attack on 512~files; corrected, \MsTermBig\,ms & Commands are committed in stages: stop, restore, delete \\
+F3 & A large recovery used up the command limit & A second attacker, right after a 32-file recovery, was detected but not stopped & Restores do not count, and one fifth of the limit is closed to deletions, so a stop order still fits \\
+F4 & The agent's open files blocked other programs & 65 of 100 renames were refused in an early run & Files are opened so that others may still rename and delete them; only writing has to wait \\
+F5 & An attack faster than the agent stayed invisible & 200~files encrypted in 0.2\,s produced no score at all & A file is also read under its new name, and the encryption rule compares it with the version it replaced \\
+F6 & Clean-up could delete the only copy of a file & Encrypted files without a clean version were deleted, and so was a document saved through a temporary file during a false alarm & A file is deleted only if a restore of its original was ordered and its own newest content looks random and has no known format \\
+F7 & A second attack on the same files was repaired with the first attack's output & 400~restore orders for 200~files, half of them for the first attack's encrypted copies & An encrypted copy from an earlier attack is traced back to its original \\
+F8 & Every recovery made the next stop order slower & In the first of \SlowRuns{} attacks in one session the stop order was acknowledged \SlowFirst\,s after the detection, in the last \SlowLast\,s after it; the database had grown to 6.4\,GB. Corrected: \StopGapLo{} to \StopGapHi\,s throughout & A restore's content is kept only in its signed payload, and two indexes find a PC's pending and recent commands without reading it \\
+F9 & An unrelated program was named once the attacker had exited & After the simulator finished, a late alarm named another program that was still writing & A program that has exited still counts, with what it was last seen to have written \\
+F10 & A file encrypted just before the evidence window was ``restored'' to its encrypted copy & In attacks detected \BadFirst{} to \BadLast\,s late, \BadLo{} to \BadHi{} of the files listed for repair; each restore passed verification & A version whose exact bytes were reported as the attacker's output is never chosen, however old its date \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+The system had passed its whole test suite before we began, and we noticed the last three faults only in the final round of experiments. Running it under attack still exposed the faults in Table~\ref{tab:faults}. Most share one cause: they need two real components that compete for a resource, or an attacker that is faster than the tests, and neither appears when one part is tested against a stand-in for the other.
+
+F1 is the clearest case. The agent's long poll also updates the PC's ``last seen'' time, which is a database write, and it did so on the thread that serves all network requests. When an attack was being processed, the worker that created the restore commands held the database's write lock, so the poll waited for the lock while the worker needed the blocked thread to finish. Each waited for the other until a timeout broke the tie. The server was therefore slowest exactly when it was needed, and idle tests never showed it. Our first correction was itself incomplete: it kept a pooled connection during the wait, and stalled once more PCs polled at the same instant than the pool had connections (15). Only repeating the whole experiment revealed this.
+
+F10 came from two clocks. The vault dates a copy when the PC sends it; the server dates its record of the same copy when the PC's next report arrives, seconds later. A file encrypted just before the evidence window was therefore listed as damaged by the server's clock, while by the vault's clock its encrypted copy was older than the window and so passed as clean. Verification did not help: it compares the restored file with the version that was chosen, and cannot tell whether that version was the right one.
+
+Experiments do not find everything either. When we compared the draft of this paper with the code, sentence by sentence, we found four more faults and corrected them before the final measurements of round~2. The response mode chosen in the console never reached the process that decides, so semi-automatic mode was in fact autonomous; our own experiments had hidden this, because they ran both parts of the server in one process. The rule was blind to attacks on files that are compressed to begin with, such as Office documents and photographs, because it looked only at randomness; it now also looks at the format. One PC could mark an order meant for another PC as carried out. And a stop order released by an operator no longer named the program it was meant for, so it could have hit a process that had inherited the number.

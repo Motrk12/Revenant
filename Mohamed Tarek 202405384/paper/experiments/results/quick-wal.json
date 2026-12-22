@@ -1,0 +1,740 @@
+{
+ "started": "2026-12-17T16:55:56.418180+00:00",
+ "runs": [
+  {
+   "group": "main",
+   "n": 8,
+   "size": 4096,
+   "endpoint": 1,
+   "score": 0.9998731064988533,
+   "verdict": "ransomware",
+   "reply_ms": 189.89139999985127,
+   "terminate_ms": 242.93279999983497,
+   "restored_ms": 490.22169999989273,
+   "restores": 8,
+   "deletes": 16,
+   "rejected": 0,
+   "server_errors": 0,
+   "intact": 8,
+   "files": 8,
+   "locked_left": 0,
+   "incidents": 1
+  },
+  {
+   "group": "files",
+   "n": 1,
+   "size": 16384,
+   "endpoint": 2,
+   "score": 0.9998731064988533,
+   "verdict": "ransomware",
+   "reply_ms": 54.03700000010758,
+   "terminate_ms": 236.80609999996705,
+   "restored_ms": 278.9763999999195,
+   "restores": 1,
+   "deletes": 2,
+   "rejected": 0,
+   "server_errors": 0,
+   "intact": 1,
+   "files": 1,
+   "locked_left": 0,
+   "incidents": 1
+  },
+  {
+   "group": "files",
+   "n": 8,
+   "size": 16384,
+   "endpoint": 3,
+   "score": 0.9998731064988533,
+   "verdict": "ransomware",
+   "reply_ms": 223.38639999998122,
+   "terminate_ms": 748.9027999999962,
+   "restored_ms": 1029.597400000057,
+   "restores": 8,
+   "deletes": 16,
+   "rejected": 0,
+   "server_errors": 0,
+   "intact": 8,
+   "files": 8,
+   "locked_left": 0,
+   "incidents": 1
+  },
+  {
+   "group": "files",
+   "n": 32,
+   "size": 16384,
+   "endpoint": 4,
+   "score": 0.9998731064988533,
+   "verdict": "ransomware",
+   "reply_ms": 793.9326999999139,
+   "terminate_ms": 1267.6254999998946,
+   "restored_ms": 2159.9932999999965,
+   "restores": 32,
+   "deletes": 23,
+   "rejected": 0,
+   "server_errors": 0,
+   "intact": 32,
+   "files": 32,
+   "locked_left": 21,
+   "incidents": 1
+  },
+  {
+   "group": "size",
+   "n": 16,
+   "size": 4096,
+   "endpoint": 5,
+   "score": 0.9998731064988533,
+   "verdict": "ransomware",
+   "reply_ms": 285.72650000000976,
+   "terminate_ms": 738.9679000000342,
+   "restored_ms": 1093.6117999999624,
+   "restores": 16,
+   "deletes": 23,
+   "rejected": 0,
+   "server_errors": 0,
+   "intact": 16,
+   "files": 16,
+   "locked_left": 5,
+   "incidents": 1
+  },
+  {
+   "group": "size",
+   "n": 16,
+   "size": 65536,
+   "endpoint": 6,
+   "score": 0.9998731064988533,
+   "verdict": "ransomware",
+   "reply_ms": 466.26900000001115,
+   "terminate_ms": 804.2247000000771,
+   "restored_ms": 1512.5132000000576,
+   "restores": 16,
+   "deletes": 23,
+   "rejected": 0,
+   "server_errors": 0,
+   "intact": 16,
+   "files": 16,
+   "locked_left": 5,
+   "incidents": 1
+  }
+ ],
+ "main": {
+  "reply_ms": {
+   "n": 1,
+   "min": 189.89139999985127,
+   "median": 189.89139999985127,
+   "mean": 189.89139999985127,
+   "p95": 189.89139999985127,
+   "max": 189.89139999985127,
+   "sd": 0.0
+  },
+  "terminate_ms": {
+   "n": 1,
+   "min": 242.93279999983497,
+   "median": 242.93279999983497,
+   "mean": 242.93279999983497,
+   "p95": 242.93279999983497,
+   "max": 242.93279999983497,
+   "sd": 0.0
+  },
+  "restored_ms": {
+   "n": 1,
+   "min": 490.22169999989273,
+   "median": 490.22169999989273,
+   "mean": 490.22169999989273,
+   "p95": 490.22169999989273,
+   "max": 490.22169999989273,
+   "sd": 0.0
+  },
+  "decide_ms": {
+   "n": 18,
+   "min": 0.0,
+   "median": 16.01278781890869,
+   "mean": 12.454390525817871,
+   "p95": 16.01278781890869,
+   "max": 16.01278781890869,
+   "sd": 6.850152645851782
+  },
+  "deliver_ms": {
+   "n": 26,
+   "min": 49.96955394744873,
+   "median": 175.97973346710205,
+   "mean": 153.3671640432798,
+   "p95": 191.99252128601074,
+   "max": 191.99252128601074,
+   "sd": 43.89648490663045
+  },
+  "ack_ms": {
+   "n": 26,
+   "min": 203.01640033721924,
+   "median": 282.47684240341187,
+   "mean": 272.573301425347,
+   "p95": 309.74484980106354,
+   "max": 318.00270080566406,
+   "sd": 33.09150829538016
+  },
+  "incident_to_last_restore_ms": {
+   "n": 1,
+   "min": 449.0017890930176,
+   "median": 449.0017890930176,
+   "mean": 449.0017890930176,
+   "p95": 449.0017890930176,
+   "max": 449.0017890930176,
+   "sd": 0.0
+  }
+ },
+ "recovery": {
+  "restored": 81
+ },
+ "totals": {
+  "runs": 6,
+  "files": 81,
+  "intact": 81,
+  "rejected": 0
+ },
+ "fresh_files": {
+  "score": 0.9998731064988533,
+  "verdict": "ransomware",
+  "reply_ms": 139.62340000011864,
+  "terminate_ms": 217.6318000001629,
+  "restored_ms": 424.3129000001318,
+  "restores": 8,
+  "deletes": 16,
+  "rejected": 0,
+  "server_errors": 0,
+  "intact": 8,
+  "files": 8,
+  "locked_left": 0
+ },
+ "never_backed_up": {
+  "score": 0.9998731064988533,
+  "verdict": "ransomware",
+  "reply_ms": 79.4573999999102,
+  "terminate_ms": 296.0802000000058,
+  "restored_ms": null,
+  "restores": 0,
+  "deletes": 16,
+  "rejected": 0,
+  "server_errors": 0,
+  "intact": 0,
+  "files": 8,
+  "locked_left": 0,
+  "status": {
+   "no_clean_version": 8
+  }
+ },
+ "modes": {
+  "autonomous": {
+   "score": 0.9998731064988533,
+   "verdict": "ransomware",
+   "reply_ms": 184.55779999999322,
+   "terminate_ms": 224.74030000012135,
+   "restored_ms": 488.67429999995693,
+   "restores": 8,
+   "deletes": 16,
+   "rejected": 0,
+   "server_errors": 0,
+   "intact": 8,
+   "files": 8,
+   "locked_left": 0,
+   "actions": [
+    [
+     "delete",
+     "ok",
+     16
+    ],
+    [
+     "quarantine",
+     "ok",
+     1
+    ],
+    [
+     "start_recovery",
+     "recorded",
+     1
+    ],
+    [
+     "terminate",
+     "ok",
+     1
+    ]
+   ]
+  },
+  "semi_auto": {
+   "score": 0.9998731064988533,
+   "verdict": "ransomware",
+   "reply_ms": 176.07340000017757,
+   "terminate_ms": 216.54430000012326,
+   "restored_ms": 350.5640000000767,
+   "restores": 8,
+   "deletes": 0,
+   "rejected": 0,
+   "server_errors": 0,
+   "intact": 8,
+   "files": 8,
+   "locked_left": 8,
+   "actions": [
+    [
+     "delete",
+     "awaiting_approval",
+     8
+    ],
+    [
+     "delete",
+     "not_needed_restored",
+     8
+    ],
+    [
+     "quarantine",
+     "ok",
+     1
+    ],
+    [
+     "start_recovery",
+     "recorded",
+     1
+    ],
+    [
+     "terminate",
+     "ok",
+     1
+    ]
+   ],
+   "approve": {
+    "id": 10,
+    "endpoint_id": 10,
+    "severity": "critical",
+    "state": "responding",
+    "title": "ransomware on mode-semi_auto",
+    "opened_at": "2026-12-17T16:57:40.820208Z",
+    "resolved_at": null,
+    "actions_awaiting_approval": 0,
+    "actions": [
+     {
+      "id": 238,
+      "kind": "terminate",
+      "target": "pid:424242",
+      "result": "ok",
+      "autonomous": true,
+      "ts": "2026-12-17T16:57:40.823464Z"
+     },
+     {
+      "id": 239,
+      "kind": "quarantine",
+      "target": "C:\\Sandbox\\revenant_sim_encryptor.exe",
+      "result": "ok",
+      "autonomous": true,
+      "ts": "2026-12-17T16:57:40.825477Z"
+     },
+     {
+      "id": 240,
+      "kind": "delete",
+      "target": "C:\\Users\\Mohamed\\AppData\\Local\\Temp\\claude\\s\\550717102607\\scratchpad\\sysq-wal\\sandbox\\mode-semi_auto\\document_000.txt",
+      "result": "not_needed_restored",
+      "autonomous": false,
+      "ts": "2026-12-17T16:57:40.826020Z"
+     },
+     {
+      "id": 241,
+      "kind": "delete",
+      "target": "C:\\Users\\Mohamed\\AppData\\Local\\Temp\\claude\\s\\550717102607\\scratchpad\\sysq-wal\\sandbox\\mode-semi_auto\\document_000.txt.locked",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T16:57:40.826020Z"
+     },
+     {
+      "id": 242,
+      "kind": "delete",
+      "target": "C:\\Users\\Mohamed\\AppData\\Local\\Temp\\claude\\s\\550717102607\\scratchpad\\sysq-wal\\sandbox\\mode-semi_auto\\document_001.txt",
+      "result": "not_needed_restored",
+      "autonomous": false,
+      "ts": "2026-12-17T16:57:40.829516Z"
+     },
+     {
+      "id": 243,
+      "kind": "delete",
+      "target": "C:\\Users\\Mohamed\\AppData\\Local\\Temp\\claude\\s\\550717102607\\scratchpad\\sysq-wal\\sandbox\\mode-semi_auto\\document_001.txt.locked",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T16:57:40.830528Z"
+     },
+     {
+      "id": 244,
+      "kind": "delete",
+      "target": "C:\\Users\\Mohamed\\AppData\\Local\\Temp\\claude\\s\\550717102607\\scratchpad\\sysq-wal\\sandbox\\mode-semi_auto\\document_002.txt",
+      "result": "not_needed_restored",
+      "autonomous": false,
+      "ts": "2026-12-17T16:57:40.831527Z"
+     },
+     {
+      "id": 245,
+      "kind": "delete",
+      "target": "C:\\Users\\Mohamed\\AppData\\Local\\Temp\\claude\\s\\550717102607\\scratchpad\\sysq-wal\\sandbox\\mode-semi_auto\\document_002.txt.locked",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T16:57:40.832163Z"
+     },
+     {
+      "id": 246,
+      "kind": "delete",
+      "target": "C:\\Users\\Mohamed\\AppData\\Local\\Temp\\claude\\s\\550717102607\\scratchpad\\sysq-wal\\sandbox\\mode-semi_auto\\document_003.txt",
+      "result": "not_needed_restored",
+      "autonomous": false,
+      "ts": "2026-12-17T16:57:40.832163Z"
+     },
+     {
+      "id": 247,
+      "kind": "delete",
+      "target": "C:\\Users\\Mohamed\\AppData\\Local\\Temp\\claude\\s\\550717102607\\scratchpad\\sysq-wal\\sandbox\\mode-semi_auto\\document_003.txt.locked",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T16:57:40.835573Z"
+     },
+     {
+      "id": 248,
+      "kind": "delete",
+      "target": "C:\\Users\\Mohamed\\AppData\\Local\\Temp\\claude\\s\\550717102607\\scratchpad\\sysq-wal\\sandbox\\mode-semi_auto\\document_004.txt",
+      "result": "not_needed_restored",
+      "autonomous": false,
+      "ts": "2026-12-17T16:57:40.836588Z"
+     },
+     {
+      "id": 249,
+      "kind": "delete",
+      "target": "C:\\Users\\Mohamed\\AppData\\Local\\Temp\\claude\\s\\550717102607\\scratchpad\\sysq-wal\\sandbox\\mode-semi_auto\\document_004.txt.locked",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T16:57:40.837584Z"
+     },
+     {
+      "id": 250,
+      "kind": "delete",
+      "target": "C:\\Users\\Mohamed\\AppData\\Local\\Temp\\claude\\s\\550717102607\\scratchpad\\sysq-wal\\sandbox\\mode-semi_auto\\document_005.txt",
+      "result": "not_needed_restored",
+      "autonomous": false,
+      "ts": "2026-12-17T16:57:40.838239Z"
+     },
+     {
+      "id": 251,
+      "kind": "delete",
+      "target": "C:\\Users\\Mohamed\\AppData\\Local\\Temp\\claude\\s\\550717102607\\scratchpad\\sysq-wal\\sandbox\\mode-semi_auto\\document_005.txt.locked",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T16:57:40.838239Z"
+     },
+     {
+      "id": 252,
+      "kind": "delete",
+      "target": "C:\\Users\\Mohamed\\AppData\\Local\\Temp\\claude\\s\\550717102607\\scratchpad\\sysq-wal\\sandbox\\mode-semi_auto\\document_006.txt",
+      "result": "not_needed_restored",
+      "autonomous": false,
+      "ts": "2026-12-17T16:57:40.838239Z"
+     },
+     {
+      "id": 253,
+      "kind": "delete",
+      "target": "C:\\Users\\Mohamed\\AppData\\Local\\Temp\\claude\\s\\550717102607\\scratchpad\\sysq-wal\\sandbox\\mode-semi_auto\\document_006.txt.locked",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T16:57:40.841639Z"
+     },
+     {
+      "id": 254,
+      "kind": "delete",
+      "target": "C:\\Users\\Mohamed\\AppData\\Local\\Temp\\claude\\s\\550717102607\\scratchpad\\sysq-wal\\sandbox\\mode-semi_auto\\document_007.txt",
+      "result": "not_needed_restored",
+      "autonomous": false,
+      "ts": "2026-12-17T16:57:40.842652Z"
+     },
+     {
+      "id": 255,
+      "kind": "delete",
+      "target": "C:\\Users\\Mohamed\\AppData\\Local\\Temp\\claude\\s\\550717102607\\scratchpad\\sysq-wal\\sandbox\\mode-semi_auto\\document_007.txt.locked",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T16:57:40.843649Z"
+     },
+     {
+      "id": 256,
+      "kind": "start_recovery",
+      "target": "8 file(s)",
+      "result": "recorded",
+      "autonomous": true,
+      "ts": "2026-12-17T16:57:40.844252Z"
+     }
+    ],
+    "recovery_jobs": [
+     {
+      "id": 10,
+      "status": "done",
+      "total_files": 8,
+      "restored_files": 8
+     }
+    ]
+   },
+   "intact_after_approval": 8,
+   "locked_after_approval": 0
+  },
+  "manual": {
+   "score": 0.9998731064988533,
+   "verdict": "ransomware",
+   "reply_ms": 40.090400000053705,
+   "terminate_ms": null,
+   "restored_ms": null,
+   "restores": 0,
+   "deletes": 0,
+   "rejected": 0,
+   "server_errors": 0,
+   "intact": 0,
+   "files": 8,
+   "locked_left": 8,
+   "actions": [
+    [
+     "delete",
+     "awaiting_approval",
+     16
+    ],
+    [
+     "quarantine",
+     "awaiting_approval",
+     1
+    ],
+    [
+     "start_recovery",
+     "recorded",
+     1
+    ],
+    [
+     "terminate",
+     "awaiting_approval",
+     1
+    ]
+   ],
+   "approve": {
+    "id": 11,
+    "endpoint_id": 11,
+    "severity": "critical",
+    "state": "responding",
+    "title": "ransomware on mode-manual",
+    "opened_at": "2026-12-17T16:57:45.065886Z",
+    "resolved_at": null,
+    "actions_awaiting_approval": 0,
+    "actions": [
+     {
+      "id": 257,
+      "kind": "terminate",
+      "target": "pid:424242",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T16:57:45.065886Z"
+     },
+     {
+      "id": 258,
+      "kind": "quarantine",
+      "target": "C:\\Sandbox\\revenant_sim_encryptor.exe",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T16:57:45.065886Z"
+     },
+     {
+      "id": 259,
+      "kind": "delete",
+      "target": "C:\\Users\\Mohamed\\AppData\\Local\\Temp\\claude\\s\\550717102607\\scratchpad\\sysq-wal\\sandbox\\mode-manual\\document_000.txt",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T16:57:45.065886Z"
+     },
+     {
+      "id": 260,
+      "kind": "delete",
+      "target": "C:\\Users\\Mohamed\\AppData\\Local\\Temp\\claude\\s\\550717102607\\scratchpad\\sysq-wal\\sandbox\\mode-manual\\document_000.txt.locked",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T16:57:45.065886Z"
+     },
+     {
+      "id": 261,
+      "kind": "delete",
+      "target": "C:\\Users\\Mohamed\\AppData\\Local\\Temp\\claude\\s\\550717102607\\scratchpad\\sysq-wal\\sandbox\\mode-manual\\document_001.txt",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T16:57:45.065886Z"
+     },
+     {
+      "id": 262,
+      "kind": "delete",
+      "target": "C:\\Users\\Mohamed\\AppData\\Local\\Temp\\claude\\s\\550717102607\\scratchpad\\sysq-wal\\sandbox\\mode-manual\\document_001.txt.locked",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T16:57:45.065886Z"
+     },
+     {
+      "id": 263,
+      "kind": "delete",
+      "target": "C:\\Users\\Mohamed\\AppData\\Local\\Temp\\claude\\s\\550717102607\\scratchpad\\sysq-wal\\sandbox\\mode-manual\\document_002.txt",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T16:57:45.065886Z"
+     },
+     {
+      "id": 264,
+      "kind": "delete",
+      "target": "C:\\Users\\Mohamed\\AppData\\Local\\Temp\\claude\\s\\550717102607\\scratchpad\\sysq-wal\\sandbox\\mode-manual\\document_002.txt.locked",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T16:57:45.065886Z"
+     },
+     {
+      "id": 265,
+      "kind": "delete",
+      "target": "C:\\Users\\Mohamed\\AppData\\Local\\Temp\\claude\\s\\550717102607\\scratchpad\\sysq-wal\\sandbox\\mode-manual\\document_003.txt",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T16:57:45.065886Z"
+     },
+     {
+      "id": 266,
+      "kind": "delete",
+      "target": "C:\\Users\\Mohamed\\AppData\\Local\\Temp\\claude\\s\\550717102607\\scratchpad\\sysq-wal\\sandbox\\mode-manual\\document_003.txt.locked",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T16:57:45.065886Z"
+     },
+     {
+      "id": 267,
+      "kind": "delete",
+      "target": "C:\\Users\\Mohamed\\AppData\\Local\\Temp\\claude\\s\\550717102607\\scratchpad\\sysq-wal\\sandbox\\mode-manual\\document_004.txt",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T16:57:45.065886Z"
+     },
+     {
+      "id": 268,
+      "kind": "delete",
+      "target": "C:\\Users\\Mohamed\\AppData\\Local\\Temp\\claude\\s\\550717102607\\scratchpad\\sysq-wal\\sandbox\\mode-manual\\document_004.txt.locked",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T16:57:45.065886Z"
+     },
+     {
+      "id": 269,
+      "kind": "delete",
+      "target": "C:\\Users\\Mohamed\\AppData\\Local\\Temp\\claude\\s\\550717102607\\scratchpad\\sysq-wal\\sandbox\\mode-manual\\document_005.txt",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T16:57:45.065886Z"
+     },
+     {
+      "id": 270,
+      "kind": "delete",
+      "target": "C:\\Users\\Mohamed\\AppData\\Local\\Temp\\claude\\s\\550717102607\\scratchpad\\sysq-wal\\sandbox\\mode-manual\\document_005.txt.locked",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T16:57:45.065886Z"
+     },
+     {
+      "id": 271,
+      "kind": "delete",
+      "target": "C:\\Users\\Mohamed\\AppData\\Local\\Temp\\claude\\s\\550717102607\\scratchpad\\sysq-wal\\sandbox\\mode-manual\\document_006.txt",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T16:57:45.065886Z"
+     },
+     {
+      "id": 272,
+      "kind": "delete",
+      "target": "C:\\Users\\Mohamed\\AppData\\Local\\Temp\\claude\\s\\550717102607\\scratchpad\\sysq-wal\\sandbox\\mode-manual\\document_006.txt.locked",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T16:57:45.081682Z"
+     },
+     {
+      "id": 273,
+      "kind": "delete",
+      "target": "C:\\Users\\Mohamed\\AppData\\Local\\Temp\\claude\\s\\550717102607\\scratchpad\\sysq-wal\\sandbox\\mode-manual\\document_007.txt",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T16:57:45.081682Z"
+     },
+     {
+      "id": 274,
+      "kind": "delete",
+      "target": "C:\\Users\\Mohamed\\AppData\\Local\\Temp\\claude\\s\\550717102607\\scratchpad\\sysq-wal\\sandbox\\mode-manual\\document_007.txt.locked",
+      "result": "pending",
+      "autonomous": false,
+      "ts": "2026-12-17T16:57:45.081682Z"
+     },
+     {
+      "id": 275,
+      "kind": "start_recovery",
+      "target": "8 file(s)",
+      "result": "recorded",
+      "autonomous": false,
+      "ts": "2026-12-17T16:57:45.081682Z"
+     }
+    ],
+    "recovery_jobs": [
+     {
+      "id": 11,
+      "status": "pending",
+      "total_files": 8,
+      "restored_files": 0
+     }
+    ]
+   },
+   "intact_after_approval": 0,
+   "locked_after_approval": 0
+  }
+ },
+ "critical_process": {
+  "score": 0.9998731064988533,
+  "commands": [],
+  "actions": [
+   [
+    "skip_terminate_critical",
+    "recorded"
+   ],
+   [
+    "start_recovery",
+    "recorded"
+   ]
+  ]
+ },
+ "rate_limit": {
+  "reports": 40,
+  "requested": 80,
+  "issued": 25,
+  "seconds": 0.7974143028259277,
+  "suppressed": 55
+ },
+ "second_wave": {
+  "first_restores": 32,
+  "actions": [
+   [
+    "quarantine",
+    "C:\\Sandbox\\second_encryptor.exe",
+    "rate_limited"
+   ],
+   [
+    "terminate",
+    "pid:424242",
+    "rate_limited"
+   ]
+  ]
+ },
+ "probes": {
+  "agent API without a client certificate": "refused (RemoteProtocolError)",
+  "agent API with a certificate from another CA": "refused (RemoteProtocolError)",
+  "vault list with the agent token": "HTTP 403",
+  "vault read with the agent token": "HTTP 403",
+  "vault delete with the agent token": "HTTP 403",
+  "vault push with a false hash": "HTTP 400",
+  "vault push under another PC's id (agent token)": "HTTP 200",
+  "command with one altered field": "rejected",
+  "genuine command, first delivery": "accepted",
+  "the same command replayed": "rejected",
+  "audit entries": 430,
+  "audit chain, untouched": "intact",
+  "audit chain, one target edited": "broken",
+  "audit chain, one entry removed": "broken",
+  "audit chain, last five entries removed": "intact"
+ }
+}

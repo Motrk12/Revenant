@@ -1,0 +1,2246 @@
+[
+ {
+  "start": 1797557266.5216892,
+  "end": 1797557328.996526,
+  "workload": "simulator, paced, Word documents",
+  "file_size": 40000,
+  "duration_s": 24.460909843444824,
+  "operations_blocked_by_agent": 0,
+  "samples": 9,
+  "max_score": 0.6762713193893433,
+  "rule_respond_after_s": 3.935737133026123,
+  "model_respond_after_s": null,
+  "files_lost_before_respond": 33,
+  "original_files": 200,
+  "backed_up_files": 200,
+  "samples_at_050": 4,
+  "samples_at_085": 0,
+  "respond_after_s": 3.935737133026123,
+  "respond_after_end_s": -20.44033408164978,
+  "max_score_during": 0.07434433698654175,
+  "scores": [
+   [
+    7.7,
+    0.0743
+   ],
+   [
+    12.4,
+    0.0456
+   ],
+   [
+    17.5,
+    0.0468
+   ],
+   [
+    22.5,
+    0.0619
+   ],
+   [
+    27.2,
+    0.0893
+   ],
+   [
+    31.9,
+    0.5911
+   ],
+   [
+    36.9,
+    0.6379
+   ],
+   [
+    41.9,
+    0.6728
+   ],
+   [
+    46.9,
+    0.6763
+   ]
+  ],
+  "terminate_after_s": 4.217586278915405,
+  "files": 200,
+  "files_lost_before_terminate": 35,
+  "commands": {
+   "delete": 18,
+   "quarantine": 1,
+   "restore": 200,
+   "terminate": 1
+  },
+  "originals_deleted": 0,
+  "copies_deleted_whose_original_was_not_restored": 0,
+  "restores_of_files_that_existed": 200,
+  "restores_to_the_version_before_the_run": 200,
+  "no_clean_version": 0,
+  "writer_pid": 24016,
+  "named": "pid:24016",
+  "named_image": "python.exe",
+  "named_the_writer": true,
+  "named_the_test_server": false,
+  "originals_restored": 200,
+  "restored_to_another_version": 0,
+  "stop_orders": [
+   [
+    "pid:24016",
+    "python.exe",
+    true
+   ]
+  ]
+ },
+ {
+  "start": 1797557379.387057,
+  "end": 1797557441.8858967,
+  "workload": "simulator, paced, Word documents",
+  "file_size": 40000,
+  "duration_s": 24.468279123306274,
+  "operations_blocked_by_agent": 0,
+  "samples": 8,
+  "max_score": 0.681635856628418,
+  "rule_respond_after_s": 6.040417671203613,
+  "model_respond_after_s": null,
+  "files_lost_before_respond": 50,
+  "original_files": 200,
+  "backed_up_files": 200,
+  "samples_at_050": 3,
+  "samples_at_085": 0,
+  "respond_after_s": 6.040417671203613,
+  "respond_after_end_s": -18.332390308380127,
+  "max_score_during": 0.0570492148399353,
+  "scores": [
+   [
+    9.6,
+    0.057
+   ],
+   [
+    14.7,
+    0.0442
+   ],
+   [
+    19.7,
+    0.0516
+   ],
+   [
+    24.7,
+    0.0726
+   ],
+   [
+    29.2,
+    0.2916
+   ],
+   [
+    34.0,
+    0.615
+   ],
+   [
+    39.0,
+    0.6601
+   ],
+   [
+    44.0,
+    0.6816
+   ]
+  ],
+  "terminate_after_s": 6.301360845565796,
+  "files": 200,
+  "files_lost_before_terminate": 52,
+  "commands": {
+   "delete": 18,
+   "quarantine": 1,
+   "restore": 200,
+   "terminate": 1
+  },
+  "originals_deleted": 0,
+  "copies_deleted_whose_original_was_not_restored": 0,
+  "restores_of_files_that_existed": 200,
+  "restores_to_the_version_before_the_run": 200,
+  "no_clean_version": 0,
+  "writer_pid": 10096,
+  "named": "pid:10096",
+  "named_image": "python.exe",
+  "named_the_writer": true,
+  "named_the_test_server": false,
+  "originals_restored": 200,
+  "restored_to_another_version": 0,
+  "stop_orders": [
+   [
+    "pid:10096",
+    "python.exe",
+    true
+   ]
+  ]
+ },
+ {
+  "start": 1797557492.2663522,
+  "end": 1797557554.7986913,
+  "workload": "simulator, paced, Word documents",
+  "file_size": 40000,
+  "duration_s": 24.479013919830322,
+  "operations_blocked_by_agent": 0,
+  "samples": 8,
+  "max_score": 0.6771188080310822,
+  "rule_respond_after_s": 1.1169414520263672,
+  "model_respond_after_s": null,
+  "files_lost_before_respond": 10,
+  "original_files": 200,
+  "backed_up_files": 200,
+  "samples_at_050": 4,
+  "samples_at_085": 0,
+  "respond_after_s": 1.1169414520263672,
+  "respond_after_end_s": -23.26171612739563,
+  "max_score_during": 0.058401286602020264,
+  "scores": [
+   [
+    11.8,
+    0.0483
+   ],
+   [
+    16.7,
+    0.0458
+   ],
+   [
+    21.8,
+    0.0584
+   ],
+   [
+    26.6,
+    0.062
+   ],
+   [
+    31.1,
+    0.5881
+   ],
+   [
+    36.1,
+    0.6301
+   ],
+   [
+    41.1,
+    0.6685
+   ],
+   [
+    48.1,
+    0.6771
+   ]
+  ],
+  "terminate_after_s": 1.551290512084961,
+  "files": 200,
+  "files_lost_before_terminate": 13,
+  "commands": {
+   "delete": 18,
+   "quarantine": 1,
+   "restore": 200,
+   "terminate": 1
+  },
+  "originals_deleted": 0,
+  "copies_deleted_whose_original_was_not_restored": 0,
+  "restores_of_files_that_existed": 200,
+  "restores_to_the_version_before_the_run": 200,
+  "no_clean_version": 0,
+  "writer_pid": 24020,
+  "named": "pid:24020",
+  "named_image": "python.exe",
+  "named_the_writer": true,
+  "named_the_test_server": false,
+  "originals_restored": 200,
+  "restored_to_another_version": 0,
+  "stop_orders": [
+   [
+    "pid:24020",
+    "python.exe",
+    true
+   ]
+  ]
+ },
+ {
+  "start": 1797557604.8595922,
+  "end": 1797557667.3699756,
+  "workload": "simulator, paced",
+  "file_size": 4000,
+  "duration_s": 24.475996732711792,
+  "operations_blocked_by_agent": 0,
+  "samples": 5,
+  "max_score": 0.1644139289855957,
+  "rule_respond_after_s": 5.569885969161987,
+  "model_respond_after_s": null,
+  "files_lost_before_respond": 46,
+  "original_files": 200,
+  "backed_up_files": 200,
+  "samples_at_050": 0,
+  "samples_at_085": 0,
+  "respond_after_s": 5.569885969161987,
+  "respond_after_end_s": -18.81073784828186,
+  "max_score_during": 0.017881155014038086,
+  "scores": [
+   [
+    18.9,
+    0.0174
+   ],
+   [
+    23.8,
+    0.0179
+   ],
+   [
+    28.7,
+    0.0275
+   ],
+   [
+    33.5,
+    0.0855
+   ],
+   [
+    38.5,
+    0.1644
+   ]
+  ],
+  "terminate_after_s": 5.776771783828735,
+  "files": 200,
+  "files_lost_before_terminate": 48,
+  "commands": {
+   "delete": 18,
+   "quarantine": 1,
+   "restore": 200,
+   "terminate": 1
+  },
+  "originals_deleted": 0,
+  "copies_deleted_whose_original_was_not_restored": 0,
+  "restores_of_files_that_existed": 200,
+  "restores_to_the_version_before_the_run": 200,
+  "no_clean_version": 0,
+  "writer_pid": 25064,
+  "named": "pid:25064",
+  "named_image": "python.exe",
+  "named_the_writer": true,
+  "named_the_test_server": false,
+  "originals_restored": 200,
+  "restored_to_another_version": 0,
+  "stop_orders": [
+   [
+    "pid:25064",
+    "python.exe",
+    true
+   ]
+  ]
+ },
+ {
+  "start": 1797557717.433254,
+  "end": 1797557779.9478874,
+  "workload": "simulator, paced",
+  "file_size": 40000,
+  "duration_s": 24.477404356002808,
+  "operations_blocked_by_agent": 0,
+  "samples": 8,
+  "max_score": 0.6811465322971344,
+  "rule_respond_after_s": 3.0030317306518555,
+  "model_respond_after_s": null,
+  "files_lost_before_respond": 25,
+  "original_files": 200,
+  "backed_up_files": 200,
+  "samples_at_050": 4,
+  "samples_at_085": 0,
+  "respond_after_s": 3.0030317306518555,
+  "respond_after_end_s": -21.384063243865967,
+  "max_score_during": 0.05811029672622681,
+  "scores": [
+   [
+    11.5,
+    0.0482
+   ],
+   [
+    16.6,
+    0.0455
+   ],
+   [
+    21.7,
+    0.0581
+   ],
+   [
+    26.4,
+    0.0605
+   ],
+   [
+    30.9,
+    0.5925
+   ],
+   [
+    36.0,
+    0.6337
+   ],
+   [
+    41.0,
+    0.6721
+   ],
+   [
+    46.0,
+    0.6811
+   ]
+  ],
+  "terminate_after_s": 3.180309534072876,
+  "files": 200,
+  "files_lost_before_terminate": 27,
+  "commands": {
+   "delete": 18,
+   "quarantine": 1,
+   "restore": 200,
+   "terminate": 1
+  },
+  "originals_deleted": 0,
+  "copies_deleted_whose_original_was_not_restored": 0,
+  "restores_of_files_that_existed": 200,
+  "restores_to_the_version_before_the_run": 200,
+  "no_clean_version": 0,
+  "writer_pid": 24296,
+  "named": "pid:24296",
+  "named_image": "python.exe",
+  "named_the_writer": true,
+  "named_the_test_server": false,
+  "originals_restored": 200,
+  "restored_to_another_version": 0,
+  "stop_orders": [
+   [
+    "pid:24296",
+    "python.exe",
+    true
+   ]
+  ]
+ },
+ {
+  "start": 1797557830.03399,
+  "end": 1797557892.6038532,
+  "workload": "simulator, paced",
+  "file_size": 250000,
+  "duration_s": 24.440808534622192,
+  "operations_blocked_by_agent": 0,
+  "samples": 9,
+  "max_score": 0.8662017583847046,
+  "rule_respond_after_s": 5.396862506866455,
+  "model_respond_after_s": 33.35503435134888,
+  "files_lost_before_respond": 45,
+  "original_files": 200,
+  "backed_up_files": 200,
+  "samples_at_050": 5,
+  "samples_at_085": 4,
+  "respond_after_s": 5.396862506866455,
+  "respond_after_end_s": -18.961928367614746,
+  "max_score_during": 0.23739492893218994,
+  "scores": [
+   [
+    9.1,
+    0.2297
+   ],
+   [
+    14.1,
+    0.2064
+   ],
+   [
+    19.1,
+    0.2374
+   ],
+   [
+    24.7,
+    0.2859
+   ],
+   [
+    28.6,
+    0.587
+   ],
+   [
+    33.4,
+    0.8662
+   ],
+   [
+    38.4,
+    0.8519
+   ],
+   [
+    43.4,
+    0.8611
+   ],
+   [
+    48.4,
+    0.861
+   ]
+  ],
+  "terminate_after_s": 5.962803363800049,
+  "files": 200,
+  "files_lost_before_terminate": 49,
+  "commands": {
+   "delete": 18,
+   "quarantine": 2,
+   "restore": 400,
+   "terminate": 2
+  },
+  "originals_deleted": 0,
+  "copies_deleted_whose_original_was_not_restored": 0,
+  "restores_of_files_that_existed": 400,
+  "restores_to_the_version_before_the_run": 400,
+  "no_clean_version": 0,
+  "writer_pid": 24144,
+  "named": "pid:24144",
+  "named_image": "python.exe",
+  "named_the_writer": true,
+  "named_the_test_server": false,
+  "originals_restored": 200,
+  "restored_to_another_version": 0,
+  "stop_orders": [
+   [
+    "pid:24144",
+    "python.exe",
+    true
+   ],
+   [
+    "pid:24144",
+    "python.exe",
+    true
+   ]
+  ]
+ },
+ {
+  "start": 1797557942.7749934,
+  "end": 1797558005.8139129,
+  "workload": "simulator, paced",
+  "file_size": 1000000,
+  "duration_s": 24.556609630584717,
+  "operations_blocked_by_agent": 0,
+  "samples": 10,
+  "max_score": 0.934159517288208,
+  "rule_respond_after_s": 2.6775705814361572,
+  "model_respond_after_s": 35.623706579208374,
+  "files_lost_before_respond": 22,
+  "original_files": 200,
+  "backed_up_files": 200,
+  "samples_at_050": 6,
+  "samples_at_085": 4,
+  "respond_after_s": 2.6775705814361572,
+  "respond_after_end_s": -21.792757034301758,
+  "max_score_during": 0.516290158033371,
+  "scores": [
+   [
+    7.4,
+    0.5163
+   ],
+   [
+    13.2,
+    0.3757
+   ],
+   [
+    18.7,
+    0.3322
+   ],
+   [
+    23.1,
+    0.3329
+   ],
+   [
+    27.0,
+    0.354
+   ],
+   [
+    30.6,
+    0.8145
+   ],
+   [
+    35.6,
+    0.8895
+   ],
+   [
+    40.6,
+    0.891
+   ],
+   [
+    49.6,
+    0.9342
+   ],
+   [
+    50.6,
+    0.9337
+   ]
+  ],
+  "terminate_after_s": 3.1603455543518066,
+  "files": 200,
+  "files_lost_before_terminate": 26,
+  "commands": {
+   "delete": 18,
+   "quarantine": 2,
+   "restore": 400,
+   "terminate": 2
+  },
+  "originals_deleted": 0,
+  "copies_deleted_whose_original_was_not_restored": 0,
+  "restores_of_files_that_existed": 400,
+  "restores_to_the_version_before_the_run": 400,
+  "no_clean_version": 0,
+  "writer_pid": 17704,
+  "named": "pid:17704",
+  "named_image": "python.exe",
+  "named_the_writer": true,
+  "named_the_test_server": false,
+  "originals_restored": 200,
+  "restored_to_another_version": 0,
+  "stop_orders": [
+   [
+    "pid:17704",
+    "python.exe",
+    true
+   ],
+   [
+    "pid:17704",
+    "python.exe",
+    true
+   ]
+  ]
+ },
+ {
+  "start": 1797558055.8846753,
+  "end": 1797558118.8246715,
+  "workload": "simulator, paced",
+  "file_size": 4000,
+  "duration_s": 24.47050714492798,
+  "operations_blocked_by_agent": 0,
+  "samples": 5,
+  "max_score": 0.13959842920303345,
+  "rule_respond_after_s": 4.539245367050171,
+  "model_respond_after_s": null,
+  "files_lost_before_respond": 38,
+  "original_files": 200,
+  "backed_up_files": 200,
+  "samples_at_050": 0,
+  "samples_at_085": 0,
+  "respond_after_s": 4.539245367050171,
+  "respond_after_end_s": -19.841976404190063,
+  "max_score_during": 0.017613530158996582,
+  "scores": [
+   [
+    17.8,
+    0.0176
+   ],
+   [
+    22.9,
+    0.0174
+   ],
+   [
+    27.7,
+    0.0185
+   ],
+   [
+    32.5,
+    0.0745
+   ],
+   [
+    37.5,
+    0.1396
+   ]
+  ],
+  "terminate_after_s": 4.93850040435791,
+  "files": 200,
+  "files_lost_before_terminate": 41,
+  "commands": {
+   "delete": 18,
+   "quarantine": 1,
+   "restore": 200,
+   "terminate": 1
+  },
+  "originals_deleted": 0,
+  "copies_deleted_whose_original_was_not_restored": 0,
+  "restores_of_files_that_existed": 200,
+  "restores_to_the_version_before_the_run": 200,
+  "no_clean_version": 0,
+  "writer_pid": 24536,
+  "named": "pid:24536",
+  "named_image": "python.exe",
+  "named_the_writer": true,
+  "named_the_test_server": false,
+  "originals_restored": 200,
+  "restored_to_another_version": 0,
+  "stop_orders": [
+   [
+    "pid:24536",
+    "python.exe",
+    true
+   ]
+  ]
+ },
+ {
+  "start": 1797558168.8864634,
+  "end": 1797558231.8263333,
+  "workload": "simulator, paced",
+  "file_size": 40000,
+  "duration_s": 24.466005563735962,
+  "operations_blocked_by_agent": 0,
+  "samples": 8,
+  "max_score": 0.6817300021648407,
+  "rule_respond_after_s": 6.541470289230347,
+  "model_respond_after_s": null,
+  "files_lost_before_respond": 54,
+  "original_files": 200,
+  "backed_up_files": 200,
+  "samples_at_050": 3,
+  "samples_at_085": 0,
+  "respond_after_s": 6.541470289230347,
+  "respond_after_end_s": -17.82658100128174,
+  "max_score_during": 0.05304044485092163,
+  "scores": [
+   [
+    10.2,
+    0.0506
+   ],
+   [
+    15.1,
+    0.0431
+   ],
+   [
+    20.1,
+    0.053
+   ],
+   [
+    25.1,
+    0.077
+   ],
+   [
+    29.5,
+    0.4312
+   ],
+   [
+    34.5,
+    0.6255
+   ],
+   [
+    39.5,
+    0.6653
+   ],
+   [
+    44.5,
+    0.6817
+   ]
+  ],
+  "terminate_after_s": 7.043158292770386,
+  "files": 200,
+  "files_lost_before_terminate": 58,
+  "commands": {
+   "delete": 18,
+   "quarantine": 1,
+   "restore": 200,
+   "terminate": 1
+  },
+  "originals_deleted": 0,
+  "copies_deleted_whose_original_was_not_restored": 0,
+  "restores_of_files_that_existed": 200,
+  "restores_to_the_version_before_the_run": 200,
+  "no_clean_version": 0,
+  "writer_pid": 11824,
+  "named": "pid:11824",
+  "named_image": "python.exe",
+  "named_the_writer": true,
+  "named_the_test_server": false,
+  "originals_restored": 200,
+  "restored_to_another_version": 0,
+  "stop_orders": [
+   [
+    "pid:11824",
+    "python.exe",
+    true
+   ]
+  ]
+ },
+ {
+  "start": 1797558281.9097555,
+  "end": 1797558344.938006,
+  "workload": "simulator, paced",
+  "file_size": 250000,
+  "duration_s": 24.467544555664062,
+  "operations_blocked_by_agent": 0,
+  "samples": 9,
+  "max_score": 0.8744844198226929,
+  "rule_respond_after_s": 3.520047664642334,
+  "model_respond_after_s": 31.48105549812317,
+  "files_lost_before_respond": 29,
+  "original_files": 200,
+  "backed_up_files": 200,
+  "samples_at_050": 4,
+  "samples_at_085": 4,
+  "respond_after_s": 3.520047664642334,
+  "respond_after_end_s": -20.86544895172119,
+  "max_score_during": 0.25864124298095703,
+  "scores": [
+   [
+    7.3,
+    0.2085
+   ],
+   [
+    12.3,
+    0.1772
+   ],
+   [
+    17.7,
+    0.2065
+   ],
+   [
+    22.5,
+    0.2586
+   ],
+   [
+    27.2,
+    0.3282
+   ],
+   [
+    31.5,
+    0.8745
+   ],
+   [
+    36.5,
+    0.8517
+   ],
+   [
+    41.5,
+    0.8572
+   ],
+   [
+    46.5,
+    0.8614
+   ]
+  ],
+  "terminate_after_s": 3.9906466007232666,
+  "files": 200,
+  "files_lost_before_terminate": 33,
+  "commands": {
+   "delete": 18,
+   "quarantine": 2,
+   "restore": 400,
+   "terminate": 2
+  },
+  "originals_deleted": 0,
+  "copies_deleted_whose_original_was_not_restored": 0,
+  "restores_of_files_that_existed": 400,
+  "restores_to_the_version_before_the_run": 400,
+  "no_clean_version": 0,
+  "writer_pid": 24656,
+  "named": "pid:24656",
+  "named_image": "python.exe",
+  "named_the_writer": true,
+  "named_the_test_server": false,
+  "originals_restored": 200,
+  "restored_to_another_version": 0,
+  "stop_orders": [
+   [
+    "pid:24656",
+    "python.exe",
+    true
+   ],
+   [
+    "pid:24656",
+    "python.exe",
+    true
+   ]
+  ]
+ },
+ {
+  "start": 1797558395.0677533,
+  "end": 1797558458.5857036,
+  "workload": "simulator, paced",
+  "file_size": 1000000,
+  "duration_s": 24.609949827194214,
+  "operations_blocked_by_agent": 0,
+  "samples": 9,
+  "max_score": 0.9371225088834763,
+  "rule_respond_after_s": 5.349966049194336,
+  "model_respond_after_s": 33.32018494606018,
+  "files_lost_before_respond": 44,
+  "original_files": 200,
+  "backed_up_files": 200,
+  "samples_at_050": 5,
+  "samples_at_085": 4,
+  "respond_after_s": 5.349966049194336,
+  "respond_after_end_s": -19.170119047164917,
+  "max_score_during": 0.5195352733135223,
+  "scores": [
+   [
+    10.0,
+    0.5195
+   ],
+   [
+    16.0,
+    0.3767
+   ],
+   [
+    20.4,
+    0.3441
+   ],
+   [
+    25.1,
+    0.3416
+   ],
+   [
+    28.9,
+    0.4662
+   ],
+   [
+    33.3,
+    0.8794
+   ],
+   [
+    38.3,
+    0.886
+   ],
+   [
+    43.3,
+    0.9049
+   ],
+   [
+    49.0,
+    0.9371
+   ]
+  ],
+  "terminate_after_s": 5.9622578620910645,
+  "files": 200,
+  "files_lost_before_terminate": 49,
+  "commands": {
+   "delete": 18,
+   "quarantine": 2,
+   "restore": 400,
+   "terminate": 2
+  },
+  "originals_deleted": 0,
+  "copies_deleted_whose_original_was_not_restored": 0,
+  "restores_of_files_that_existed": 400,
+  "restores_to_the_version_before_the_run": 400,
+  "no_clean_version": 0,
+  "writer_pid": 14128,
+  "named": "pid:14128",
+  "named_image": "python.exe",
+  "named_the_writer": true,
+  "named_the_test_server": false,
+  "originals_restored": 200,
+  "restored_to_another_version": 0,
+  "stop_orders": [
+   [
+    "pid:14128",
+    "python.exe",
+    true
+   ],
+   [
+    "pid:14128",
+    "python.exe",
+    true
+   ]
+  ]
+ },
+ {
+  "start": 1797558508.6563182,
+  "end": 1797558572.051929,
+  "workload": "simulator, paced",
+  "file_size": 4000,
+  "duration_s": 24.486028909683228,
+  "operations_blocked_by_agent": 0,
+  "samples": 6,
+  "max_score": 0.19744008779525757,
+  "rule_respond_after_s": 6.773988962173462,
+  "model_respond_after_s": null,
+  "files_lost_before_respond": 56,
+  "original_files": 200,
+  "backed_up_files": 200,
+  "samples_at_050": 0,
+  "samples_at_085": 0,
+  "respond_after_s": 6.773988962173462,
+  "respond_after_end_s": -17.617000102996826,
+  "max_score_during": 0.019554316997528076,
+  "scores": [
+   [
+    15.1,
+    0.0196
+   ],
+   [
+    20.1,
+    0.0171
+   ],
+   [
+    25.1,
+    0.0185
+   ],
+   [
+    29.7,
+    0.0398
+   ],
+   [
+    34.7,
+    0.0971
+   ],
+   [
+    39.7,
+    0.1974
+   ]
+  ],
+  "terminate_after_s": 7.067975997924805,
+  "files": 200,
+  "files_lost_before_terminate": 58,
+  "commands": {
+   "delete": 18,
+   "quarantine": 1,
+   "restore": 200,
+   "terminate": 1
+  },
+  "originals_deleted": 0,
+  "copies_deleted_whose_original_was_not_restored": 0,
+  "restores_of_files_that_existed": 200,
+  "restores_to_the_version_before_the_run": 200,
+  "no_clean_version": 0,
+  "writer_pid": 7248,
+  "named": "pid:7248",
+  "named_image": "python.exe",
+  "named_the_writer": true,
+  "named_the_test_server": false,
+  "originals_restored": 200,
+  "restored_to_another_version": 0,
+  "stop_orders": [
+   [
+    "pid:7248",
+    "python.exe",
+    true
+   ]
+  ]
+ },
+ {
+  "start": 1797558622.112633,
+  "end": 1797558685.4962194,
+  "workload": "simulator, paced",
+  "file_size": 40000,
+  "duration_s": 24.472447872161865,
+  "operations_blocked_by_agent": 0,
+  "samples": 8,
+  "max_score": 0.6774825155735016,
+  "rule_respond_after_s": 3.2997682094573975,
+  "model_respond_after_s": null,
+  "files_lost_before_respond": 28,
+  "original_files": 200,
+  "backed_up_files": 200,
+  "samples_at_050": 4,
+  "samples_at_085": 0,
+  "respond_after_s": 3.2997682094573975,
+  "respond_after_end_s": -21.073818922042847,
+  "max_score_during": 0.05884420871734619,
+  "scores": [
+   [
+    11.9,
+    0.0488
+   ],
+   [
+    16.9,
+    0.0461
+   ],
+   [
+    22.0,
+    0.0588
+   ],
+   [
+    26.7,
+    0.0646
+   ],
+   [
+    31.3,
+    0.5951
+   ],
+   [
+    36.3,
+    0.6341
+   ],
+   [
+    41.3,
+    0.6706
+   ],
+   [
+    46.3,
+    0.6775
+   ]
+  ],
+  "terminate_after_s": 3.491347312927246,
+  "files": 200,
+  "files_lost_before_terminate": 29,
+  "commands": {
+   "delete": 18,
+   "quarantine": 1,
+   "restore": 200,
+   "terminate": 1
+  },
+  "originals_deleted": 0,
+  "copies_deleted_whose_original_was_not_restored": 0,
+  "restores_of_files_that_existed": 200,
+  "restores_to_the_version_before_the_run": 200,
+  "no_clean_version": 0,
+  "writer_pid": 8016,
+  "named": "pid:8016",
+  "named_image": "python.exe",
+  "named_the_writer": true,
+  "named_the_test_server": false,
+  "originals_restored": 200,
+  "restored_to_another_version": 0,
+  "stop_orders": [
+   [
+    "pid:8016",
+    "python.exe",
+    true
+   ]
+  ]
+ },
+ {
+  "start": 1797558735.5692196,
+  "end": 1797558799.031606,
+  "workload": "simulator, paced",
+  "file_size": 250000,
+  "duration_s": 24.472306966781616,
+  "operations_blocked_by_agent": 0,
+  "samples": 9,
+  "max_score": 0.8638130128383636,
+  "rule_respond_after_s": 4.865424633026123,
+  "model_respond_after_s": 32.81634449958801,
+  "files_lost_before_respond": 40,
+  "original_files": 200,
+  "backed_up_files": 200,
+  "samples_at_050": 5,
+  "samples_at_085": 3,
+  "respond_after_s": 4.865424633026123,
+  "respond_after_end_s": -19.515883445739746,
+  "max_score_during": 0.2772302031517029,
+  "scores": [
+   [
+    8.6,
+    0.2128
+   ],
+   [
+    13.7,
+    0.1926
+   ],
+   [
+    18.7,
+    0.226
+   ],
+   [
+    23.8,
+    0.2772
+   ],
+   [
+    28.2,
+    0.5137
+   ],
+   [
+    32.8,
+    0.8599
+   ],
+   [
+    37.8,
+    0.847
+   ],
+   [
+    42.8,
+    0.8595
+   ],
+   [
+    47.8,
+    0.8638
+   ]
+  ],
+  "terminate_after_s": 5.149975538253784,
+  "files": 200,
+  "files_lost_before_terminate": 43,
+  "commands": {
+   "delete": 18,
+   "quarantine": 2,
+   "restore": 400,
+   "terminate": 2
+  },
+  "originals_deleted": 0,
+  "copies_deleted_whose_original_was_not_restored": 0,
+  "restores_of_files_that_existed": 400,
+  "restores_to_the_version_before_the_run": 400,
+  "no_clean_version": 0,
+  "writer_pid": 22168,
+  "named": "pid:22168",
+  "named_image": "python.exe",
+  "named_the_writer": true,
+  "named_the_test_server": false,
+  "originals_restored": 200,
+  "restored_to_another_version": 0,
+  "stop_orders": [
+   [
+    "pid:22168",
+    "python.exe",
+    true
+   ],
+   [
+    "pid:22168",
+    "python.exe",
+    true
+   ]
+  ]
+ },
+ {
+  "start": 1797558849.1646569,
+  "end": 1797558913.092532,
+  "workload": "simulator, paced",
+  "file_size": 1000000,
+  "duration_s": 24.612085819244385,
+  "operations_blocked_by_agent": 0,
+  "samples": 10,
+  "max_score": 0.9376846477389336,
+  "rule_respond_after_s": 6.287251234054565,
+  "model_respond_after_s": 34.229168176651,
+  "files_lost_before_respond": 52,
+  "original_files": 200,
+  "backed_up_files": 200,
+  "samples_at_050": 6,
+  "samples_at_085": 4,
+  "respond_after_s": 6.287251234054565,
+  "respond_after_end_s": -18.235564708709717,
+  "max_score_during": 0.5236204266548157,
+  "scores": [
+   [
+    7.7,
+    0.5236
+   ],
+   [
+    10.8,
+    0.4714
+   ],
+   [
+    15.9,
+    0.3607
+   ],
+   [
+    20.9,
+    0.3415
+   ],
+   [
+    27.0,
+    0.343
+   ],
+   [
+    29.5,
+    0.6214
+   ],
+   [
+    34.2,
+    0.8831
+   ],
+   [
+    39.2,
+    0.8863
+   ],
+   [
+    44.2,
+    0.9104
+   ],
+   [
+    50.3,
+    0.9377
+   ]
+  ],
+  "terminate_after_s": 6.817850351333618,
+  "files": 200,
+  "files_lost_before_terminate": 56,
+  "commands": {
+   "delete": 18,
+   "quarantine": 2,
+   "restore": 366,
+   "terminate": 2
+  },
+  "originals_deleted": 0,
+  "copies_deleted_whose_original_was_not_restored": 0,
+  "restores_of_files_that_existed": 366,
+  "restores_to_the_version_before_the_run": 366,
+  "no_clean_version": 0,
+  "writer_pid": 6240,
+  "named": "pid:6240",
+  "named_image": "python.exe",
+  "named_the_writer": true,
+  "named_the_test_server": false,
+  "originals_restored": 200,
+  "restored_to_another_version": 0,
+  "stop_orders": [
+   [
+    "pid:6240",
+    "python.exe",
+    true
+   ],
+   [
+    "pid:6240",
+    "python.exe",
+    true
+   ]
+  ]
+ },
+ {
+  "start": 1797558963.1619387,
+  "end": 1797559002.669985,
+  "workload": "simulator, full speed",
+  "file_size": 40000,
+  "duration_s": 0.21594524383544922,
+  "operations_blocked_by_agent": 0,
+  "samples": 0,
+  "max_score": null,
+  "rule_respond_after_s": 2.264503002166748,
+  "model_respond_after_s": null,
+  "files_lost_before_respond": 200,
+  "original_files": 200,
+  "backed_up_files": 200,
+  "samples_at_050": 0,
+  "samples_at_085": 0,
+  "respond_after_s": 2.264503002166748,
+  "respond_after_end_s": 2.1413211822509766,
+  "max_score_during": null,
+  "scores": [],
+  "terminate_after_s": null,
+  "files": 200,
+  "files_lost_before_terminate": null,
+  "commands": {
+   "delete": 20,
+   "restore": 200
+  },
+  "originals_deleted": 0,
+  "copies_deleted_whose_original_was_not_restored": 0,
+  "restores_of_files_that_existed": 200,
+  "restores_to_the_version_before_the_run": 200,
+  "no_clean_version": 0,
+  "writer_pid": 6804,
+  "named": null,
+  "named_image": null,
+  "named_the_writer": null,
+  "named_the_test_server": null,
+  "originals_restored": 200,
+  "restored_to_another_version": 0,
+  "stop_orders": []
+ },
+ {
+  "start": 1797559052.7482958,
+  "end": 1797559092.32742,
+  "workload": "simulator, full speed",
+  "file_size": 250000,
+  "duration_s": 0.22881460189819336,
+  "operations_blocked_by_agent": 0,
+  "samples": 0,
+  "max_score": null,
+  "rule_respond_after_s": 2.723700523376465,
+  "model_respond_after_s": null,
+  "files_lost_before_respond": 200,
+  "original_files": 200,
+  "backed_up_files": 200,
+  "samples_at_050": 0,
+  "samples_at_085": 0,
+  "respond_after_s": 2.723700523376465,
+  "respond_after_end_s": 2.58339262008667,
+  "max_score_during": null,
+  "scores": [],
+  "terminate_after_s": null,
+  "files": 200,
+  "files_lost_before_terminate": null,
+  "commands": {
+   "delete": 20,
+   "restore": 200
+  },
+  "originals_deleted": 0,
+  "copies_deleted_whose_original_was_not_restored": 0,
+  "restores_of_files_that_existed": 200,
+  "restores_to_the_version_before_the_run": 200,
+  "no_clean_version": 0,
+  "writer_pid": 23920,
+  "named": null,
+  "named_image": null,
+  "named_the_writer": null,
+  "named_the_test_server": null,
+  "originals_restored": 200,
+  "restored_to_another_version": 0,
+  "stop_orders": []
+ },
+ {
+  "start": 1797559142.3895018,
+  "end": 1797559181.9542677,
+  "workload": "simulator, full speed",
+  "file_size": 40000,
+  "duration_s": 0.22079801559448242,
+  "operations_blocked_by_agent": 0,
+  "samples": 0,
+  "max_score": null,
+  "rule_respond_after_s": 3.100405693054199,
+  "model_respond_after_s": null,
+  "files_lost_before_respond": 200,
+  "original_files": 200,
+  "backed_up_files": 200,
+  "samples_at_050": 0,
+  "samples_at_085": 0,
+  "respond_after_s": 3.100405693054199,
+  "respond_after_end_s": 2.9753310680389404,
+  "max_score_during": null,
+  "scores": [],
+  "terminate_after_s": null,
+  "files": 200,
+  "files_lost_before_terminate": null,
+  "commands": {
+   "delete": 20,
+   "restore": 200
+  },
+  "originals_deleted": 0,
+  "copies_deleted_whose_original_was_not_restored": 0,
+  "restores_of_files_that_existed": 200,
+  "restores_to_the_version_before_the_run": 200,
+  "no_clean_version": 0,
+  "writer_pid": 22868,
+  "named": null,
+  "named_image": null,
+  "named_the_writer": null,
+  "named_the_test_server": null,
+  "originals_restored": 200,
+  "restored_to_another_version": 0,
+  "stop_orders": []
+ },
+ {
+  "start": 1797559232.030697,
+  "end": 1797559271.643923,
+  "workload": "simulator, full speed",
+  "file_size": 250000,
+  "duration_s": 0.2297499179840088,
+  "operations_blocked_by_agent": 0,
+  "samples": 0,
+  "max_score": null,
+  "rule_respond_after_s": 3.517313003540039,
+  "model_respond_after_s": null,
+  "files_lost_before_respond": 200,
+  "original_files": 200,
+  "backed_up_files": 200,
+  "samples_at_050": 0,
+  "samples_at_085": 0,
+  "respond_after_s": 3.517313003540039,
+  "respond_after_end_s": 3.3741228580474854,
+  "max_score_during": null,
+  "scores": [],
+  "terminate_after_s": null,
+  "files": 200,
+  "files_lost_before_terminate": null,
+  "commands": {
+   "delete": 20,
+   "restore": 200
+  },
+  "originals_deleted": 0,
+  "copies_deleted_whose_original_was_not_restored": 0,
+  "restores_of_files_that_existed": 200,
+  "restores_to_the_version_before_the_run": 200,
+  "no_clean_version": 0,
+  "writer_pid": 9516,
+  "named": null,
+  "named_image": null,
+  "named_the_writer": null,
+  "named_the_test_server": null,
+  "originals_restored": 200,
+  "restored_to_another_version": 0,
+  "stop_orders": []
+ },
+ {
+  "start": 1797559321.7165847,
+  "end": 1797559361.3210435,
+  "workload": "simulator, full speed",
+  "file_size": 40000,
+  "duration_s": 0.20614910125732422,
+  "operations_blocked_by_agent": 0,
+  "samples": 0,
+  "max_score": null,
+  "rule_respond_after_s": 3.8050742149353027,
+  "model_respond_after_s": null,
+  "files_lost_before_respond": 200,
+  "original_files": 200,
+  "backed_up_files": 200,
+  "samples_at_050": 0,
+  "samples_at_085": 0,
+  "respond_after_s": 3.8050742149353027,
+  "respond_after_end_s": 3.69360613822937,
+  "max_score_during": null,
+  "scores": [],
+  "terminate_after_s": null,
+  "files": 200,
+  "files_lost_before_terminate": null,
+  "commands": {
+   "delete": 20,
+   "restore": 200
+  },
+  "originals_deleted": 0,
+  "copies_deleted_whose_original_was_not_restored": 0,
+  "restores_of_files_that_existed": 200,
+  "restores_to_the_version_before_the_run": 200,
+  "no_clean_version": 0,
+  "writer_pid": 22292,
+  "named": null,
+  "named_image": null,
+  "named_the_writer": null,
+  "named_the_test_server": null,
+  "originals_restored": 200,
+  "restored_to_another_version": 0,
+  "stop_orders": []
+ },
+ {
+  "start": 1797559411.3961985,
+  "end": 1797559451.0887153,
+  "workload": "simulator, full speed",
+  "file_size": 250000,
+  "duration_s": 0.2260899543762207,
+  "operations_blocked_by_agent": 0,
+  "samples": 0,
+  "max_score": null,
+  "rule_respond_after_s": 4.1728527545928955,
+  "model_respond_after_s": null,
+  "files_lost_before_respond": 200,
+  "original_files": 200,
+  "backed_up_files": 200,
+  "samples_at_050": 0,
+  "samples_at_085": 0,
+  "respond_after_s": 4.1728527545928955,
+  "respond_after_end_s": 4.043272495269775,
+  "max_score_during": null,
+  "scores": [],
+  "terminate_after_s": null,
+  "files": 200,
+  "files_lost_before_terminate": null,
+  "commands": {
+   "delete": 20,
+   "restore": 200
+  },
+  "originals_deleted": 0,
+  "copies_deleted_whose_original_was_not_restored": 0,
+  "restores_of_files_that_existed": 200,
+  "restores_to_the_version_before_the_run": 200,
+  "no_clean_version": 0,
+  "writer_pid": 6904,
+  "named": null,
+  "named_image": null,
+  "named_the_writer": null,
+  "named_the_test_server": null,
+  "originals_restored": 200,
+  "restored_to_another_version": 0,
+  "stop_orders": []
+ },
+ {
+  "start": 1797559501.1547234,
+  "end": 1797559565.068107,
+  "workload": "simulator, copy and delete, paced",
+  "file_size": 40000,
+  "duration_s": 24.468660593032837,
+  "operations_blocked_by_agent": 0,
+  "samples": 9,
+  "max_score": 0.6749476790428162,
+  "rule_respond_after_s": 4.259192228317261,
+  "model_respond_after_s": null,
+  "files_lost_before_respond": 35,
+  "original_files": 200,
+  "backed_up_files": 200,
+  "samples_at_050": 4,
+  "samples_at_085": 0,
+  "respond_after_s": 4.259192228317261,
+  "respond_after_end_s": -20.11544394493103,
+  "max_score_during": 0.07514691352844238,
+  "scores": [
+   [
+    7.9,
+    0.0751
+   ],
+   [
+    12.9,
+    0.0462
+   ],
+   [
+    17.9,
+    0.0475
+   ],
+   [
+    23.0,
+    0.0628
+   ],
+   [
+    27.6,
+    0.098
+   ],
+   [
+    32.2,
+    0.5981
+   ],
+   [
+    37.2,
+    0.6415
+   ],
+   [
+    42.2,
+    0.6744
+   ],
+   [
+    47.2,
+    0.6749
+   ]
+  ],
+  "terminate_after_s": 4.625192165374756,
+  "files": 200,
+  "files_lost_before_terminate": 38,
+  "commands": {
+   "delete": 18,
+   "quarantine": 1,
+   "restore": 200,
+   "terminate": 1
+  },
+  "originals_deleted": 0,
+  "copies_deleted_whose_original_was_not_restored": 0,
+  "restores_of_files_that_existed": 200,
+  "restores_to_the_version_before_the_run": 200,
+  "no_clean_version": 0,
+  "writer_pid": 24756,
+  "named": "pid:24756",
+  "named_image": "python.exe",
+  "named_the_writer": true,
+  "named_the_test_server": false,
+  "originals_restored": 200,
+  "restored_to_another_version": 0,
+  "stop_orders": [
+   [
+    "pid:24756",
+    "python.exe",
+    true
+   ]
+  ]
+ },
+ {
+  "start": 1797559615.1277072,
+  "end": 1797559679.0606751,
+  "workload": "simulator, copy and delete, paced",
+  "file_size": 40000,
+  "duration_s": 24.460785627365112,
+  "operations_blocked_by_agent": 0,
+  "samples": 9,
+  "max_score": 0.6800758838653564,
+  "rule_respond_after_s": 5.292825937271118,
+  "model_respond_after_s": null,
+  "files_lost_before_respond": 44,
+  "original_files": 200,
+  "backed_up_files": 200,
+  "samples_at_050": 4,
+  "samples_at_085": 0,
+  "respond_after_s": 5.292825937271118,
+  "respond_after_end_s": -19.076929807662964,
+  "max_score_during": 0.06774485111236572,
+  "scores": [
+   [
+    8.9,
+    0.0651
+   ],
+   [
+    13.9,
+    0.0451
+   ],
+   [
+    18.9,
+    0.0497
+   ],
+   [
+    24.0,
+    0.0677
+   ],
+   [
+    28.5,
+    0.1836
+   ],
+   [
+    33.3,
+    0.6089
+   ],
+   [
+    38.3,
+    0.6533
+   ],
+   [
+    43.3,
+    0.6801
+   ],
+   [
+    48.3,
+    0.6727
+   ]
+  ],
+  "terminate_after_s": 5.669227838516235,
+  "files": 200,
+  "files_lost_before_terminate": 47,
+  "commands": {
+   "delete": 18,
+   "quarantine": 1,
+   "restore": 200,
+   "terminate": 1
+  },
+  "originals_deleted": 0,
+  "copies_deleted_whose_original_was_not_restored": 0,
+  "restores_of_files_that_existed": 200,
+  "restores_to_the_version_before_the_run": 200,
+  "no_clean_version": 0,
+  "writer_pid": 18724,
+  "named": "pid:18724",
+  "named_image": "python.exe",
+  "named_the_writer": true,
+  "named_the_test_server": false,
+  "originals_restored": 200,
+  "restored_to_another_version": 0,
+  "stop_orders": [
+   [
+    "pid:18724",
+    "python.exe",
+    true
+   ]
+  ]
+ },
+ {
+  "start": 1797559729.1299732,
+  "end": 1797559793.1105506,
+  "workload": "simulator, copy and delete, paced",
+  "file_size": 40000,
+  "duration_s": 24.459205389022827,
+  "operations_blocked_by_agent": 0,
+  "samples": 8,
+  "max_score": 0.6767905652523041,
+  "rule_respond_after_s": 6.301077604293823,
+  "model_respond_after_s": null,
+  "files_lost_before_respond": 52,
+  "original_files": 200,
+  "backed_up_files": 200,
+  "samples_at_050": 3,
+  "samples_at_085": 0,
+  "respond_after_s": 6.301077604293823,
+  "respond_after_end_s": -18.065991640090942,
+  "max_score_during": 0.057551562786102295,
+  "scores": [
+   [
+    9.9,
+    0.0576
+   ],
+   [
+    14.9,
+    0.0449
+   ],
+   [
+    20.0,
+    0.0524
+   ],
+   [
+    25.0,
+    0.0735
+   ],
+   [
+    29.5,
+    0.3151
+   ],
+   [
+    34.3,
+    0.6198
+   ],
+   [
+    39.3,
+    0.6629
+   ],
+   [
+    44.3,
+    0.6768
+   ]
+  ],
+  "terminate_after_s": 6.5598766803741455,
+  "files": 200,
+  "files_lost_before_terminate": 54,
+  "commands": {
+   "delete": 18,
+   "quarantine": 1,
+   "restore": 200,
+   "terminate": 1
+  },
+  "originals_deleted": 0,
+  "copies_deleted_whose_original_was_not_restored": 0,
+  "restores_of_files_that_existed": 200,
+  "restores_to_the_version_before_the_run": 200,
+  "no_clean_version": 0,
+  "writer_pid": 13636,
+  "named": "pid:13636",
+  "named_image": "python.exe",
+  "named_the_writer": true,
+  "named_the_test_server": false,
+  "originals_restored": 200,
+  "restored_to_another_version": 0,
+  "stop_orders": [
+   [
+    "pid:13636",
+    "python.exe",
+    true
+   ]
+  ]
+ },
+ {
+  "start": 1797559843.2952297,
+  "end": 1797559992.5102494,
+  "workload": "simulator, paced, two minutes",
+  "file_size": 40000,
+  "duration_s": 109.66005182266235,
+  "operations_blocked_by_agent": 0,
+  "samples": 25,
+  "max_score": 0.678321361541748,
+  "rule_respond_after_s": 5.114776134490967,
+  "model_respond_after_s": null,
+  "files_lost_before_respond": 43,
+  "original_files": 900,
+  "backed_up_files": 900,
+  "samples_at_050": 4,
+  "samples_at_085": 0,
+  "respond_after_s": 5.114776134490967,
+  "respond_after_end_s": -104.44517350196838,
+  "max_score_during": 0.30883312225341797,
+  "scores": [
+   [
+    10.8,
+    0.0522
+   ],
+   [
+    15.9,
+    0.0449
+   ],
+   [
+    21.0,
+    0.0551
+   ],
+   [
+    25.8,
+    0.0801
+   ],
+   [
+    31.0,
+    0.2798
+   ],
+   [
+    36.4,
+    0.3087
+   ],
+   [
+    42.5,
+    0.3076
+   ],
+   [
+    46.0,
+    0.3088
+   ],
+   [
+    51.2,
+    0.3017
+   ],
+   [
+    56.0,
+    0.3025
+   ],
+   [
+    61.1,
+    0.303
+   ],
+   [
+    66.2,
+    0.3038
+   ],
+   [
+    71.1,
+    0.3048
+   ],
+   [
+    76.2,
+    0.3055
+   ],
+   [
+    82.3,
+    0.3071
+   ],
+   [
+    86.1,
+    0.3055
+   ],
+   [
+    91.1,
+    0.306
+   ],
+   [
+    96.0,
+    0.3054
+   ],
+   [
+    101.2,
+    0.3079
+   ],
+   [
+    106.1,
+    0.3082
+   ],
+   [
+    111.2,
+    0.311
+   ],
+   [
+    115.1,
+    0.5709
+   ],
+   [
+    120.1,
+    0.6173
+   ],
+   [
+    125.1,
+    0.6615
+   ],
+   [
+    130.1,
+    0.6783
+   ]
+  ],
+  "terminate_after_s": 5.696521043777466,
+  "files": 900,
+  "files_lost_before_terminate": 47,
+  "commands": {
+   "delete": 36,
+   "quarantine": 3,
+   "restore": 1392,
+   "terminate": 3
+  },
+  "originals_deleted": 0,
+  "copies_deleted_whose_original_was_not_restored": 0,
+  "restores_of_files_that_existed": 1392,
+  "restores_to_the_version_before_the_run": 1392,
+  "no_clean_version": 0,
+  "writer_pid": 23496,
+  "named": "pid:23496",
+  "named_image": "python.exe",
+  "named_the_writer": true,
+  "named_the_test_server": false,
+  "originals_restored": 900,
+  "restored_to_another_version": 0,
+  "stop_orders": [
+   [
+    "pid:23496",
+    "python.exe",
+    true
+   ],
+   [
+    "pid:23496",
+    "python.exe",
+    true
+   ],
+   [
+    "pid:23496",
+    "python.exe",
+    true
+   ]
+  ]
+ },
+ {
+  "start": 1797560042.7645028,
+  "end": 1797560192.067499,
+  "workload": "simulator, paced, two minutes",
+  "file_size": 40000,
+  "duration_s": 109.62378144264221,
+  "operations_blocked_by_agent": 0,
+  "samples": 25,
+  "max_score": 0.6813772618770599,
+  "rule_respond_after_s": 2.6974985599517822,
+  "model_respond_after_s": null,
+  "files_lost_before_respond": 23,
+  "original_files": 900,
+  "backed_up_files": 900,
+  "samples_at_050": 4,
+  "samples_at_085": 0,
+  "respond_after_s": 2.6974985599517822,
+  "respond_after_end_s": -106.83943319320679,
+  "max_score_during": 0.30863088369369507,
+  "scores": [
+   [
+    11.4,
+    0.0474
+   ],
+   [
+    16.3,
+    0.0447
+   ],
+   [
+    21.4,
+    0.0571
+   ],
+   [
+    26.4,
+    0.0868
+   ],
+   [
+    31.5,
+    0.3033
+   ],
+   [
+    36.4,
+    0.3037
+   ],
+   [
+    43.1,
+    0.3048
+   ],
+   [
+    46.5,
+    0.3048
+   ],
+   [
+    51.6,
+    0.3038
+   ],
+   [
+    56.5,
+    0.3058
+   ],
+   [
+    61.7,
+    0.3062
+   ],
+   [
+    66.6,
+    0.3052
+   ],
+   [
+    71.7,
+    0.306
+   ],
+   [
+    77.7,
+    0.3086
+   ],
+   [
+    81.5,
+    0.3015
+   ],
+   [
+    86.6,
+    0.3024
+   ],
+   [
+    91.5,
+    0.3035
+   ],
+   [
+    96.6,
+    0.3037
+   ],
+   [
+    101.6,
+    0.3044
+   ],
+   [
+    106.7,
+    0.3058
+   ],
+   [
+    111.6,
+    0.3191
+   ],
+   [
+    115.6,
+    0.5943
+   ],
+   [
+    120.6,
+    0.6306
+   ],
+   [
+    125.6,
+    0.6704
+   ],
+   [
+    130.6,
+    0.6814
+   ]
+  ],
+  "terminate_after_s": 3.1634764671325684,
+  "files": 900,
+  "files_lost_before_terminate": 26,
+  "commands": {
+   "delete": 36,
+   "quarantine": 3,
+   "restore": 1434,
+   "terminate": 3
+  },
+  "originals_deleted": 0,
+  "copies_deleted_whose_original_was_not_restored": 0,
+  "restores_of_files_that_existed": 1434,
+  "restores_to_the_version_before_the_run": 1434,
+  "no_clean_version": 0,
+  "writer_pid": 8016,
+  "named": "pid:8016",
+  "named_image": "python.exe",
+  "named_the_writer": true,
+  "named_the_test_server": false,
+  "originals_restored": 900,
+  "restored_to_another_version": 0,
+  "stop_orders": [
+   [
+    "pid:8016",
+    "python.exe",
+    true
+   ],
+   [
+    "pid:8016",
+    "python.exe",
+    true
+   ],
+   [
+    "pid:8016",
+    "python.exe",
+    true
+   ]
+  ]
+ },
+ {
+  "start": 1797560242.3159235,
+  "end": 1797560391.753727,
+  "workload": "simulator, paced, two minutes",
+  "file_size": 40000,
+  "duration_s": 109.67607116699219,
+  "operations_blocked_by_agent": 0,
+  "samples": 25,
+  "max_score": 0.6776288747787476,
+  "rule_respond_after_s": 3.1193618774414062,
+  "model_respond_after_s": null,
+  "files_lost_before_respond": 26,
+  "original_files": 900,
+  "backed_up_files": 900,
+  "samples_at_050": 4,
+  "samples_at_085": 0,
+  "respond_after_s": 3.1193618774414062,
+  "respond_after_end_s": -106.46750950813293,
+  "max_score_during": 0.30902111530303955,
+  "scores": [
+   [
+    11.8,
+    0.0484
+   ],
+   [
+    16.8,
+    0.0458
+   ],
+   [
+    21.9,
+    0.0585
+   ],
+   [
+    26.9,
+    0.0894
+   ],
+   [
+    32.0,
+    0.3083
+   ],
+   [
+    37.0,
+    0.3086
+   ],
+   [
+    43.7,
+    0.3075
+   ],
+   [
+    47.5,
+    0.308
+   ],
+   [
+    52.3,
+    0.309
+   ],
+   [
+    57.2,
+    0.3023
+   ],
+   [
+    62.2,
+    0.3029
+   ],
+   [
+    67.2,
+    0.3037
+   ],
+   [
+    72.3,
+    0.3039
+   ],
+   [
+    79.1,
+    0.305
+   ],
+   [
+    82.7,
+    0.3051
+   ],
+   [
+    87.8,
+    0.3058
+   ],
+   [
+    92.7,
+    0.3062
+   ],
+   [
+    97.7,
+    0.3064
+   ],
+   [
+    102.9,
+    0.3056
+   ],
+   [
+    107.9,
+    0.3084
+   ],
+   [
+    112.7,
+    0.2954
+   ],
+   [
+    116.1,
+    0.5829
+   ],
+   [
+    121.1,
+    0.6264
+   ],
+   [
+    126.1,
+    0.6673
+   ],
+   [
+    131.1,
+    0.6776
+   ]
+  ],
+  "terminate_after_s": 3.5623698234558105,
+  "files": 900,
+  "files_lost_before_terminate": 30,
+  "commands": {
+   "delete": 36,
+   "quarantine": 3,
+   "restore": 1434,
+   "terminate": 3
+  },
+  "originals_deleted": 0,
+  "copies_deleted_whose_original_was_not_restored": 0,
+  "restores_of_files_that_existed": 1434,
+  "restores_to_the_version_before_the_run": 1434,
+  "no_clean_version": 0,
+  "writer_pid": 23680,
+  "named": "pid:23680",
+  "named_image": "python.exe",
+  "named_the_writer": true,
+  "named_the_test_server": false,
+  "originals_restored": 900,
+  "restored_to_another_version": 0,
+  "stop_orders": [
+   [
+    "pid:23680",
+    "python.exe",
+    true
+   ],
+   [
+    "pid:23680",
+    "python.exe",
+    true
+   ],
+   [
+    "pid:23680",
+    "python.exe",
+    true
+   ]
+  ]
+ }
+]

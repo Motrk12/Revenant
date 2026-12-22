@@ -83,6 +83,24 @@ public class BehaviourSequenceTests
     }
 
     [Fact]
+    public void ARenameThatHidAWriteCountsLikeTheWrite()
+    {
+        var sequence = new BehaviourSequence(minActivity: 0);
+        sequence.Add([new FileChange(FileChangeKind.Renamed, "a.txt.locked", Base.AddSeconds(29), 8192,
+            new WriteProfile(2, 2.0, 2), PreviousPath: "a.txt")]);
+        Assert.Equal(Math.Log(1 + 2), sequence.Snapshot(Now)![29][0], 9);
+    }
+
+    [Fact]
+    public void ReportsWhenTheWritesInTheWindowBeganAndHowManyBytesTheyWere()
+    {
+        var sequence = new BehaviourSequence();
+        Assert.Null(sequence.Writes(Now));
+        sequence.Add([Write(20, 2, 1.0, 0), Write(25, 3, 1.0, 0), Write(-5, 9, 1.0, 0)]);
+        Assert.Equal((Base.AddSeconds(20), 5 * 4096L), sequence.Writes(Now));
+    }
+
+    [Fact]
     public void OnlyTheLastThirtyCompleteSecondsCount()
     {
         var sequence = new BehaviourSequence(minActivity: 0);

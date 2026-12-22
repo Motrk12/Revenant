@@ -150,7 +150,7 @@ internal sealed class MainForm : Form
 
         var page = Column();
         page.Controls.Add(Words("Connect this PC to your Revenant server", 13f, FontStyle.Bold));
-        page.Controls.Add(Hint("On the server laptop, open the Revenant console, go to System → Endpoints and choose \"Enroll a new endpoint\". It shows a one-time code to type below."));
+        page.Controls.Add(Hint("On the management server, open the Revenant console, go to System → Endpoints and choose \"Enroll a new endpoint\". It shows a one-time code to type below."));
         page.Controls.Add(Gap());
         page.Controls.Add(Words("Server", 9.75f, FontStyle.Bold));
         page.Controls.Add(Row(_server, find));
@@ -189,7 +189,7 @@ internal sealed class MainForm : Form
         var found = await ServerDiscovery.FindAsync(expectedCaSha256: null, TimeSpan.FromSeconds(3), CancellationToken.None);
         if (found is null)
         {
-            _serverHint.Text = "No server answered. Check that Revenant is running on the server laptop, or type the address it shows.";
+            _serverHint.Text = "No server answered. Check that Revenant is running on the management server, or type the address it shows.";
             return;
         }
 
@@ -249,7 +249,7 @@ internal sealed class MainForm : Form
         }
         catch (TaskCanceledException)
         {
-            Say(_connectMessage, $"{server} did not answer. Is Revenant running on the server laptop?", Warning);
+            Say(_connectMessage, $"{server} did not answer. Is Revenant running on the management server?", Warning);
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or System.ServiceProcess.TimeoutException)
         {
@@ -558,7 +558,7 @@ internal sealed class MainForm : Form
         var found = await ServerDiscovery.FindAsync(ca, TimeSpan.FromSeconds(3), CancellationToken.None);
         if (found is null)
         {
-            Say(_busy, "No answer from this PC's server. Check that Revenant is running on the server laptop and both are on the same network.", Warning);
+            Say(_busy, "No answer from this PC's server. Check that Revenant is running on the management server and both are on the same network.", Warning);
             return;
         }
 

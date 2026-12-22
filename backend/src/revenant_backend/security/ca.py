@@ -1,7 +1,7 @@
 """Sign an agent's certificate request with the local CA, for endpoint enrollment.
 
 The agent generates its own EC P-256 key pair and a CSR (the private key never leaves the endpoint).
-The laptop, which alone holds ``ca.key``, signs the CSR into a client certificate — the same kind of
+The server, which alone holds ``ca.key``, signs the CSR into a client certificate — the same kind of
 certificate ``infra/gen-certs/gen-certs.sh`` issues by hand: EC P-256, ``CA:FALSE``, key usage
 ``digitalSignature``, extended key usage ``clientAuth``. Only the public key is taken from the CSR;
 the common name (the endpoint's identity) is set by the server, so an endpoint cannot choose to
@@ -34,11 +34,11 @@ def _authority_key_identifier(ca_cert: x509.Certificate) -> x509.AuthorityKeyIde
 def sign_csr(csr_pem: str, common_name: str, ca_cert_path: Path, ca_key_path: Path) -> str:
     """Sign ``csr_pem`` as a client certificate with ``common_name``; return the certificate PEM.
 
-    Raises :class:`EnrollmentError` if the CA key is absent (enrollment runs only on the laptop that
+    Raises :class:`EnrollmentError` if the CA key is absent (enrollment runs only on the server that
     holds it) or the CSR is malformed or has an invalid self-signature.
     """
     if not ca_key_path.exists() or not ca_cert_path.exists():
-        raise EnrollmentError("no CA key on this machine; enrollment runs on the laptop only")
+        raise EnrollmentError("no CA key on this machine; enrollment runs on the server only")
     try:
         csr = x509.load_pem_x509_csr(csr_pem.encode("utf-8"))
     except ValueError as exc:

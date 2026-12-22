@@ -61,6 +61,9 @@ class EventBatchIn(BaseModel):
     # (so the two machines' clocks never need to agree). Large for a batch kept on disk while the
     # server was unreachable; agents older than this send none.
     age_seconds: float | None = Field(default=None, ge=0)
+    # The process that wrote the most since the files in this batch began to change. Sent with any
+    # batch that carries file content, so a burst too short for the behaviour model still names one.
+    suspect: SuspectProcessIn | None = None
 
 
 class DetectionSummary(BaseModel):
@@ -138,7 +141,7 @@ class SessionOut(BaseModel):
     endpoint_id: int | None = None
     hostname: str | None = None
     auth_required: bool
-    # Account management works only from the laptop itself.
+    # Account management works only from the management server itself.
     from_host: bool
 
 
@@ -218,7 +221,7 @@ class EnrollCodeOut(BaseModel):
     common_name: str
     label: str
     expires_in_seconds: int
-    server_url: str  # the laptop address to pass the agent, best guess
+    server_url: str  # the management server address to pass the agent, best guess
     command: str  # the one line to run on the endpoint
 
 
@@ -371,7 +374,7 @@ class PolicyOut(BaseModel):
 
 
 class SystemOut(BaseModel):
-    """Status-page facts: what is loaded, reachable and configured on this laptop."""
+    """Status-page facts: what is loaded, reachable and configured on this server."""
 
     version: str
     models_loaded: list[str]

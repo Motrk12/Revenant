@@ -1,0 +1,51 @@
+% Figure 1: system architecture. Drawn in TikZ, so it stays sharp and can be edited on Overleaf.
+\begin{tikzpicture}[
+  font=\sffamily\footnotesize,
+  box/.style={draw=black!65, fill=white, rounded corners=1.5pt, align=center, inner sep=3pt, minimum height=9mm},
+  pcbox/.style={box, minimum width=41mm},
+  zone/.style={rounded corners=4pt, line width=0.7pt, inner sep=7pt},
+  flow/.style={-{Stealth[length=2mm]}, line width=0.6pt},
+  wire/.style={-{Stealth[length=2.2mm]}, line width=1pt},
+  lab/.style={font=\sffamily\scriptsize, align=center, inner sep=2pt}]
+
+  % --- protected PC: one box per channel, level with its counterpart on the server
+  \node[pcbox, minimum height=13mm] (sense) at (0,0) {File, process, flow sensors\\[-1pt]\scriptsize 4\,KB-block entropy, write counters,\\[-2pt]\scriptsize 83 flow features};
+  \node[pcbox] (guard) at (0,-1.95)  {Command verifier\\[-1pt]\scriptsize signature, PC id, age, nonce};
+  \node[pcbox] (exec) at (0,-3.3)   {Executor\\[-1pt]\scriptsize terminate, quarantine, isolate,\\[-2pt]\scriptsize block IP, delete, restore};
+  \node[pcbox] (push) at (0,-4.65)    {Backup client\\[-1pt]\scriptsize pushes every changed file};
+  \draw[flow] (guard) -- (exec);
+
+  % --- management server
+  \node[box, minimum width=27mm] (api) at (7.2,0)       {Agent API\\[-1pt]\scriptsize mutual TLS};
+  \node[box, minimum width=27mm] (inf) at (11.0,0)      {Inference host\\[-1pt]\scriptsize 3 ONNX models};
+  \node[box, minimum width=30mm] (ctl) at (15.0,0)      {Control unit\\[-1pt]\scriptsize thresholds, guardrails};
+  \node[box, minimum width=27mm] (sign) at (7.2,-1.95)  {Command queue\\[-1pt]\scriptsize Ed25519 signer};
+  \node[box, minimum width=27mm] (aud) at (11.0,-1.95)  {Audit log\\[-1pt]\scriptsize SHA-256 chain};
+  \node[box, minimum width=30mm] (pol) at (15.0,-1.95)  {Response policy\\[-1pt]\scriptsize 3 modes, approvals};
+  \node[box, minimum width=27mm, fill=black!6] (vault) at (7.2,-4.65) {Vault\\[-1pt]\scriptsize write-once versions};
+  \node[box, minimum width=27mm] (rec) at (11.0,-4.65)   {Recovery\\[-1pt]\scriptsize clean version, verify};
+  \node[box, minimum width=30mm] (con) at (15.0,-4.65)   {Web console\\[-1pt]\scriptsize operator, PC user};
+
+  \draw[flow] (api) -- (inf);
+  \draw[flow] (inf) -- node[lab, above] {score} (ctl);
+  \draw[flow] (ctl) -- node[lab, right] {actions} (pol);
+  \draw[flow] (pol) -- node[lab, above] {record} (aud);
+  \draw[flow] (aud) -- node[lab, above] {issue} (sign);
+  \draw[flow] (con) -- node[lab, right] {approve} (pol);
+  \draw[flow] (pol.south west) -- node[lab, pos=0.62, below right, inner sep=1pt] {recover} (rec.north east);
+  \draw[flow] (vault) -- node[lab, above] {read} (rec);
+  \draw[flow] (rec.north west) -- node[lab, left, xshift=-1pt] {restore orders} (sign.south east);
+
+  \begin{scope}[on background layer]
+    \node[zone, draw=red!65!black, dashed, fill=red!3, fit=(sense)(push)] (pc) {};
+    \path (pc.north -| api.west) coordinate (a) (pc.south -| pol.east) coordinate (b);
+    \node[zone, draw=blue!50!black, fill=blue!3, fit=(a)(b), inner ysep=0pt] (srv) {};
+  \end{scope}
+  \node[font=\sffamily\small\bfseries, above=1pt of pc, align=center] {Protected Windows PC\\[-2pt]\scriptsize\normalfont\sffamily assumed compromisable};
+  \node[font=\sffamily\small\bfseries, above=1pt of srv, align=center] {Management server (separate machine)\\[-2pt]\scriptsize\normalfont\sffamily sole authority: decides, signs, keeps the copies};
+
+  % --- the three channels
+  \draw[wire] (sense.east) -- node[lab, above] {events, features} node[lab, below] {mutual TLS} (api.west);
+  \draw[wire] (sign.west) -- node[lab, above] {signed commands} node[lab, below] {long-poll, mutual TLS} (guard.east);
+  \draw[wire] (push.east) -- node[lab, above] {file versions} node[lab, below] {TLS, write-only token} (vault.west);
+\end{tikzpicture}

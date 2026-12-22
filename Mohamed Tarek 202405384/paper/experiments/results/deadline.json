@@ -1,0 +1,3172 @@
+{
+ "threshold": 0.85,
+ "deadline_s": 35,
+ "step_s": 5,
+ "resamples": 2000,
+ "seed": 1337,
+ "convention": "Time convention, the same as part D of exp_behaviour.py: t = 0 is the first disk write of the recording. A decision is taken at t = 5, 10, 15, ... s on the 30 complete seconds before it; the seconds before t = 0 are rows of zeros, so the early windows are partial ones padded on the left, as the agent itself does. A window whose mean write_ops_log is below 1 scores 0, because the agent does not send nearly idle ones. The time of a detection is the end of the first window scoring >= 0.85.",
+ "recordings": {
+  "ransomware": 119,
+  "benign": 30
+ },
+ "recording_seconds": {
+  "ransomware": {
+   "min": 94,
+   "median": 196.0,
+   "shorter_than_deadline": 0
+  },
+  "benign": {
+   "min": 91,
+   "median": 119.5,
+   "shorter_than_deadline": 0
+  }
+ },
+ "models": {
+  "gru": {
+   "curve": [
+    {
+     "t": 5,
+     "n": 119,
+     "k": 10,
+     "share": 0.08403361344537816,
+     "ci": [
+      0.04201680672268908,
+      0.13445378151260504
+     ],
+     "exact_ci": [
+      0.04103438778732361,
+      0.1491133405687038
+     ]
+    },
+    {
+     "t": 10,
+     "n": 119,
+     "k": 46,
+     "share": 0.3865546218487395,
+     "ci": [
+      0.3025210084033613,
+      0.4789915966386555
+     ],
+     "exact_ci": [
+      0.2987145022706599,
+      0.48018268093105326
+     ]
+    },
+    {
+     "t": 15,
+     "n": 119,
+     "k": 59,
+     "share": 0.4957983193277311,
+     "ci": [
+      0.40336134453781514,
+      0.5882352941176471
+     ],
+     "exact_ci": [
+      0.4028805489092642,
+      0.5889301467456578
+     ]
+    },
+    {
+     "t": 20,
+     "n": 119,
+     "k": 74,
+     "share": 0.6218487394957983,
+     "ci": [
+      0.5294117647058824,
+      0.7058823529411765
+     ],
+     "exact_ci": [
+      0.5283634017895849,
+      0.7091159500689059
+     ]
+    },
+    {
+     "t": 25,
+     "n": 119,
+     "k": 79,
+     "share": 0.6638655462184874,
+     "ci": [
+      0.5798319327731093,
+      0.7478991596638656
+     ],
+     "exact_ci": [
+      0.5715070618331165,
+      0.7478493373941824
+     ]
+    },
+    {
+     "t": 30,
+     "n": 119,
+     "k": 87,
+     "share": 0.7310924369747899,
+     "ci": [
+      0.6470588235294118,
+      0.8067226890756303
+     ],
+     "exact_ci": [
+      0.6420897261796088,
+      0.8082407153845769
+     ]
+    },
+    {
+     "t": 35,
+     "n": 119,
+     "k": 97,
+     "share": 0.8151260504201681,
+     "ci": [
+      0.7394957983193278,
+      0.8823529411764706
+     ],
+     "exact_ci": [
+      0.7335866201033425,
+      0.880362962803095
+     ]
+    },
+    {
+     "t": 40,
+     "n": 119,
+     "k": 98,
+     "share": 0.8235294117647058,
+     "ci": [
+      0.7560924369747899,
+      0.8907563025210085
+     ],
+     "exact_ci": [
+      0.7429849875669825,
+      0.8873160411561732
+     ]
+    },
+    {
+     "t": 45,
+     "n": 119,
+     "k": 102,
+     "share": 0.8571428571428571,
+     "ci": [
+      0.7899159663865546,
+      0.9159663865546218
+     ],
+     "exact_ci": [
+      0.7811516057939496,
+      0.914523197620356
+     ]
+    },
+    {
+     "t": 50,
+     "n": 119,
+     "k": 105,
+     "share": 0.8823529411764706,
+     "ci": [
+      0.8235294117647058,
+      0.9411764705882353
+     ],
+     "exact_ci": [
+      0.8104909648132549,
+      0.9341660970874122
+     ]
+    },
+    {
+     "t": 55,
+     "n": 119,
+     "k": 105,
+     "share": 0.8823529411764706,
+     "ci": [
+      0.8235294117647058,
+      0.9411764705882353
+     ],
+     "exact_ci": [
+      0.8104909648132549,
+      0.9341660970874122
+     ]
+    },
+    {
+     "t": 60,
+     "n": 119,
+     "k": 106,
+     "share": 0.8907563025210085,
+     "ci": [
+      0.8319327731092437,
+      0.9411764705882353
+     ],
+     "exact_ci": [
+      0.8204361285143028,
+      0.9405349402809752
+     ]
+    }
+   ],
+   "by_deadline": {
+    "n": 119,
+    "k": 97,
+    "share": 0.8151260504201681,
+    "ci": [
+     0.7394957983193278,
+     0.8823529411764706
+    ],
+    "exact_ci": [
+     0.7335866201033425,
+     0.880362962803095
+    ]
+   },
+   "any_time": {
+    "n": 119,
+    "k": 113,
+    "share": 0.9495798319327731,
+    "ci": [
+     0.907563025210084,
+     0.9831932773109243
+    ],
+    "exact_ci": [
+     0.8934849852879762,
+     0.9812744919450944
+    ]
+   },
+   "median_s": 15.0,
+   "p25_s": 10.0,
+   "p75_s": 30.0,
+   "max_s": 105.0,
+   "families": {
+    "Cerber": {
+     "n": 14,
+     "by_deadline": 4,
+     "any_time": 13,
+     "share_by_deadline": 0.2857142857142857
+    },
+    "Darkside": {
+     "n": 14,
+     "by_deadline": 13,
+     "any_time": 13,
+     "share_by_deadline": 0.9285714285714286
+    },
+    "GandCrab4": {
+     "n": 14,
+     "by_deadline": 13,
+     "any_time": 13,
+     "share_by_deadline": 0.9285714285714286
+    },
+    "Ryuk": {
+     "n": 16,
+     "by_deadline": 15,
+     "any_time": 16,
+     "share_by_deadline": 0.9375
+    },
+    "Sodinokibi": {
+     "n": 31,
+     "by_deadline": 24,
+     "any_time": 30,
+     "share_by_deadline": 0.7741935483870968
+    },
+    "TeslaCrypt": {
+     "n": 14,
+     "by_deadline": 13,
+     "any_time": 13,
+     "share_by_deadline": 0.9285714285714286
+    },
+    "WannaCry": {
+     "n": 16,
+     "by_deadline": 15,
+     "any_time": 15,
+     "share_by_deadline": 0.9375
+    }
+   },
+   "benign_any_time": {
+    "n": 30,
+    "k": 7,
+    "share": 0.23333333333333334,
+    "ci": [
+     0.1,
+     0.4
+    ],
+    "exact_ci": [
+     0.09933786495801972,
+     0.4228365229782194
+    ]
+   },
+   "benign_by_deadline": {
+    "n": 30,
+    "k": 6,
+    "share": 0.2,
+    "ci": [
+     0.06666666666666667,
+     0.3333333333333333
+    ],
+    "exact_ci": [
+     0.07713551200106561,
+     0.3856665109966071
+    ]
+   },
+   "benign_programs": {
+    "AESCrypt": {
+     "n": 6,
+     "by_deadline": 0,
+     "any_time": 0
+    },
+    "Excel": {
+     "n": 6,
+     "by_deadline": 1,
+     "any_time": 2
+    },
+    "Firefox": {
+     "n": 6,
+     "by_deadline": 0,
+     "any_time": 0
+    },
+    "SDelete": {
+     "n": 6,
+     "by_deadline": 5,
+     "any_time": 5
+    },
+    "Zip": {
+     "n": 6,
+     "by_deadline": 0,
+     "any_time": 0
+    }
+   },
+   "first_alarm_s": [
+    {
+     "recording": "extra/win2008r2-250gb-ssd/AESCrypt-20201126_23-23-18",
+     "family": "AESCrypt",
+     "label": 0,
+     "seconds": 105,
+     "t": null
+    },
+    {
+     "recording": "extra/win2008r2-250gb-ssd/Cerber-20210126_20-58-01",
+     "family": "Cerber",
+     "label": 1,
+     "seconds": 177,
+     "t": 45.0
+    },
+    {
+     "recording": "extra/win2008r2-250gb-ssd/Darkside-20210714_20-26-58",
+     "family": "Darkside",
+     "label": 1,
+     "seconds": 323,
+     "t": 5.0
+    },
+    {
+     "recording": "extra/win2008r2-250gb-ssd/Excel-20210708_22-16-53",
+     "family": "Excel",
+     "label": 0,
+     "seconds": 167,
+     "t": null
+    },
+    {
+     "recording": "extra/win2008r2-250gb-ssd/Firefox-20210714_22-57-54",
+     "family": "Firefox",
+     "label": 0,
+     "seconds": 201,
+     "t": null
+    },
+    {
+     "recording": "extra/win2008r2-250gb-ssd/GandCrab4-20210126_23-09-35",
+     "family": "GandCrab4",
+     "label": 1,
+     "seconds": 298,
+     "t": 35.0
+    },
+    {
+     "recording": "extra/win2008r2-250gb-ssd/Ryuk-20210624_01-18-09",
+     "family": "Ryuk",
+     "label": 1,
+     "seconds": 253,
+     "t": 20.0
+    },
+    {
+     "recording": "extra/win2008r2-250gb-ssd/SDelete-20210624_02-02-14",
+     "family": "SDelete",
+     "label": 0,
+     "seconds": 175,
+     "t": 5.0
+    },
+    {
+     "recording": "extra/win2008r2-250gb-ssd/Sodinokibi-20210624_02-28-38",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 279,
+     "t": 30.0
+    },
+    {
+     "recording": "extra/win2008r2-250gb-ssd/TeslaCrypt-20210624_00-49-42",
+     "family": "TeslaCrypt",
+     "label": 1,
+     "seconds": 183,
+     "t": 10.0
+    },
+    {
+     "recording": "extra/win2008r2-250gb-ssd/WannaCry-20201029_22-44-12",
+     "family": "WannaCry",
+     "label": 1,
+     "seconds": 109,
+     "t": 15.0
+    },
+    {
+     "recording": "extra/win2008r2-250gb-ssd/Zip-20201215_19-47-48",
+     "family": "Zip",
+     "label": 0,
+     "seconds": 105,
+     "t": null
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/Ryuk-20201027_23-04-36",
+     "family": "Ryuk",
+     "label": 1,
+     "seconds": 213,
+     "t": 10.0
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/Ryuk-20201217_21-44-55",
+     "family": "Ryuk",
+     "label": 1,
+     "seconds": 212,
+     "t": 10.0
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/Sodinokibi-20210209_22-23-44",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 199,
+     "t": 105.0
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/Sodinokibi-20210209_23-33-47",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 201,
+     "t": 15.0
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/Sodinokibi-20211005_00-05-58",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 223,
+     "t": 35.0
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/Sodinokibi-20211013_18-05-04",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 217,
+     "t": 35.0
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/Sodinokibi-20211012_22-44-28",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 221,
+     "t": 15.0
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/Sodinokibi-20211006_22-54-38",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 223,
+     "t": 15.0
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/Sodinokibi-20211013_20-27-30",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 218,
+     "t": 30.0
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/Sodinokibi-20211018_19-47-16",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 225,
+     "t": 35.0
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/Sodinokibi-20211018_19-52-51",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 219,
+     "t": 50.0
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/Sodinokibi-20211013_00-03-08",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 217,
+     "t": 30.0
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/Sodinokibi-20211007_20-17-30",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 230,
+     "t": 15.0
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/Sodinokibi-20211013_23-09-40",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 225,
+     "t": 30.0
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/Sodinokibi-20211007_02-43-11",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 230,
+     "t": 10.0
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/Sodinokibi-20211013_00-57-40",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 224,
+     "t": 15.0
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/Sodinokibi-20211018_19-58-28",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 215,
+     "t": 10.0
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/Sodinokibi-20211014_20-28-05",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 219,
+     "t": 30.0
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/Sodinokibi-20211018_21-35-54",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 220,
+     "t": 10.0
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/WannaCry-20201202_20-23-53",
+     "family": "WannaCry",
+     "label": 1,
+     "seconds": 166,
+     "t": 10.0
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/WannaCry-20201202_22-29-39",
+     "family": "WannaCry",
+     "label": 1,
+     "seconds": 134,
+     "t": 5.0
+    },
+    {
+     "recording": "extra/win7ent_bl-250gb-ssd/AESCrypt-20210120_23-13-48",
+     "family": "AESCrypt",
+     "label": 0,
+     "seconds": 111,
+     "t": null
+    },
+    {
+     "recording": "extra/win7ent_bl-250gb-ssd/Cerber-20210121_20-27-33",
+     "family": "Cerber",
+     "label": 1,
+     "seconds": 196,
+     "t": null
+    },
+    {
+     "recording": "extra/win7ent_bl-250gb-ssd/Darkside-20210717_01-49-55",
+     "family": "Darkside",
+     "label": 1,
+     "seconds": 322,
+     "t": null
+    },
+    {
+     "recording": "extra/win7ent_bl-250gb-ssd/Excel-20210708_23-45-46",
+     "family": "Excel",
+     "label": 0,
+     "seconds": 166,
+     "t": null
+    },
+    {
+     "recording": "extra/win7ent_bl-250gb-ssd/Firefox-20210717_00-20-12",
+     "family": "Firefox",
+     "label": 0,
+     "seconds": 200,
+     "t": null
+    },
+    {
+     "recording": "extra/win7ent_bl-250gb-ssd/GandCrab4-20201124_22-22-38",
+     "family": "GandCrab4",
+     "label": 1,
+     "seconds": 316,
+     "t": null
+    },
+    {
+     "recording": "extra/win7ent_bl-250gb-ssd/Ryuk-20201119_20-16-12",
+     "family": "Ryuk",
+     "label": 1,
+     "seconds": 185,
+     "t": 90.0
+    },
+    {
+     "recording": "extra/win7ent_bl-250gb-ssd/SDelete-20210121_01-17-51",
+     "family": "SDelete",
+     "label": 0,
+     "seconds": 124,
+     "t": 20.0
+    },
+    {
+     "recording": "extra/win7ent_bl-250gb-ssd/Sodinokibi-20210120_20-27-40",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 197,
+     "t": null
+    },
+    {
+     "recording": "extra/win7ent_bl-250gb-ssd/TeslaCrypt-20210121_22-39-55",
+     "family": "TeslaCrypt",
+     "label": 1,
+     "seconds": 109,
+     "t": null
+    },
+    {
+     "recording": "extra/win7ent_bl-250gb-ssd/WannaCry-20201028_22-56-51",
+     "family": "WannaCry",
+     "label": 1,
+     "seconds": 103,
+     "t": null
+    },
+    {
+     "recording": "extra/win7ent_bl-250gb-ssd/Zip-20201210_20-09-17",
+     "family": "Zip",
+     "label": 0,
+     "seconds": 109,
+     "t": null
+    },
+    {
+     "recording": "original/win7-120gb-hdd/AESCrypt-20200427_17-40-13",
+     "family": "AESCrypt",
+     "label": 0,
+     "seconds": 92,
+     "t": null
+    },
+    {
+     "recording": "original/win7-120gb-hdd/Cerber-20200806_20-08-06",
+     "family": "Cerber",
+     "label": 1,
+     "seconds": 188,
+     "t": 45.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/Cerber-20200805_19-51-24",
+     "family": "Cerber",
+     "label": 1,
+     "seconds": 186,
+     "t": 45.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/Cerber-20200807_19-49-13",
+     "family": "Cerber",
+     "label": 1,
+     "seconds": 194,
+     "t": 50.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/Darkside-20210617_00-13-49",
+     "family": "Darkside",
+     "label": 1,
+     "seconds": 316,
+     "t": 20.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/Darkside-20210611_01-02-20",
+     "family": "Darkside",
+     "label": 1,
+     "seconds": 316,
+     "t": 25.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/Darkside-20210617_19-16-25",
+     "family": "Darkside",
+     "label": 1,
+     "seconds": 360,
+     "t": 20.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/Excel-20210702_00-27-20",
+     "family": "Excel",
+     "label": 0,
+     "seconds": 156,
+     "t": null
+    },
+    {
+     "recording": "original/win7-120gb-hdd/Firefox-20210611_00-37-11",
+     "family": "Firefox",
+     "label": 0,
+     "seconds": 187,
+     "t": null
+    },
+    {
+     "recording": "original/win7-120gb-hdd/GandCrab4-20200829_03-58-37",
+     "family": "GandCrab4",
+     "label": 1,
+     "seconds": 306,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/GandCrab4-20200828_00-52-49",
+     "family": "GandCrab4",
+     "label": 1,
+     "seconds": 310,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/GandCrab4-20200828_20-00-43",
+     "family": "GandCrab4",
+     "label": 1,
+     "seconds": 309,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/Ryuk-20200822_00-01-55",
+     "family": "Ryuk",
+     "label": 1,
+     "seconds": 204,
+     "t": 20.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/Ryuk-20200821_17-53-48",
+     "family": "Ryuk",
+     "label": 1,
+     "seconds": 189,
+     "t": 20.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/Ryuk-20200820_22-46-30",
+     "family": "Ryuk",
+     "label": 1,
+     "seconds": 202,
+     "t": 25.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/SDelete-20200427_16-15-58",
+     "family": "SDelete",
+     "label": 0,
+     "seconds": 96,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/Sodinokibi-20200824_18-07-20",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 192,
+     "t": 75.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/Sodinokibi-20200826_00-58-23",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 186,
+     "t": 65.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/Sodinokibi-20200825_02-08-02",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 204,
+     "t": 30.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/TeslaCrypt-20210616_22-17-35",
+     "family": "TeslaCrypt",
+     "label": 1,
+     "seconds": 134,
+     "t": 20.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/TeslaCrypt-20200805_21-36-32",
+     "family": "TeslaCrypt",
+     "label": 1,
+     "seconds": 97,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/TeslaCrypt-20200611_21-41-35",
+     "family": "TeslaCrypt",
+     "label": 1,
+     "seconds": 95,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/WannaCry-20200422_16-32-05",
+     "family": "WannaCry",
+     "label": 1,
+     "seconds": 137,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/WannaCry-20200805_22-20-13",
+     "family": "WannaCry",
+     "label": 1,
+     "seconds": 99,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/WannaCry-20200610_20-29-23",
+     "family": "WannaCry",
+     "label": 1,
+     "seconds": 95,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/Zip-20200427_18-28-26",
+     "family": "Zip",
+     "label": 0,
+     "seconds": 115,
+     "t": null
+    },
+    {
+     "recording": "original/win7-120gb-ssd/AESCrypt-20200516_01-28-29",
+     "family": "AESCrypt",
+     "label": 0,
+     "seconds": 94,
+     "t": null
+    },
+    {
+     "recording": "original/win7-120gb-ssd/Cerber-20200806_19-19-36",
+     "family": "Cerber",
+     "label": 1,
+     "seconds": 184,
+     "t": 35.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/Cerber-20200730_02-09-34",
+     "family": "Cerber",
+     "label": 1,
+     "seconds": 188,
+     "t": 35.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/Cerber-20200807_22-00-16",
+     "family": "Cerber",
+     "label": 1,
+     "seconds": 186,
+     "t": 35.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/Darkside-20210617_02-50-05",
+     "family": "Darkside",
+     "label": 1,
+     "seconds": 353,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/Darkside-20210617_19-39-03",
+     "family": "Darkside",
+     "label": 1,
+     "seconds": 378,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/Darkside-20210617_03-27-51",
+     "family": "Darkside",
+     "label": 1,
+     "seconds": 334,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/Excel-20210701_23-23-28",
+     "family": "Excel",
+     "label": 0,
+     "seconds": 156,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/Firefox-20210616_19-27-04",
+     "family": "Firefox",
+     "label": 0,
+     "seconds": 191,
+     "t": null
+    },
+    {
+     "recording": "original/win7-120gb-ssd/GandCrab4-20200829_05-10-26",
+     "family": "GandCrab4",
+     "label": 1,
+     "seconds": 304,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/GandCrab4-20200828_02-15-20",
+     "family": "GandCrab4",
+     "label": 1,
+     "seconds": 310,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/GandCrab4-20200828_21-54-13",
+     "family": "GandCrab4",
+     "label": 1,
+     "seconds": 309,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/Ryuk-20200822_01-15-36",
+     "family": "Ryuk",
+     "label": 1,
+     "seconds": 174,
+     "t": 20.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/Ryuk-20200821_19-04-56",
+     "family": "Ryuk",
+     "label": 1,
+     "seconds": 188,
+     "t": 20.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/Ryuk-20200820_23-50-38",
+     "family": "Ryuk",
+     "label": 1,
+     "seconds": 200,
+     "t": 20.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/SDelete-20200516_03-00-19",
+     "family": "SDelete",
+     "label": 0,
+     "seconds": 102,
+     "t": 5.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/Sodinokibi-20200824_19-13-17",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 212,
+     "t": 35.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/Sodinokibi-20200826_02-14-33",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 186,
+     "t": 30.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/Sodinokibi-20200825_18-08-57",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 225,
+     "t": 35.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/TeslaCrypt-20210616_22-27-02",
+     "family": "TeslaCrypt",
+     "label": 1,
+     "seconds": 127,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/TeslaCrypt-20200805_17-50-22",
+     "family": "TeslaCrypt",
+     "label": 1,
+     "seconds": 95,
+     "t": 5.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/TeslaCrypt-20200610_02-09-28",
+     "family": "TeslaCrypt",
+     "label": 1,
+     "seconds": 94,
+     "t": 5.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/WannaCry-20200513_21-50-28",
+     "family": "WannaCry",
+     "label": 1,
+     "seconds": 97,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/WannaCry-20200805_18-42-29",
+     "family": "WannaCry",
+     "label": 1,
+     "seconds": 96,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/WannaCry-20200610_00-35-15",
+     "family": "WannaCry",
+     "label": 1,
+     "seconds": 94,
+     "t": 5.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/Zip-20200516_03-56-35",
+     "family": "Zip",
+     "label": 0,
+     "seconds": 132,
+     "t": null
+    },
+    {
+     "recording": "original/win7-250gb-hdd/AESCrypt-20200420_11-46-24",
+     "family": "AESCrypt",
+     "label": 0,
+     "seconds": 100,
+     "t": null
+    },
+    {
+     "recording": "original/win7-250gb-hdd/Cerber-20200807_00-02-43",
+     "family": "Cerber",
+     "label": 1,
+     "seconds": 187,
+     "t": 50.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/Cerber-20200729_17-59-18",
+     "family": "Cerber",
+     "label": 1,
+     "seconds": 189,
+     "t": 45.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/Cerber-20200807_03-19-19",
+     "family": "Cerber",
+     "label": 1,
+     "seconds": 193,
+     "t": 65.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/Darkside-20210602_22-58-51",
+     "family": "Darkside",
+     "label": 1,
+     "seconds": 321,
+     "t": 25.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/Darkside-20210604_00-50-46",
+     "family": "Darkside",
+     "label": 1,
+     "seconds": 312,
+     "t": 20.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/Darkside-20210527_23-18-40",
+     "family": "Darkside",
+     "label": 1,
+     "seconds": 305,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/Excel-20210707_21-41-40",
+     "family": "Excel",
+     "label": 0,
+     "seconds": 160,
+     "t": null
+    },
+    {
+     "recording": "original/win7-250gb-hdd/Firefox-20210618_02-09-37",
+     "family": "Firefox",
+     "label": 0,
+     "seconds": 230,
+     "t": null
+    },
+    {
+     "recording": "original/win7-250gb-hdd/GandCrab4-20200829_01-00-07",
+     "family": "GandCrab4",
+     "label": 1,
+     "seconds": 289,
+     "t": 25.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/GandCrab4-20200827_02-18-55",
+     "family": "GandCrab4",
+     "label": 1,
+     "seconds": 306,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/GandCrab4-20200828_03-53-08",
+     "family": "GandCrab4",
+     "label": 1,
+     "seconds": 309,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/Ryuk-20200821_20-57-54",
+     "family": "Ryuk",
+     "label": 1,
+     "seconds": 346,
+     "t": 35.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/Ryuk-20200821_01-09-59",
+     "family": "Ryuk",
+     "label": 1,
+     "seconds": 194,
+     "t": 20.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/Ryuk-20200820_18-27-04",
+     "family": "Ryuk",
+     "label": 1,
+     "seconds": 188,
+     "t": 20.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/SDelete-20200415_16-07-54",
+     "family": "SDelete",
+     "label": 0,
+     "seconds": 96,
+     "t": 5.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/Sodinokibi-20200824_20-21-53",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 193,
+     "t": 70.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/Sodinokibi-20200825_19-55-40",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 199,
+     "t": 70.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/Sodinokibi-20200824_23-33-41",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 192,
+     "t": 25.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/TeslaCrypt-20200414_16-21-29",
+     "family": "TeslaCrypt",
+     "label": 1,
+     "seconds": 124,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/TeslaCrypt-20200729_19-25-21",
+     "family": "TeslaCrypt",
+     "label": 1,
+     "seconds": 100,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/TeslaCrypt-20200707_22-50-22",
+     "family": "TeslaCrypt",
+     "label": 1,
+     "seconds": 105,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/WannaCry-20210617_19-21-01",
+     "family": "WannaCry",
+     "label": 1,
+     "seconds": 142,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/WannaCry-20200730_01-05-43",
+     "family": "WannaCry",
+     "label": 1,
+     "seconds": 102,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/WannaCry-20200708_00-04-34",
+     "family": "WannaCry",
+     "label": 1,
+     "seconds": 95,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/Zip-20200420_15-57-06",
+     "family": "Zip",
+     "label": 0,
+     "seconds": 99,
+     "t": null
+    },
+    {
+     "recording": "original/win7-250gb-ssd/AESCrypt-20200526_01-40-49",
+     "family": "AESCrypt",
+     "label": 0,
+     "seconds": 91,
+     "t": null
+    },
+    {
+     "recording": "original/win7-250gb-ssd/Cerber-20200807_01-12-29",
+     "family": "Cerber",
+     "label": 1,
+     "seconds": 188,
+     "t": 40.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/Cerber-20200729_04-01-34",
+     "family": "Cerber",
+     "label": 1,
+     "seconds": 186,
+     "t": 30.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/Cerber-20200807_18-32-30",
+     "family": "Cerber",
+     "label": 1,
+     "seconds": 190,
+     "t": 60.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/Darkside-20210602_20-18-28",
+     "family": "Darkside",
+     "label": 1,
+     "seconds": 299,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/Darkside-20210603_23-28-47",
+     "family": "Darkside",
+     "label": 1,
+     "seconds": 293,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/Darkside-20210528_00-35-25",
+     "family": "Darkside",
+     "label": 1,
+     "seconds": 309,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/Excel-20210708_18-15-31",
+     "family": "Excel",
+     "label": 0,
+     "seconds": 232,
+     "t": 180.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/Firefox-20210617_22-48-55",
+     "family": "Firefox",
+     "label": 0,
+     "seconds": 219,
+     "t": null
+    },
+    {
+     "recording": "original/win7-250gb-ssd/GandCrab4-20200829_02-33-45",
+     "family": "GandCrab4",
+     "label": 1,
+     "seconds": 315,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/GandCrab4-20200827_03-48-38",
+     "family": "GandCrab4",
+     "label": 1,
+     "seconds": 304,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/GandCrab4-20200828_18-28-23",
+     "family": "GandCrab4",
+     "label": 1,
+     "seconds": 303,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/Ryuk-20200821_22-36-02",
+     "family": "Ryuk",
+     "label": 1,
+     "seconds": 197,
+     "t": 20.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/Ryuk-20200821_02-30-38",
+     "family": "Ryuk",
+     "label": 1,
+     "seconds": 189,
+     "t": 20.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/Ryuk-20200820_19-31-41",
+     "family": "Ryuk",
+     "label": 1,
+     "seconds": 186,
+     "t": 20.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/SDelete-20200526_02-28-35",
+     "family": "SDelete",
+     "label": 0,
+     "seconds": 94,
+     "t": null
+    },
+    {
+     "recording": "original/win7-250gb-ssd/Sodinokibi-20200824_21-50-33",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 189,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/Sodinokibi-20200825_21-56-02",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 191,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/Sodinokibi-20200825_01-06-13",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 187,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/TeslaCrypt-20200521_02-20-36",
+     "family": "TeslaCrypt",
+     "label": 1,
+     "seconds": 97,
+     "t": 5.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/TeslaCrypt-20200729_00-57-23",
+     "family": "TeslaCrypt",
+     "label": 1,
+     "seconds": 94,
+     "t": 5.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/TeslaCrypt-20200716_02-35-45",
+     "family": "TeslaCrypt",
+     "label": 1,
+     "seconds": 95,
+     "t": 5.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/WannaCry-20200520_21-19-26",
+     "family": "WannaCry",
+     "label": 1,
+     "seconds": 95,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/WannaCry-20200729_02-57-44",
+     "family": "WannaCry",
+     "label": 1,
+     "seconds": 94,
+     "t": 5.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/WannaCry-20200716_01-47-43",
+     "family": "WannaCry",
+     "label": 1,
+     "seconds": 97,
+     "t": 5.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/Zip-20200526_03-08-52",
+     "family": "Zip",
+     "label": 0,
+     "seconds": 91,
+     "t": null
+    }
+   ],
+   "sensitivity": {
+    "first_check_at_s": {
+     "1": {
+      "ransomware": {
+       "n": 119,
+       "by_deadline": 92,
+       "any_time": 113
+      },
+      "benign": {
+       "n": 30,
+       "by_deadline": 4,
+       "any_time": 6
+      }
+     },
+     "2": {
+      "ransomware": {
+       "n": 119,
+       "by_deadline": 92,
+       "any_time": 113
+      },
+      "benign": {
+       "n": 30,
+       "by_deadline": 4,
+       "any_time": 5
+      }
+     },
+     "3": {
+      "ransomware": {
+       "n": 119,
+       "by_deadline": 98,
+       "any_time": 113
+      },
+      "benign": {
+       "n": 30,
+       "by_deadline": 5,
+       "any_time": 7
+      }
+     },
+     "4": {
+      "ransomware": {
+       "n": 119,
+       "by_deadline": 98,
+       "any_time": 113
+      },
+      "benign": {
+       "n": 30,
+       "by_deadline": 4,
+       "any_time": 6
+      }
+     },
+     "5": {
+      "ransomware": {
+       "n": 119,
+       "by_deadline": 97,
+       "any_time": 113
+      },
+      "benign": {
+       "n": 30,
+       "by_deadline": 6,
+       "any_time": 7
+      }
+     }
+    },
+    "full_windows_only": {
+     "ransomware": {
+      "n": 119,
+      "by_deadline": 94,
+      "any_time": 113
+     },
+     "benign": {
+      "n": 30,
+      "by_deadline": 1,
+      "any_time": 2
+     }
+    },
+    "by_configuration": {
+     "extra/win2008r2-250gb-ssd": {
+      "ransomware": {
+       "n": 7,
+       "by_deadline": 6,
+       "any_time": 7
+      },
+      "benign": {
+       "n": 5,
+       "by_deadline": 1,
+       "any_time": 1
+      }
+     },
+     "extra/win7-250gb-ssd": {
+      "ransomware": {
+       "n": 21,
+       "by_deadline": 19,
+       "any_time": 21
+      },
+      "benign": {
+       "n": 0,
+       "by_deadline": 0,
+       "any_time": 0
+      }
+     },
+     "extra/win7ent_bl-250gb-ssd": {
+      "ransomware": {
+       "n": 7,
+       "by_deadline": 0,
+       "any_time": 1
+      },
+      "benign": {
+       "n": 5,
+       "by_deadline": 1,
+       "any_time": 1
+      }
+     },
+     "original/win7-120gb-hdd": {
+      "ransomware": {
+       "n": 21,
+       "by_deadline": 16,
+       "any_time": 21
+      },
+      "benign": {
+       "n": 5,
+       "by_deadline": 1,
+       "any_time": 1
+      }
+     },
+     "original/win7-120gb-ssd": {
+      "ransomware": {
+       "n": 21,
+       "by_deadline": 21,
+       "any_time": 21
+      },
+      "benign": {
+       "n": 5,
+       "by_deadline": 2,
+       "any_time": 2
+      }
+     },
+     "original/win7-250gb-hdd": {
+      "ransomware": {
+       "n": 21,
+       "by_deadline": 16,
+       "any_time": 21
+      },
+      "benign": {
+       "n": 5,
+       "by_deadline": 1,
+       "any_time": 1
+      }
+     },
+     "original/win7-250gb-ssd": {
+      "ransomware": {
+       "n": 21,
+       "by_deadline": 19,
+       "any_time": 21
+      },
+      "benign": {
+       "n": 5,
+       "by_deadline": 0,
+       "any_time": 1
+      }
+     }
+    },
+    "clock_from_first_high_entropy_burst": {
+     "10 blocks/s": {
+      "n": 119,
+      "no_burst": 0,
+      "median_onset_s": 11.0,
+      "by_deadline": 110,
+      "alarm_not_after_onset": 23
+     },
+     "100 blocks/s": {
+      "n": 119,
+      "no_burst": 0,
+      "median_onset_s": 12.0,
+      "by_deadline": 111,
+      "alarm_not_after_onset": 25
+     },
+     "200 blocks/s": {
+      "n": 119,
+      "no_burst": 0,
+      "median_onset_s": 12.0,
+      "by_deadline": 111,
+      "alarm_not_after_onset": 25
+     }
+    }
+   },
+   "cross_check": {
+    "detected": {
+     "behaviour_json": 0.9495798319327731,
+     "here": 0.9495798319327731,
+     "equal": true
+    },
+    "benign_flagged": {
+     "behaviour_json": 0.23333333333333334,
+     "here": 0.23333333333333334,
+     "equal": true
+    },
+    "median_s": {
+     "behaviour_json": 15.0,
+     "here": 15.0,
+     "equal": true
+    },
+    "p25_s": {
+     "behaviour_json": 10.0,
+     "here": 10.0,
+     "equal": true
+    },
+    "p75_s": {
+     "behaviour_json": 30.0,
+     "here": 30.0,
+     "equal": true
+    },
+    "benign_by_program": {
+     "behaviour_json": {
+      "AESCrypt": 0.0,
+      "Excel": 0.3333333333333333,
+      "Firefox": 0.0,
+      "SDelete": 0.8333333333333334,
+      "Zip": 0.0
+     },
+     "here": {
+      "AESCrypt": 0.0,
+      "Excel": 0.3333333333333333,
+      "Firefox": 0.0,
+      "SDelete": 0.8333333333333334,
+      "Zip": 0.0
+     },
+     "equal": true
+    }
+   }
+  },
+  "trees": {
+   "curve": [
+    {
+     "t": 5,
+     "n": 119,
+     "k": 16,
+     "share": 0.13445378151260504,
+     "ci": [
+      0.07563025210084033,
+      0.19327731092436976
+     ],
+     "exact_ci": [
+      0.07884729031057802,
+      0.20914478484153753
+     ]
+    },
+    {
+     "t": 10,
+     "n": 119,
+     "k": 66,
+     "share": 0.5546218487394958,
+     "ci": [
+      0.46218487394957986,
+      0.6386554621848739
+     ],
+     "exact_ci": [
+      0.4607285826718787,
+      0.6457314676684722
+     ]
+    },
+    {
+     "t": 15,
+     "n": 119,
+     "k": 105,
+     "share": 0.8823529411764706,
+     "ci": [
+      0.8235294117647058,
+      0.9411764705882353
+     ],
+     "exact_ci": [
+      0.8104909648132549,
+      0.9341660970874122
+     ]
+    },
+    {
+     "t": 20,
+     "n": 119,
+     "k": 111,
+     "share": 0.9327731092436975,
+     "ci": [
+      0.8907563025210085,
+      0.9747899159663865
+     ],
+     "exact_ci": [
+      0.8718304503892995,
+      0.9705314649735678
+     ]
+    },
+    {
+     "t": 25,
+     "n": 119,
+     "k": 111,
+     "share": 0.9327731092436975,
+     "ci": [
+      0.8907563025210085,
+      0.9747899159663865
+     ],
+     "exact_ci": [
+      0.8718304503892995,
+      0.9705314649735678
+     ]
+    },
+    {
+     "t": 30,
+     "n": 119,
+     "k": 117,
+     "share": 0.9831932773109243,
+     "ci": [
+      0.957983193277311,
+      1.0
+     ],
+     "exact_ci": [
+      0.9406066118655243,
+      0.99795810768376
+     ]
+    },
+    {
+     "t": 35,
+     "n": 119,
+     "k": 118,
+     "share": 0.9915966386554622,
+     "ci": [
+      0.9747899159663865,
+      1.0
+     ],
+     "exact_ci": [
+      0.9540689995558822,
+      0.9997872679417302
+     ]
+    },
+    {
+     "t": 40,
+     "n": 119,
+     "k": 118,
+     "share": 0.9915966386554622,
+     "ci": [
+      0.9747899159663865,
+      1.0
+     ],
+     "exact_ci": [
+      0.9540689995558822,
+      0.9997872679417302
+     ]
+    },
+    {
+     "t": 45,
+     "n": 119,
+     "k": 119,
+     "share": 1.0,
+     "ci": [
+      1.0,
+      1.0
+     ],
+     "exact_ci": [
+      0.9694765551462038,
+      1.0
+     ]
+    },
+    {
+     "t": 50,
+     "n": 119,
+     "k": 119,
+     "share": 1.0,
+     "ci": [
+      1.0,
+      1.0
+     ],
+     "exact_ci": [
+      0.9694765551462038,
+      1.0
+     ]
+    },
+    {
+     "t": 55,
+     "n": 119,
+     "k": 119,
+     "share": 1.0,
+     "ci": [
+      1.0,
+      1.0
+     ],
+     "exact_ci": [
+      0.9694765551462038,
+      1.0
+     ]
+    },
+    {
+     "t": 60,
+     "n": 119,
+     "k": 119,
+     "share": 1.0,
+     "ci": [
+      1.0,
+      1.0
+     ],
+     "exact_ci": [
+      0.9694765551462038,
+      1.0
+     ]
+    }
+   ],
+   "by_deadline": {
+    "n": 119,
+    "k": 118,
+    "share": 0.9915966386554622,
+    "ci": [
+     0.9747899159663865,
+     1.0
+    ],
+    "exact_ci": [
+     0.9540689995558822,
+     0.9997872679417302
+    ]
+   },
+   "any_time": {
+    "n": 119,
+    "k": 119,
+    "share": 1.0,
+    "ci": [
+     1.0,
+     1.0
+    ],
+    "exact_ci": [
+     0.9694765551462038,
+     1.0
+    ]
+   },
+   "median_s": 10.0,
+   "p25_s": 10.0,
+   "p75_s": 15.0,
+   "max_s": 45.0,
+   "families": {
+    "Cerber": {
+     "n": 14,
+     "by_deadline": 14,
+     "any_time": 14,
+     "share_by_deadline": 1.0
+    },
+    "Darkside": {
+     "n": 14,
+     "by_deadline": 14,
+     "any_time": 14,
+     "share_by_deadline": 1.0
+    },
+    "GandCrab4": {
+     "n": 14,
+     "by_deadline": 13,
+     "any_time": 14,
+     "share_by_deadline": 0.9285714285714286
+    },
+    "Ryuk": {
+     "n": 16,
+     "by_deadline": 16,
+     "any_time": 16,
+     "share_by_deadline": 1.0
+    },
+    "Sodinokibi": {
+     "n": 31,
+     "by_deadline": 31,
+     "any_time": 31,
+     "share_by_deadline": 1.0
+    },
+    "TeslaCrypt": {
+     "n": 14,
+     "by_deadline": 14,
+     "any_time": 14,
+     "share_by_deadline": 1.0
+    },
+    "WannaCry": {
+     "n": 16,
+     "by_deadline": 16,
+     "any_time": 16,
+     "share_by_deadline": 1.0
+    }
+   },
+   "benign_any_time": {
+    "n": 30,
+    "k": 29,
+    "share": 0.9666666666666667,
+    "ci": [
+     0.9,
+     1.0
+    ],
+    "exact_ci": [
+     0.8278305443665873,
+     0.9991564290733695
+    ]
+   },
+   "benign_by_deadline": {
+    "n": 30,
+    "k": 23,
+    "share": 0.7666666666666667,
+    "ci": [
+     0.6,
+     0.9
+    ],
+    "exact_ci": [
+     0.5771634770217805,
+     0.9006621350419802
+    ]
+   },
+   "benign_programs": {
+    "AESCrypt": {
+     "n": 6,
+     "by_deadline": 6,
+     "any_time": 6
+    },
+    "Excel": {
+     "n": 6,
+     "by_deadline": 4,
+     "any_time": 5
+    },
+    "Firefox": {
+     "n": 6,
+     "by_deadline": 1,
+     "any_time": 6
+    },
+    "SDelete": {
+     "n": 6,
+     "by_deadline": 6,
+     "any_time": 6
+    },
+    "Zip": {
+     "n": 6,
+     "by_deadline": 6,
+     "any_time": 6
+    }
+   },
+   "first_alarm_s": [
+    {
+     "recording": "extra/win2008r2-250gb-ssd/AESCrypt-20201126_23-23-18",
+     "family": "AESCrypt",
+     "label": 0,
+     "seconds": 105,
+     "t": 15.0
+    },
+    {
+     "recording": "extra/win2008r2-250gb-ssd/Cerber-20210126_20-58-01",
+     "family": "Cerber",
+     "label": 1,
+     "seconds": 177,
+     "t": 15.0
+    },
+    {
+     "recording": "extra/win2008r2-250gb-ssd/Darkside-20210714_20-26-58",
+     "family": "Darkside",
+     "label": 1,
+     "seconds": 323,
+     "t": 5.0
+    },
+    {
+     "recording": "extra/win2008r2-250gb-ssd/Excel-20210708_22-16-53",
+     "family": "Excel",
+     "label": 0,
+     "seconds": 167,
+     "t": null
+    },
+    {
+     "recording": "extra/win2008r2-250gb-ssd/Firefox-20210714_22-57-54",
+     "family": "Firefox",
+     "label": 0,
+     "seconds": 201,
+     "t": 80.0
+    },
+    {
+     "recording": "extra/win2008r2-250gb-ssd/GandCrab4-20210126_23-09-35",
+     "family": "GandCrab4",
+     "label": 1,
+     "seconds": 298,
+     "t": 30.0
+    },
+    {
+     "recording": "extra/win2008r2-250gb-ssd/Ryuk-20210624_01-18-09",
+     "family": "Ryuk",
+     "label": 1,
+     "seconds": 253,
+     "t": 15.0
+    },
+    {
+     "recording": "extra/win2008r2-250gb-ssd/SDelete-20210624_02-02-14",
+     "family": "SDelete",
+     "label": 0,
+     "seconds": 175,
+     "t": 5.0
+    },
+    {
+     "recording": "extra/win2008r2-250gb-ssd/Sodinokibi-20210624_02-28-38",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 279,
+     "t": 30.0
+    },
+    {
+     "recording": "extra/win2008r2-250gb-ssd/TeslaCrypt-20210624_00-49-42",
+     "family": "TeslaCrypt",
+     "label": 1,
+     "seconds": 183,
+     "t": 10.0
+    },
+    {
+     "recording": "extra/win2008r2-250gb-ssd/WannaCry-20201029_22-44-12",
+     "family": "WannaCry",
+     "label": 1,
+     "seconds": 109,
+     "t": 10.0
+    },
+    {
+     "recording": "extra/win2008r2-250gb-ssd/Zip-20201215_19-47-48",
+     "family": "Zip",
+     "label": 0,
+     "seconds": 105,
+     "t": 15.0
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/Ryuk-20201027_23-04-36",
+     "family": "Ryuk",
+     "label": 1,
+     "seconds": 213,
+     "t": 10.0
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/Ryuk-20201217_21-44-55",
+     "family": "Ryuk",
+     "label": 1,
+     "seconds": 212,
+     "t": 10.0
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/Sodinokibi-20210209_22-23-44",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 199,
+     "t": 15.0
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/Sodinokibi-20210209_23-33-47",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 201,
+     "t": 10.0
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/Sodinokibi-20211005_00-05-58",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 223,
+     "t": 15.0
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/Sodinokibi-20211013_18-05-04",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 217,
+     "t": 15.0
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/Sodinokibi-20211012_22-44-28",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 221,
+     "t": 10.0
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/Sodinokibi-20211006_22-54-38",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 223,
+     "t": 15.0
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/Sodinokibi-20211013_20-27-30",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 218,
+     "t": 10.0
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/Sodinokibi-20211018_19-47-16",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 225,
+     "t": 30.0
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/Sodinokibi-20211018_19-52-51",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 219,
+     "t": 10.0
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/Sodinokibi-20211013_00-03-08",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 217,
+     "t": 30.0
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/Sodinokibi-20211007_20-17-30",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 230,
+     "t": 10.0
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/Sodinokibi-20211013_23-09-40",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 225,
+     "t": 20.0
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/Sodinokibi-20211007_02-43-11",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 230,
+     "t": 10.0
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/Sodinokibi-20211013_00-57-40",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 224,
+     "t": 10.0
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/Sodinokibi-20211018_19-58-28",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 215,
+     "t": 10.0
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/Sodinokibi-20211014_20-28-05",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 219,
+     "t": 10.0
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/Sodinokibi-20211018_21-35-54",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 220,
+     "t": 10.0
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/WannaCry-20201202_20-23-53",
+     "family": "WannaCry",
+     "label": 1,
+     "seconds": 166,
+     "t": 10.0
+    },
+    {
+     "recording": "extra/win7-250gb-ssd/WannaCry-20201202_22-29-39",
+     "family": "WannaCry",
+     "label": 1,
+     "seconds": 134,
+     "t": 5.0
+    },
+    {
+     "recording": "extra/win7ent_bl-250gb-ssd/AESCrypt-20210120_23-13-48",
+     "family": "AESCrypt",
+     "label": 0,
+     "seconds": 111,
+     "t": 10.0
+    },
+    {
+     "recording": "extra/win7ent_bl-250gb-ssd/Cerber-20210121_20-27-33",
+     "family": "Cerber",
+     "label": 1,
+     "seconds": 196,
+     "t": 10.0
+    },
+    {
+     "recording": "extra/win7ent_bl-250gb-ssd/Darkside-20210717_01-49-55",
+     "family": "Darkside",
+     "label": 1,
+     "seconds": 322,
+     "t": 10.0
+    },
+    {
+     "recording": "extra/win7ent_bl-250gb-ssd/Excel-20210708_23-45-46",
+     "family": "Excel",
+     "label": 0,
+     "seconds": 166,
+     "t": 60.0
+    },
+    {
+     "recording": "extra/win7ent_bl-250gb-ssd/Firefox-20210717_00-20-12",
+     "family": "Firefox",
+     "label": 0,
+     "seconds": 200,
+     "t": 130.0
+    },
+    {
+     "recording": "extra/win7ent_bl-250gb-ssd/GandCrab4-20201124_22-22-38",
+     "family": "GandCrab4",
+     "label": 1,
+     "seconds": 316,
+     "t": 45.0
+    },
+    {
+     "recording": "extra/win7ent_bl-250gb-ssd/Ryuk-20201119_20-16-12",
+     "family": "Ryuk",
+     "label": 1,
+     "seconds": 185,
+     "t": 5.0
+    },
+    {
+     "recording": "extra/win7ent_bl-250gb-ssd/SDelete-20210121_01-17-51",
+     "family": "SDelete",
+     "label": 0,
+     "seconds": 124,
+     "t": 5.0
+    },
+    {
+     "recording": "extra/win7ent_bl-250gb-ssd/Sodinokibi-20210120_20-27-40",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 197,
+     "t": 35.0
+    },
+    {
+     "recording": "extra/win7ent_bl-250gb-ssd/TeslaCrypt-20210121_22-39-55",
+     "family": "TeslaCrypt",
+     "label": 1,
+     "seconds": 109,
+     "t": 5.0
+    },
+    {
+     "recording": "extra/win7ent_bl-250gb-ssd/WannaCry-20201028_22-56-51",
+     "family": "WannaCry",
+     "label": 1,
+     "seconds": 103,
+     "t": 5.0
+    },
+    {
+     "recording": "extra/win7ent_bl-250gb-ssd/Zip-20201210_20-09-17",
+     "family": "Zip",
+     "label": 0,
+     "seconds": 109,
+     "t": 5.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/AESCrypt-20200427_17-40-13",
+     "family": "AESCrypt",
+     "label": 0,
+     "seconds": 92,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/Cerber-20200806_20-08-06",
+     "family": "Cerber",
+     "label": 1,
+     "seconds": 188,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/Cerber-20200805_19-51-24",
+     "family": "Cerber",
+     "label": 1,
+     "seconds": 186,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/Cerber-20200807_19-49-13",
+     "family": "Cerber",
+     "label": 1,
+     "seconds": 194,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/Darkside-20210617_00-13-49",
+     "family": "Darkside",
+     "label": 1,
+     "seconds": 316,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/Darkside-20210611_01-02-20",
+     "family": "Darkside",
+     "label": 1,
+     "seconds": 316,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/Darkside-20210617_19-16-25",
+     "family": "Darkside",
+     "label": 1,
+     "seconds": 360,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/Excel-20210702_00-27-20",
+     "family": "Excel",
+     "label": 0,
+     "seconds": 156,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/Firefox-20210611_00-37-11",
+     "family": "Firefox",
+     "label": 0,
+     "seconds": 187,
+     "t": 70.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/GandCrab4-20200829_03-58-37",
+     "family": "GandCrab4",
+     "label": 1,
+     "seconds": 306,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/GandCrab4-20200828_00-52-49",
+     "family": "GandCrab4",
+     "label": 1,
+     "seconds": 310,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/GandCrab4-20200828_20-00-43",
+     "family": "GandCrab4",
+     "label": 1,
+     "seconds": 309,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/Ryuk-20200822_00-01-55",
+     "family": "Ryuk",
+     "label": 1,
+     "seconds": 204,
+     "t": 20.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/Ryuk-20200821_17-53-48",
+     "family": "Ryuk",
+     "label": 1,
+     "seconds": 189,
+     "t": 20.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/Ryuk-20200820_22-46-30",
+     "family": "Ryuk",
+     "label": 1,
+     "seconds": 202,
+     "t": 20.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/SDelete-20200427_16-15-58",
+     "family": "SDelete",
+     "label": 0,
+     "seconds": 96,
+     "t": 5.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/Sodinokibi-20200824_18-07-20",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 192,
+     "t": 20.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/Sodinokibi-20200826_00-58-23",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 186,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/Sodinokibi-20200825_02-08-02",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 204,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/TeslaCrypt-20210616_22-17-35",
+     "family": "TeslaCrypt",
+     "label": 1,
+     "seconds": 134,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/TeslaCrypt-20200805_21-36-32",
+     "family": "TeslaCrypt",
+     "label": 1,
+     "seconds": 97,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/TeslaCrypt-20200611_21-41-35",
+     "family": "TeslaCrypt",
+     "label": 1,
+     "seconds": 95,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/WannaCry-20200422_16-32-05",
+     "family": "WannaCry",
+     "label": 1,
+     "seconds": 137,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/WannaCry-20200805_22-20-13",
+     "family": "WannaCry",
+     "label": 1,
+     "seconds": 99,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/WannaCry-20200610_20-29-23",
+     "family": "WannaCry",
+     "label": 1,
+     "seconds": 95,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-120gb-hdd/Zip-20200427_18-28-26",
+     "family": "Zip",
+     "label": 0,
+     "seconds": 115,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/AESCrypt-20200516_01-28-29",
+     "family": "AESCrypt",
+     "label": 0,
+     "seconds": 94,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/Cerber-20200806_19-19-36",
+     "family": "Cerber",
+     "label": 1,
+     "seconds": 184,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/Cerber-20200730_02-09-34",
+     "family": "Cerber",
+     "label": 1,
+     "seconds": 188,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/Cerber-20200807_22-00-16",
+     "family": "Cerber",
+     "label": 1,
+     "seconds": 186,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/Darkside-20210617_02-50-05",
+     "family": "Darkside",
+     "label": 1,
+     "seconds": 353,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/Darkside-20210617_19-39-03",
+     "family": "Darkside",
+     "label": 1,
+     "seconds": 378,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/Darkside-20210617_03-27-51",
+     "family": "Darkside",
+     "label": 1,
+     "seconds": 334,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/Excel-20210701_23-23-28",
+     "family": "Excel",
+     "label": 0,
+     "seconds": 156,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/Firefox-20210616_19-27-04",
+     "family": "Firefox",
+     "label": 0,
+     "seconds": 191,
+     "t": 65.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/GandCrab4-20200829_05-10-26",
+     "family": "GandCrab4",
+     "label": 1,
+     "seconds": 304,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/GandCrab4-20200828_02-15-20",
+     "family": "GandCrab4",
+     "label": 1,
+     "seconds": 310,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/GandCrab4-20200828_21-54-13",
+     "family": "GandCrab4",
+     "label": 1,
+     "seconds": 309,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/Ryuk-20200822_01-15-36",
+     "family": "Ryuk",
+     "label": 1,
+     "seconds": 174,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/Ryuk-20200821_19-04-56",
+     "family": "Ryuk",
+     "label": 1,
+     "seconds": 188,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/Ryuk-20200820_23-50-38",
+     "family": "Ryuk",
+     "label": 1,
+     "seconds": 200,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/SDelete-20200516_03-00-19",
+     "family": "SDelete",
+     "label": 0,
+     "seconds": 102,
+     "t": 5.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/Sodinokibi-20200824_19-13-17",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 212,
+     "t": 30.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/Sodinokibi-20200826_02-14-33",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 186,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/Sodinokibi-20200825_18-08-57",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 225,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/TeslaCrypt-20210616_22-27-02",
+     "family": "TeslaCrypt",
+     "label": 1,
+     "seconds": 127,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/TeslaCrypt-20200805_17-50-22",
+     "family": "TeslaCrypt",
+     "label": 1,
+     "seconds": 95,
+     "t": 5.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/TeslaCrypt-20200610_02-09-28",
+     "family": "TeslaCrypt",
+     "label": 1,
+     "seconds": 94,
+     "t": 5.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/WannaCry-20200513_21-50-28",
+     "family": "WannaCry",
+     "label": 1,
+     "seconds": 97,
+     "t": 5.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/WannaCry-20200805_18-42-29",
+     "family": "WannaCry",
+     "label": 1,
+     "seconds": 96,
+     "t": 5.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/WannaCry-20200610_00-35-15",
+     "family": "WannaCry",
+     "label": 1,
+     "seconds": 94,
+     "t": 5.0
+    },
+    {
+     "recording": "original/win7-120gb-ssd/Zip-20200516_03-56-35",
+     "family": "Zip",
+     "label": 0,
+     "seconds": 132,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/AESCrypt-20200420_11-46-24",
+     "family": "AESCrypt",
+     "label": 0,
+     "seconds": 100,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/Cerber-20200807_00-02-43",
+     "family": "Cerber",
+     "label": 1,
+     "seconds": 187,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/Cerber-20200729_17-59-18",
+     "family": "Cerber",
+     "label": 1,
+     "seconds": 189,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/Cerber-20200807_03-19-19",
+     "family": "Cerber",
+     "label": 1,
+     "seconds": 193,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/Darkside-20210602_22-58-51",
+     "family": "Darkside",
+     "label": 1,
+     "seconds": 321,
+     "t": 20.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/Darkside-20210604_00-50-46",
+     "family": "Darkside",
+     "label": 1,
+     "seconds": 312,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/Darkside-20210527_23-18-40",
+     "family": "Darkside",
+     "label": 1,
+     "seconds": 305,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/Excel-20210707_21-41-40",
+     "family": "Excel",
+     "label": 0,
+     "seconds": 160,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/Firefox-20210618_02-09-37",
+     "family": "Firefox",
+     "label": 0,
+     "seconds": 230,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/GandCrab4-20200829_01-00-07",
+     "family": "GandCrab4",
+     "label": 1,
+     "seconds": 289,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/GandCrab4-20200827_02-18-55",
+     "family": "GandCrab4",
+     "label": 1,
+     "seconds": 306,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/GandCrab4-20200828_03-53-08",
+     "family": "GandCrab4",
+     "label": 1,
+     "seconds": 309,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/Ryuk-20200821_20-57-54",
+     "family": "Ryuk",
+     "label": 1,
+     "seconds": 346,
+     "t": 30.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/Ryuk-20200821_01-09-59",
+     "family": "Ryuk",
+     "label": 1,
+     "seconds": 194,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/Ryuk-20200820_18-27-04",
+     "family": "Ryuk",
+     "label": 1,
+     "seconds": 188,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/SDelete-20200415_16-07-54",
+     "family": "SDelete",
+     "label": 0,
+     "seconds": 96,
+     "t": 5.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/Sodinokibi-20200824_20-21-53",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 193,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/Sodinokibi-20200825_19-55-40",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 199,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/Sodinokibi-20200824_23-33-41",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 192,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/TeslaCrypt-20200414_16-21-29",
+     "family": "TeslaCrypt",
+     "label": 1,
+     "seconds": 124,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/TeslaCrypt-20200729_19-25-21",
+     "family": "TeslaCrypt",
+     "label": 1,
+     "seconds": 100,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/TeslaCrypt-20200707_22-50-22",
+     "family": "TeslaCrypt",
+     "label": 1,
+     "seconds": 105,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/WannaCry-20210617_19-21-01",
+     "family": "WannaCry",
+     "label": 1,
+     "seconds": 142,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/WannaCry-20200730_01-05-43",
+     "family": "WannaCry",
+     "label": 1,
+     "seconds": 102,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/WannaCry-20200708_00-04-34",
+     "family": "WannaCry",
+     "label": 1,
+     "seconds": 95,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-250gb-hdd/Zip-20200420_15-57-06",
+     "family": "Zip",
+     "label": 0,
+     "seconds": 99,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/AESCrypt-20200526_01-40-49",
+     "family": "AESCrypt",
+     "label": 0,
+     "seconds": 91,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/Cerber-20200807_01-12-29",
+     "family": "Cerber",
+     "label": 1,
+     "seconds": 188,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/Cerber-20200729_04-01-34",
+     "family": "Cerber",
+     "label": 1,
+     "seconds": 186,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/Cerber-20200807_18-32-30",
+     "family": "Cerber",
+     "label": 1,
+     "seconds": 190,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/Darkside-20210602_20-18-28",
+     "family": "Darkside",
+     "label": 1,
+     "seconds": 299,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/Darkside-20210603_23-28-47",
+     "family": "Darkside",
+     "label": 1,
+     "seconds": 293,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/Darkside-20210528_00-35-25",
+     "family": "Darkside",
+     "label": 1,
+     "seconds": 309,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/Excel-20210708_18-15-31",
+     "family": "Excel",
+     "label": 0,
+     "seconds": 232,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/Firefox-20210617_22-48-55",
+     "family": "Firefox",
+     "label": 0,
+     "seconds": 219,
+     "t": 70.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/GandCrab4-20200829_02-33-45",
+     "family": "GandCrab4",
+     "label": 1,
+     "seconds": 315,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/GandCrab4-20200827_03-48-38",
+     "family": "GandCrab4",
+     "label": 1,
+     "seconds": 304,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/GandCrab4-20200828_18-28-23",
+     "family": "GandCrab4",
+     "label": 1,
+     "seconds": 303,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/Ryuk-20200821_22-36-02",
+     "family": "Ryuk",
+     "label": 1,
+     "seconds": 197,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/Ryuk-20200821_02-30-38",
+     "family": "Ryuk",
+     "label": 1,
+     "seconds": 189,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/Ryuk-20200820_19-31-41",
+     "family": "Ryuk",
+     "label": 1,
+     "seconds": 186,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/SDelete-20200526_02-28-35",
+     "family": "SDelete",
+     "label": 0,
+     "seconds": 94,
+     "t": 5.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/Sodinokibi-20200824_21-50-33",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 189,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/Sodinokibi-20200825_21-56-02",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 191,
+     "t": 15.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/Sodinokibi-20200825_01-06-13",
+     "family": "Sodinokibi",
+     "label": 1,
+     "seconds": 187,
+     "t": 10.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/TeslaCrypt-20200521_02-20-36",
+     "family": "TeslaCrypt",
+     "label": 1,
+     "seconds": 97,
+     "t": 5.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/TeslaCrypt-20200729_00-57-23",
+     "family": "TeslaCrypt",
+     "label": 1,
+     "seconds": 94,
+     "t": 5.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/TeslaCrypt-20200716_02-35-45",
+     "family": "TeslaCrypt",
+     "label": 1,
+     "seconds": 95,
+     "t": 5.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/WannaCry-20200520_21-19-26",
+     "family": "WannaCry",
+     "label": 1,
+     "seconds": 95,
+     "t": 5.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/WannaCry-20200729_02-57-44",
+     "family": "WannaCry",
+     "label": 1,
+     "seconds": 94,
+     "t": 5.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/WannaCry-20200716_01-47-43",
+     "family": "WannaCry",
+     "label": 1,
+     "seconds": 97,
+     "t": 5.0
+    },
+    {
+     "recording": "original/win7-250gb-ssd/Zip-20200526_03-08-52",
+     "family": "Zip",
+     "label": 0,
+     "seconds": 91,
+     "t": 10.0
+    }
+   ],
+   "sensitivity": {
+    "first_check_at_s": {
+     "1": {
+      "ransomware": {
+       "n": 119,
+       "by_deadline": 117,
+       "any_time": 119
+      },
+      "benign": {
+       "n": 30,
+       "by_deadline": 25,
+       "any_time": 28
+      }
+     },
+     "2": {
+      "ransomware": {
+       "n": 119,
+       "by_deadline": 116,
+       "any_time": 119
+      },
+      "benign": {
+       "n": 30,
+       "by_deadline": 23,
+       "any_time": 25
+      }
+     },
+     "3": {
+      "ransomware": {
+       "n": 119,
+       "by_deadline": 116,
+       "any_time": 119
+      },
+      "benign": {
+       "n": 30,
+       "by_deadline": 21,
+       "any_time": 25
+      }
+     },
+     "4": {
+      "ransomware": {
+       "n": 119,
+       "by_deadline": 117,
+       "any_time": 119
+      },
+      "benign": {
+       "n": 30,
+       "by_deadline": 20,
+       "any_time": 26
+      }
+     },
+     "5": {
+      "ransomware": {
+       "n": 119,
+       "by_deadline": 118,
+       "any_time": 119
+      },
+      "benign": {
+       "n": 30,
+       "by_deadline": 23,
+       "any_time": 29
+      }
+     }
+    },
+    "full_windows_only": {
+     "ransomware": {
+      "n": 119,
+      "by_deadline": 117,
+      "any_time": 119
+     },
+     "benign": {
+      "n": 30,
+      "by_deadline": 2,
+      "any_time": 11
+     }
+    },
+    "by_configuration": {
+     "extra/win2008r2-250gb-ssd": {
+      "ransomware": {
+       "n": 7,
+       "by_deadline": 7,
+       "any_time": 7
+      },
+      "benign": {
+       "n": 5,
+       "by_deadline": 3,
+       "any_time": 4
+      }
+     },
+     "extra/win7-250gb-ssd": {
+      "ransomware": {
+       "n": 21,
+       "by_deadline": 21,
+       "any_time": 21
+      },
+      "benign": {
+       "n": 0,
+       "by_deadline": 0,
+       "any_time": 0
+      }
+     },
+     "extra/win7ent_bl-250gb-ssd": {
+      "ransomware": {
+       "n": 7,
+       "by_deadline": 6,
+       "any_time": 7
+      },
+      "benign": {
+       "n": 5,
+       "by_deadline": 3,
+       "any_time": 5
+      }
+     },
+     "original/win7-120gb-hdd": {
+      "ransomware": {
+       "n": 21,
+       "by_deadline": 21,
+       "any_time": 21
+      },
+      "benign": {
+       "n": 5,
+       "by_deadline": 4,
+       "any_time": 5
+      }
+     },
+     "original/win7-120gb-ssd": {
+      "ransomware": {
+       "n": 21,
+       "by_deadline": 21,
+       "any_time": 21
+      },
+      "benign": {
+       "n": 5,
+       "by_deadline": 4,
+       "any_time": 5
+      }
+     },
+     "original/win7-250gb-hdd": {
+      "ransomware": {
+       "n": 21,
+       "by_deadline": 21,
+       "any_time": 21
+      },
+      "benign": {
+       "n": 5,
+       "by_deadline": 5,
+       "any_time": 5
+      }
+     },
+     "original/win7-250gb-ssd": {
+      "ransomware": {
+       "n": 21,
+       "by_deadline": 21,
+       "any_time": 21
+      },
+      "benign": {
+       "n": 5,
+       "by_deadline": 4,
+       "any_time": 5
+      }
+     }
+    },
+    "clock_from_first_high_entropy_burst": {
+     "10 blocks/s": {
+      "n": 119,
+      "no_burst": 0,
+      "median_onset_s": 11.0,
+      "by_deadline": 118,
+      "alarm_not_after_onset": 49
+     },
+     "100 blocks/s": {
+      "n": 119,
+      "no_burst": 0,
+      "median_onset_s": 12.0,
+      "by_deadline": 118,
+      "alarm_not_after_onset": 52
+     },
+     "200 blocks/s": {
+      "n": 119,
+      "no_burst": 0,
+      "median_onset_s": 12.0,
+      "by_deadline": 118,
+      "alarm_not_after_onset": 53
+     }
+    }
+   },
+   "cross_check": {
+    "detected": {
+     "behaviour_json": 1.0,
+     "here": 1.0,
+     "equal": true
+    },
+    "benign_flagged": {
+     "behaviour_json": 0.9666666666666667,
+     "here": 0.9666666666666667,
+     "equal": true
+    },
+    "median_s": {
+     "behaviour_json": 10.0,
+     "here": 10.0,
+     "equal": true
+    },
+    "p25_s": {
+     "behaviour_json": 10.0,
+     "here": 10.0,
+     "equal": true
+    },
+    "p75_s": {
+     "behaviour_json": 15.0,
+     "here": 15.0,
+     "equal": true
+    },
+    "benign_by_program": {
+     "behaviour_json": {
+      "AESCrypt": 1.0,
+      "Excel": 0.8333333333333334,
+      "Firefox": 1.0,
+      "SDelete": 1.0,
+      "Zip": 1.0
+     },
+     "here": {
+      "AESCrypt": 1.0,
+      "Excel": 0.8333333333333334,
+      "Firefox": 1.0,
+      "SDelete": 1.0,
+      "Zip": 1.0
+     },
+     "equal": true
+    }
+   }
+  }
+ }
+}

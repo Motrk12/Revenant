@@ -1,13 +1,13 @@
 """Endpoint enrollment: grant a new PC its own certificate without carrying files on a USB stick.
 
 Flow:
-1. The admin, on the laptop, creates a one-time code (``POST /enroll/codes``). Host-only, like
+1. The admin, on the server, creates a one-time code (``POST /enroll/codes``). Host-only, like
    account management: the CA key lives here and must not be reachable from the network.
 2. The endpoint downloads the agent program (no secrets) from the sign-in page, then runs it with
    the code. The agent generates its own key pair and a CSR and posts it to ``POST /enroll`` over
    the dashboard's plain-HTTP port. The code is the only credential; the private key never leaves
    the endpoint.
-3. The laptop signs the CSR with the CA key and returns the certificate, the CA certificate, the
+3. The server signs the CSR with the CA key and returns the certificate, the CA certificate, the
    command-signing public key and the write-only vault token, with the addresses to dial back on.
 
 The vault token still crosses the network once here, as it does on a USB stick; it is write-only,
@@ -43,10 +43,10 @@ DOWNLOAD_PATH = "/download/revenant-agent.zip"
 
 
 def _lan_address() -> str:
-    """This laptop's address on the interface that reaches the network, for the shown command.
+    """This server's address on the interface that reaches the network, for the shown command.
 
     A UDP socket to a public address picks the outbound interface without sending anything; the
-    endpoint reaches the laptop on its own address, so the response uses the agent Host for that.
+    endpoint reaches the server on its own address, so the response uses the agent Host for that.
     """
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
@@ -133,7 +133,7 @@ def enroll(
 
     # The address the agent dialled. It may change later; the agent then re-finds the server on the
     # LAN (discovery.py) and authenticates it by CA and server usage, not by address, so the backend
-    # certificate does not need to list every address the laptop is ever given.
+    # certificate does not need to list every address the management server is ever given.
     host = request.url.hostname or _lan_address()
     _register(session, entry)
     return EnrollResultOut(
@@ -143,8 +143,14 @@ def enroll(
         command_signing_pub_pem=command_signing_pub,
         vault_token=settings.vault_agent_token,
         backend_url=f"https://{host}:{settings.agent_api_port}",
-        vault_url=f"http://{host}:{settings.vault_port}",
+        vault_url=f"{_vault_scheme(settings)}://{host}:{settings.vault_port}",
     )
+
+
+def _vault_scheme(settings: Settings) -> str:
+    """The agent dials the vault the way the backend does: HTTPS whenever the vault serves TLS,
+    which it must whenever another machine can reach it (revenant_vault.serve)."""
+    return "https" if settings.vault_url.startswith("https://") else "http"
 
 
 def _register(session: Session, entry: EnrollmentCode) -> None:

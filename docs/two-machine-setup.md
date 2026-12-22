@@ -1,7 +1,7 @@
 # Running Revenant on two real machines
 
 How to take the system off one laptop and run it the way it is designed: a **protected Windows PC**
-with the agent, and a **management laptop** that holds the AI, the backups and the authority to act.
+with the agent, and a **management server** that holds the AI, the backups and the authority to act.
 
 Everything before this ran on one machine over loopback with the development identity header on.
 This guide turns that off and uses the real boundary — mutual TLS with a client certificate.
@@ -14,7 +14,7 @@ This guide turns that off and uses the real boundary — mutual TLS with a clien
 
 ## 1 · What goes where
 
-| | **Laptop** (management, "the admin") | **PC** (protected endpoint) |
+| | **Management server** ("the admin") | **PC** (protected endpoint) |
 | --- | --- | --- |
 | Runs | PostgreSQL, vault, backend, dashboard, the ONNX models | the .NET agent only |
 | Decides | everything — detection, response, recovery | nothing; it reports and obeys |
@@ -32,27 +32,27 @@ the credentials that would let it.
 Most of this guide sets the two machines up by hand, which is worth reading once to see what the
 pieces are. For an ordinary run there is a shorter way that needs no USB stick and no terminal:
 
-1. On the laptop: `.\tasks.ps1 agent-download` once (builds the downloadable agent), then
+1. On the management server: `.\tasks.ps1 agent-download` once (builds the downloadable agent), then
    double-click `Revenant.exe`. The console is open to your network and the agent listener runs
-   on 8443 by default; it prints the laptop's address and the operator token. Open the firewall
+   on 8443 by default; it prints the management server's address and the operator token. Open the firewall
    for ports 8000, 8443 and 8100 on your LAN (§2.4).
-2. On the protected PC: browse to `http://<laptop-ip>:8000`, click **Download the agent**, extract
+2. On the protected PC: browse to `http://<server-ip>:8000`, click **Download the agent**, extract
    the folder (for example to `C:\Revenant`).
-3. On the laptop console (signed in as network admin): **System → Endpoints → Enroll a new
+3. On the management server console (signed in as network admin): **System → Endpoints → Enroll a new
    endpoint**. It shows a one-time code.
-4. On the PC, open `RevenantAgent.exe`. It finds the laptop on the network by itself; type the code
-   and press **Connect and start protection**. The agent generates its own key pair, the laptop
+4. On the PC, open `RevenantAgent.exe`. It finds the management server on the network by itself; type the code
+   and press **Connect and start protection**. The agent generates its own key pair, the management server
    signs it, and the agent is installed as a Windows service that starts with Windows. The same
    window shows whether the PC is protected, and switches between Simulation and Active mode.
 
 The private key never leaves the PC; only a short-lived code crosses the network.
 
-**When the laptop's address changes** (home routers do this), the agent notices that the server
+**When the management server's address changes** (home routers do this), the agent notices that the server
 stopped answering, broadcasts a question on UDP 8444, and follows the answer that carries *its own*
 CA's fingerprint, saving the new address. Nothing is trusted because of that answer: the agent
 authenticates the server by its certificate (signed by the pinned CA, issued for server use, named
 `revenant-backend`) and checks every command's Ed25519 signature, so the backend certificate no
-longer needs to list every address the laptop is given. A DHCP reservation in the router still
+longer needs to list every address the management server is given. A DHCP reservation in the router still
 saves the half-minute it takes to notice.
 
 The manual steps below remain the reference, and are what the VM guide
@@ -60,7 +60,7 @@ The manual steps below remain the reference, and are what the VM guide
 
 ---
 
-## 2 · On the laptop
+## 2 · On the management server
 
 ### 2.1 Find the address the PC will dial
 
@@ -74,7 +74,7 @@ substitute your own.
 ### 2.2 Issue the certificates, naming that address
 
 The agent authenticates the backend by CA, server usage and the name `revenant-backend`, not by
-address, so the address list is for other TLS clients (a browser, `curl`); listing the laptop's
+address, so the address list is for other TLS clients (a browser, `curl`); listing the management server's
 current address keeps those happy.
 
 ```bash
@@ -87,7 +87,7 @@ off to keep the existing CA and only re-issue the leaf certificates.
 
 This writes into `infra/certs/` (gitignored):
 
-| File | Stays on the laptop? | Why |
+| File | Stays on the management server? | Why |
 | --- | --- | --- |
 | `ca/ca.key` | **yes, always** | signs certificates; whoever holds it can mint an agent identity |
 | `backend/backend.key` | **yes** | the backend's own TLS identity |
@@ -133,7 +133,7 @@ New-NetFirewallRule -DisplayName "Revenant agent API" -Direction Inbound -LocalP
 New-NetFirewallRule -DisplayName "Revenant vault"     -Direction Inbound -LocalPort 8100 -Protocol TCP -Action Allow
 # The console and the agent download, from other machines (Revenant.exe does this by default):
 New-NetFirewallRule -DisplayName "Revenant dashboard" -Direction Inbound -LocalPort 8000 -Protocol TCP -Action Allow
-# Agents re-finding the laptop after its address changes. Not needed when Windows already allows
+# Agents re-finding the management server after its address changes. Not needed when Windows already allows
 # python.exe on this network (it asks the first time Python listens):
 New-NetFirewallRule -DisplayName "Revenant discovery" -Direction Inbound -LocalPort 8444 -Protocol UDP -Action Allow
 ```
@@ -143,18 +143,18 @@ the machine can reach.
 
 ---
 
-## 2.5 · Option: a VM on this laptop instead of a second physical machine
+## 2.5 · Option: a VM on this server instead of a second physical machine
 
-A Windows VM in VMware Workstation on the laptop is a legitimate way to run this, and it is the
+A Windows VM in VMware Workstation on the management server is a legitimate way to run this, and it is the
 safer one — the agent terminates processes and deletes files for real, and a VM gives you a snapshot
 to roll back to.
 
 **Use the host-only adapter.** In the VM's settings, Network Adapter → *Host-only (VMnet1)*, and
-remove or disable any NAT/Bridged adapter. Host-only means the VM can reach this laptop and nothing
+remove or disable any NAT/Bridged adapter. Host-only means the VM can reach this server and nothing
 else: no internet, no access to the rest of the house network. That is what "offline VM" means here.
 
-It also changes the address the agent dials. On host-only the laptop is **not** `192.168.1.3` — that
-is the physical LAN, which the VM cannot see. The laptop answers on its VMnet1 address:
+It also changes the address the agent dials. On host-only the management server is **not** `192.168.1.3` — that
+is the physical LAN, which the VM cannot see. The management server answers on its VMnet1 address:
 
 ```powershell
 Get-NetIPAddress -AddressFamily IPv4 | Where-Object InterfaceAlias -match 'VMnet|Host-Only'
@@ -165,12 +165,12 @@ fine, so one certificate serves both the VM test now and a real second machine l
 
 ```bash
 BACKEND_HOSTS="DNS:localhost,IP:127.0.0.1,IP:192.168.188.1,IP:192.168.1.3" FORCE=1   bash infra/gen-certs/gen-certs.sh
-.	asks.ps1 agent-bundle        # then give it the VMnet1 address
+.\tasks.ps1 agent-bundle        # then give it the VMnet1 address
 ```
 
 **The firewall rules must cover the host-only network.** Windows usually classifies VMnet1 as a
 *Public* network, and the default rules are least permissive there — this is the most common reason
-the agent sees nothing while everything looks healthy on the laptop:
+the agent sees nothing while everything looks healthy on the management server:
 
 ```powershell
 New-NetFirewallRule -DisplayName "Revenant agent API (VM)" -Direction Inbound -LocalPort 8443 `
@@ -203,12 +203,12 @@ Put the three copied files in `certs/` beside the agent, then edit `appsettings.
   "Agent": {
     "ProtectedFolders": ["C:\\ProtectedData"],
     "BackendUrl": "https://192.168.1.3:8443",
-    "VaultUrl":   "http://192.168.1.3:8100",
+    "VaultUrl":   "https://192.168.1.3:8100",
     "ClientCertPath": "certs/agent.pfx",
     "ClientCertPassword": "",
     "CaCertPath": "certs/ca.crt",
     "CommandPublicKeyPath": "certs/command-signing.pub",
-    "VaultToken": "<VAULT_AGENT_TOKEN from the laptop's infra/.env>",
+    "VaultToken": "<VAULT_AGENT_TOKEN from the management server's infra/.env>",
     "SandboxMode": false
   }
 }
@@ -240,9 +240,9 @@ Work down this list; each one tells you something different.
 
 | # | Check | Expected |
 | --- | --- | --- |
-| 1 | Laptop: `curl.exe https://127.0.0.1:8443/health` with no client certificate | **fails at the handshake** — that is the boundary working |
+| 1 | Management server: `curl.exe https://127.0.0.1:8443/health` with no client certificate | **fails at the handshake** — that is the boundary working |
 | 2 | PC: agent log on start | connects, no certificate errors |
-| 3 | Laptop dashboard → **Status** | the PC appears under *Connected endpoints*, `last seen` ticking |
+| 3 | Management server dashboard → **Status** | the PC appears under *Connected endpoints*, `last seen` ticking |
 | 4 | Dashboard → **Status → Security** | *Mutual TLS: enforced* (not "dev header") |
 | 5 | PC: change a file in a protected folder | a version appears; **Self-healing** counts it |
 | 6 | PC: run a simulator in the VM | a detection appears, an incident opens |
@@ -270,9 +270,9 @@ with that address in `BACKEND_HOSTS` and redeploy `ca.crt`.
 **`Failed to import cert file` / no certificate loaded** — the agent needs `agent.pfx`, a PKCS#12
 bundle. The `.crt` and `.key` pair will not load. `gen-certs` produces the `.pfx`; copy that one.
 
-**Connection times out with no log on the laptop** — firewall. See 2.4.
+**Connection times out with no log on the management server** — firewall. See 2.4.
 
-**Everything works but nothing is ever restored** — `REVENANT_VAULT_URL` is unset on the laptop, so
+**Everything works but nothing is ever restored** — `REVENANT_VAULT_URL` is unset on the management server, so
 the backend has no vault client and recovery never starts. The dashboard's **Tools → Diagnostics**
 says so directly.
 
@@ -280,12 +280,15 @@ says so directly.
 
 ## 6 · Known limitations — state these in the report
 
-**The vault is plain HTTP.** The backend API is mutual TLS; the vault is not, and the agent's vault
-client sends its token as a bearer header over an unencrypted connection. Anyone on the LAN who can
-see that traffic learns the write-only token. What that buys them is bounded — the token cannot
-list, read or delete versions, only push new ones — but it is a real weakness and the honest
-mitigation today is to run the test on an isolated network segment. Putting the vault behind TLS is
-the obvious next piece of work.
+**The vault is TLS, but not mutual TLS.** Whenever another machine can reach it, the vault serves
+HTTPS with the backend's certificate (`revenant_vault.serve` refuses a network address without one),
+and the agent pins it to the project CA exactly as it pins the agent API, so file contents and the
+write-only token never cross the LAN in the clear. An agent enrolled before this saved an `http://`
+vault address; it upgrades that to `https://` by itself. What is still missing is a client
+certificate on the vault: a push is authorised by the bearer token, not by the agent's identity, so
+one enrolled PC could push versions filed under another PC's endpoint id. They would be new
+versions only (the token cannot list, read, overwrite or delete), and recovery prefers versions from
+before the attack window, so this cannot destroy a clean backup.
 
 **The dashboard is plain HTTP, not mutual TLS.** Everyone signs in (the operator token for the
 network admin, or an endpoint account), but the session cookie and the sign-in itself cross the LAN

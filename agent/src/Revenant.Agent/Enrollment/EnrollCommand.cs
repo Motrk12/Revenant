@@ -33,14 +33,14 @@ public sealed record EnrollArgs(string Code, string Server, string ProtectedFold
 
         if (server is null)
         {
-            throw new ArgumentException("--enroll also needs --server http://<laptop-ip>:8000");
+            throw new ArgumentException("--enroll also needs --server http://<server-ip>:8000");
         }
 
         return new EnrollArgs(code, server.TrimEnd('/'), folder ?? DefaultProtectedFolder);
     }
 }
 
-/// <summary>Runs enrollment against the laptop and writes the identity to <paramref name="installDir"/>.</summary>
+/// <summary>Runs enrollment against the server and writes the identity to <paramref name="installDir"/>.</summary>
 public static class EnrollCommand
 {
     public static async Task<int> RunAsync(EnrollArgs args, string installDir, TextWriter output)
@@ -78,7 +78,7 @@ public static class EnrollCommand
         catch (HttpRequestException ex)
         {
             output.WriteLine($"  could not reach {args.Server}: {ex.Message}");
-            output.WriteLine("  Check the server laptop's IP and that Revenant is running there.");
+            output.WriteLine("  Check the management server's IP and that Revenant is running there.");
             return 1;
         }
         finally

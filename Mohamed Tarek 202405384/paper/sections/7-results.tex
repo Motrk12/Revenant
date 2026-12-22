@@ -1,0 +1,56 @@
+\section{Results}
+\label{sec:results}
+
+\subsection{RQ1: Classification of Held-Out Data}
+
+\begin{table*}[t]
+\caption{Classification of held-out data at the default operating point (the most probable class). Intervals for the behavior model resample whole recordings.}
+\label{tab:class}
+\centering\small
+\setlength{\tabcolsep}{4.5pt}
+\input{tables/classification}
+\end{table*}
+
+\begin{figure}[t]
+\centering
+\input{figures/roc}
+\caption{ROC curves of the two behavior models on 1,705 held-out windows from 149~recordings. Both axes are cut to the region of interest.}
+\label{fig:roc}
+\end{figure}
+
+Table~\ref{tab:class} and Fig.~\ref{fig:roc} summarize the models. Three observations matter more than the headline numbers.
+
+\emph{High accuracy hides weak classes.} The static model is right for 96.8\% of files and separates harmful from harmless files well: at the respond threshold it catches 92.4\% of them while flagging 0.47\% of benign files. But it is poor at saying \emph{which} files are ransomware (F1~0.46, 95\% CI [0.43, 0.48]). Most of those errors are confusions with other malware, which do not matter for the response: only 7 of the 964 ransomware files are called benign, and \RansomRespond{} of them reach the respond threshold. The network model reaches 99.7\% accuracy, yet its web-attack class has five test flows and an F1 of 0.16. Accuracy alone would have shown neither.
+
+\emph{The deployed behavior model is not the best one.} With the same data and split, gradient-boosted trees on the same 120~input numbers reach a macro-F1 of 0.945 against 0.798 for the GRU we deployed, and the two intervals do not overlap. At the respond threshold of 0.85 the GRU recognizes 74.5\% of ransomware windows at an FPR of 2.1\%; the trees recognize 97.3\% at 6.3\%.
+
+\emph{Inference time is irrelevant here.} One sample takes a median of \LatStatic\,ms (static), \LatBehavior\,ms (behavior), and \LatNetwork\,ms (network) on the test computer's CPU. Everything that costs time in this system happens before or after the model.
+
+\input{sections/7b-network}
+
+\answer{RQ1}{Well on average, unevenly across classes; and for behavior, a simpler kind of model would have been the better choice.}
+
+\subsection{RQ2: What the Behavior Model Learned}
+
+\begin{table}[t]
+\caption{Behavior detection: simple rules, ablations, and model families on the same split. Mean of five seeds, with standard deviation for macro-F1 ($^\dagger$three seeds).}
+\label{tab:ablation}
+\centering\small
+\setlength{\tabcolsep}{3.5pt}
+\input{tables/ablation}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\input{figures/leaveout}
+\caption{Share of test windows flagged as ransomware (score $\ge 0.5$) when the program was part of the training data (filled) and when every recording of it was withheld (hollow). Top: ransomware, where right is good. Bottom: benign programs, where left is good. Mean of three seeds.}
+\label{fig:leaveout}
+\end{figure}
+
+\textbf{Baselines and ablations (Table~\ref{tab:ablation}).} No single threshold on entropy or write volume works: the two rules and logistic regression stay at or below a macro-F1 of 0.60, so with these four features the task needs a non-linear model. Both families need both kinds of input. Beyond that, the result questions our own design. Replacing the 30-second sequence by statistics that ignore its order costs the trees less than 0.01 macro-F1. The information is in \emph{how much} is written and \emph{how random} it is, not in the order, which is the one thing a recurrent network adds. Training the GRU ten times longer narrows the gap (0.88) but makes the result unstable across seeds and does not close it.
+
+\textbf{Programs the model has never seen (Fig.~\ref{fig:leaveout}).} The held-out test set contains new recordings of \emph{known} programs. To see what happens with an unknown one, we removed each of the 12~programs from the training data in turn and tested on it. For ransomware this costs little: the GRU still flags 77--94\% of the windows of six families (Cerber falls from 69\% to 53\%), and the trees flag 86--99\% of all seven. For benign programs it is severe. The GRU flags 91\% of SDelete windows, 81\% of Excel's, and 70\% of Firefox's when it was not trained on that program, against 5--15\% when it was. The stricter respond threshold does not help much: 83\%, 73\%, and 64\%. The trees are better on Excel and worse on the other four. Both models have therefore not learned what ransomware looks like as opposed to \emph{normal use}, but as opposed to \emph{the five benign programs in the dataset}. The test-set FPR in Table~\ref{tab:class} describes those five programs only, and a user's PC runs hundreds.
+
+\answer{RQ2}{Volume and randomness of writes, hardly their order. This carries over to unknown ransomware but not to unknown benign programs.}
+
+\input{sections/7c-system}

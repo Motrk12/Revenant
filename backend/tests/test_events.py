@@ -247,6 +247,19 @@ def test_without_a_suspect_the_newest_process_in_the_batch_is_still_used(
     assert terminate.target == "pid:77" and terminate.args == {"image": "evil.exe"}
 
 
+def test_an_agent_that_does_not_know_the_writer_is_not_second_guessed(
+    client, session, agent_headers
+):
+    batch = {
+        "hostname": "PC-01",
+        "events": [{"type": "process", "payload": {"image": "innocent.exe", "pid": 77}}],
+        "features": [{"kind": "behaviour", "values": RANSOM_WINDOW, "suspect": None}],
+        "suspect": None,
+    }
+    assert client.post("/api/v1/events", headers=agent_headers, json=batch).status_code == 200
+    assert _commands(session, "terminate") == []
+
+
 def test_a_critical_process_named_as_the_writer_is_never_killed(client, session, agent_headers):
     from revenant_backend.models import Action
 

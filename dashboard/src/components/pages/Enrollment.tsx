@@ -1,7 +1,7 @@
 /** System → Endpoint accounts: enrolling a new protected PC's agent.
  *
- * The admin creates a one-time code here (on the laptop only). The endpoint downloads the agent
- * from the sign-in page, opens RevenantAgent.exe and types the code; the laptop then signs that
+ * The admin creates a one-time code here (on the management server only). The endpoint downloads the agent
+ * from the sign-in page, opens RevenantAgent.exe and types the code; the management server then signs that
  * PC's own certificate. No certificate or token is ever downloaded from a page — only in exchange
  * for a valid, short-lived code. See docs/two-machine-setup.md.
  */
@@ -83,7 +83,7 @@ export function Enrollment({ fromHost, tick }: { fromHost: boolean; tick: number
       >
         {!fromHost ? (
           <div className="fx-banner-warn" role="note">
-            Enrollment codes can be created only on the laptop itself. Open the dashboard there.
+            Enrollment codes can be created only on the management server itself. Open the dashboard there.
           </div>
         ) : (
           <form className="au-account-form" onSubmit={create}>

@@ -1,0 +1,7 @@
+\begin{abstract}
+Ransomware defenses that run on the computer they protect can be switched off by the attacker they are meant to stop. We present Revenant, a Windows intrusion-detection and file-recovery system in which the protected PC has no authority: its agent reports what it sees, adds file versions to a store it can neither read nor delete from, and obeys only signed commands. A separate management server classifies, decides, and restores. We implemented the system completely and evaluated it twice, as first built and after correction. On held-out recordings, the deployed recurrent network separates ransomware from benign programs with an AUC of \AucGru, yet with the real agent it noticed only \LiveOneHits{} of \LiveOneRuns{} simulated attacks, each time after the last file was encrypted, and it raised false alarms on ordinary work. A simple rule that compares each file with its previous version, \emph{did readable or recognizable content turn into random bytes?}, then noticed all \LiveTwoRuns{} attacks, after a median of \LiveTwoMedian\,s. Given a detection, the server returned all \NRestored{} attacked files in \NRecoveryRuns{} runs to their exact earlier content, and altered, replayed, and misdirected commands were refused. We derive when recovery is complete, report ten faults that only whole-system experiments exposed, and state what remains open.
+\end{abstract}
+
+\begin{IEEEkeywords}
+ransomware, intrusion detection, file recovery, behavioral analysis, machine learning, evaluation
+\end{IEEEkeywords}

@@ -33,6 +33,80 @@ public class WriteAttributionTests
     }
 
     [Fact]
+    public void AProgramThatAlwaysWritesIsNotBlamedForASmallBurst()
+    {
+        var w = Window();
+        w.Add(T0, [P(20, "browser.exe", 1_000_000)]);
+        w.Add(T0.AddSeconds(10), [P(20, "browser.exe", 1_200_000)]); // 20 KB/s, as always
+        w.Add(T0.AddSeconds(15), [P(20, "browser.exe", 1_305_000), P(10, "encryptor.exe", 62_000, T0.AddSeconds(11))]);
+
+        Assert.Equal(10, w.Suspect(T0.AddSeconds(11), 60_000)!.Pid);
+    }
+
+    [Fact]
+    public void NobodyIsNamedWhileTwoProgramsAreAboutEquallyLikely()
+    {
+        var w = Window();
+        w.Add(T0, [P(10, "encryptor.exe", 0), P(20, "editor.exe", 0)]);
+        w.Add(T0.AddSeconds(5), [P(10, "encryptor.exe", 60_000), P(20, "editor.exe", 70_000)]);
+        Assert.Null(w.Suspect(T0, 60_000));
+
+        // Five seconds later the evidence is clear.
+        w.Add(T0.AddSeconds(10), [P(10, "encryptor.exe", 220_000), P(20, "editor.exe", 72_000)]);
+        Assert.Equal(10, w.Suspect(T0, 220_000)!.Pid);
+    }
+
+    [Fact]
+    public void AnAttackerThatWasAlreadyEncryptingOtherFoldersIsStillNamed()
+    {
+        var w = Window();
+        w.Add(T0, [P(10, "encryptor.exe", 0), P(20, "editor.exe", 0)]);
+        w.Add(T0.AddSeconds(5), [P(10, "encryptor.exe", 20_000_000), P(20, "editor.exe", 10_000)]);
+        w.Add(T0.AddSeconds(10), [P(10, "encryptor.exe", 40_000_000), P(20, "editor.exe", 20_000)]);
+
+        var suspect = w.Suspect(T0.AddSeconds(5), 20_000_000);
+        Assert.Equal(10, suspect!.Pid);
+        Assert.Equal(20_000_000UL, suspect.WriteBytes);
+    }
+
+    [Fact]
+    public void WhatOtherProgramsWroteBeforeTheFilesBeganToChangeDoesNotCount()
+    {
+        var w = Window();
+        w.Add(T0, [P(10, "encryptor.exe", 0), P(20, "editor.exe", 0)]);
+        w.Add(T0.AddSeconds(5), [P(10, "encryptor.exe", 0), P(20, "editor.exe", 80_000_000)]);
+        w.Add(T0.AddSeconds(10), [P(10, "encryptor.exe", 20_000_000), P(20, "editor.exe", 81_000_000)]);
+
+        Assert.Equal(20, w.Suspect()!.Pid);
+        Assert.Equal(10, w.Suspect(since: T0.AddSeconds(6))!.Pid);
+    }
+
+    [Fact]
+    public void NamesNobodyWhenNoProcessWroteEnoughToBeTheWriter()
+    {
+        // The encryptor started and finished between two snapshots; only bystanders are left to name.
+        var w = Window();
+        w.Add(T0, [P(20, "editor.exe", 0)]);
+        w.Add(T0.AddSeconds(5), [P(20, "editor.exe", 100_000)]);
+
+        Assert.Null(w.Suspect(since: T0.AddSeconds(2), bytesInFolders: 50_000_000));
+    }
+
+    [Fact]
+    public void AnAttackerThatHasExitedIsNotReplacedByWhoeverIsStillWriting()
+    {
+        var w = Window();
+        w.Add(T0, [P(20, "editor.exe", 0)]);
+        w.Add(T0.AddSeconds(5), [P(20, "editor.exe", 1_000_000), P(10, "encryptor.exe", 8_000_000, T0.AddSeconds(1))]);
+        w.Add(T0.AddSeconds(10), [P(20, "editor.exe", 5_200_000)]); // the encryptor has finished and is gone
+
+        Assert.Equal(10, w.Suspect(T0.AddSeconds(1), 10_000_000)!.Pid);
+        // As much from both: nobody, rather than the one that happens to be still there.
+        w.Add(T0.AddSeconds(15), [P(20, "editor.exe", 9_000_000)]);
+        Assert.Null(w.Suspect(T0.AddSeconds(1), 10_000_000));
+    }
+
+    [Fact]
     public void NeverNamesTheAgentItself()
     {
         // The agent uploads every changed file to the vault, so it is always a heavy writer.

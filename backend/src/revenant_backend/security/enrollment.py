@@ -1,6 +1,6 @@
 """One-time enrollment codes: how a new endpoint is granted a certificate without a USB stick.
 
-The admin, on the laptop, creates a short-lived code. The endpoint presents it once, with a signing
+The admin, on the server, creates a short-lived code. The endpoint presents it once, with a signing
 request, and receives its own CA-signed certificate and the vault token. Codes live in memory, like
 sessions, so a restart clears any that are still pending — the safe direction. A code is single-use
 and tied to the certificate common name the admin chose, so the endpoint cannot pick its identity.

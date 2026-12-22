@@ -1,6 +1,6 @@
 """Incident assistant: explains an incident in plain English, using Google Gemini on Vertex AI.
 
-Why cloud: the project first ran a local model through Ollama so nothing left the laptop. The owner
+Why cloud: the project first ran a local model through Ollama so nothing left the server. The owner
 chose Gemini instead (better answers, no GPU needed), accepting that incident *metadata* — titles,
 hostnames, scrubbed paths, scores, what the system did — is sent to Google, and that with no internet
 the assistant is simply unavailable. Ollama is still selectable (``REVENANT_LLM_PROVIDER=ollama``).
@@ -45,6 +45,7 @@ from sqlalchemy.orm import Session
 
 from revenant_backend.config import Settings
 from revenant_backend.models import Detection, Endpoint, Incident, RecoveryFile, RecoveryJob
+from revenant_backend.services.control_unit import RESULT_NOT_NEEDED, RESULT_ONLY_COPY
 
 # Untrusted strings are capped and flattened. Generous enough to stay useful, short enough that a
 # long injected paragraph cannot dominate the prompt.
@@ -176,6 +177,14 @@ def build_context(session: Session, incident: Incident) -> dict:
     }
 
 
+def _authority(entry: dict) -> str:
+    if entry["result"] == RESULT_NOT_NEEDED:
+        return "not carried out: the file was restored instead"
+    if entry["result"] == RESULT_ONLY_COPY:
+        return "not carried out: it is the only copy of the file"
+    return "automatic" if entry["issued_without_approval"] else "needed approval"
+
+
 def render_context(context: dict) -> str:
     """Lay the context out for the model, with the attacker-influenced parts clearly fenced."""
     inc = context["incident"]
@@ -196,7 +205,7 @@ def render_context(context: dict) -> str:
     lines += ["", "What the system did, in order:"]
     lines += [
         f"  - {t['kind']} -> {t['result']}"
-        f" ({'automatic' if t['issued_without_approval'] else 'needed approval'})"
+        f" ({_authority(t)})"
         f" on <untrusted>{t['target']}</untrusted>"
         for t in context["timeline"]
     ] or ["  (no actions recorded)"]

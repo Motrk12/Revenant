@@ -85,6 +85,33 @@ def test_ack_unknown_command(client, session, agent_headers):
     assert response.status_code == 200 and response.json()["status"] == "unknown"
 
 
+def test_a_pc_cannot_acknowledge_another_pcs_order(client, session, signer):
+    """A compromised PC could otherwise cancel a stop order meant for another one."""
+    endpoint = _make_endpoint(session)
+    command = command_service.issue_command(
+        session, signer, endpoint_id=endpoint.id, kind="terminate", target="pid:7"
+    )
+    session.commit()
+    response = client.post(
+        "/api/v1/commands/ack",
+        headers={"X-Client-Cert-CN": "agent-other"},
+        json={"command_id": command.id, "success": True, "result": "done"},
+    )
+    assert response.json()["status"] == "unknown"
+    session.expire_all()
+    assert session.get(Command, command.id).status == "pending"
+
+
+@pytest.mark.parametrize("wait", ["false", "true"])
+def test_polling_keeps_a_pc_marked_as_seen(client, session, signer, agent_headers, wait):
+    endpoint = _make_endpoint(session)
+    command_service.issue_command(session, signer, endpoint_id=endpoint.id, kind="isolate")
+    session.commit()
+    client.get("/api/v1/commands", params={"wait": wait}, headers=agent_headers)
+    session.expire_all()
+    assert session.get(Endpoint, endpoint.id).last_seen is not None
+
+
 def test_commands_only_returned_to_owning_agent(client, session, signer):
     endpoint = _make_endpoint(session)
     command_service.issue_command(session, signer, endpoint_id=endpoint.id, kind="isolate")
@@ -93,3 +120,39 @@ def test_commands_only_returned_to_owning_agent(client, session, signer):
     other = client.get("/api/v1/commands", headers={"X-Client-Cert-CN": "agent-other"})
     assert other.status_code == 200 and other.json()["commands"] == []
     assert session.scalars(select(Command).where(Command.status == "pending")).one() is not None
+
+
+def test_a_restores_file_is_stored_once_in_the_signed_payload(session, signer):
+    """The agent executes the signed copy; a second copy beside it doubled every restore."""
+    import base64
+    import json
+
+    endpoint = _make_endpoint(session)
+    content = base64.b64encode(b"x" * 5000).decode()
+    command = command_service.issue_command(
+        session, signer, endpoint_id=endpoint.id, kind="restore", target="C:/a.txt",
+        args={"version": 3, "sha256": "ab", "content_base64": content},
+    )
+    assert command.args == {"version": 3, "sha256": "ab", "content_bytes": 5000}
+    signed = json.loads(base64.b64decode(command.signed_payload))["args"]
+    assert signed["content_base64"] == content
+
+
+def test_the_lookups_on_every_poll_do_not_read_the_commands_themselves(session):
+    """Restores make the rows large. Finding what is pending and counting what was recently issued
+    must come from the indexes, or each poll gets slower with every recovery."""
+    from sqlalchemy import text
+
+    def plan(sql):
+        return " ".join(r[-1] for r in session.execute(text("EXPLAIN QUERY PLAN " + sql)))
+
+    pending = plan(
+        "SELECT id FROM commands WHERE endpoint_id = 1 AND status = 'pending' ORDER BY id"
+    )
+    assert "ix_commands_endpoint_status" in pending
+    recent = plan(
+        "SELECT count(id) FROM commands WHERE endpoint_id = 1 AND issued_at >= '2026-01-01'"
+        " AND kind != 'restore'"
+    )
+    assert "COVERING INDEX ix_commands_endpoint_issued" in recent
+

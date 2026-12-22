@@ -3,14 +3,14 @@
 - **agent** token (the PC): may only ``POST /v1/versions`` to push a new version. Every read, list
   and delete route rejects the agent token with 403 — the PC can write to the vault but can never
   list, read or delete what is in it.
-- **backend** token (the laptop): may list, read (for restore) and delete versions.
+- **backend** token (the management server): may list, read (for restore) and delete versions.
 
 Tokens are supplied in the ``Authorization: Bearer <token>`` header.
 """
 
 import base64
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Response, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, status
 from pydantic import BaseModel
 
 from revenant_vault.config import Settings, get_settings
@@ -78,6 +78,31 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             version = s.push(body.endpoint_id, body.path, data, body.sha256)
         except IntegrityError as exc:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+        return VersionOut.of(version)
+
+    @app.post(
+        "/v1/versions/stream", response_model=VersionOut, dependencies=[Depends(require_agent)]
+    )
+    async def push_stream(
+        request: Request, endpoint_id: int, path: str, sha256: str,
+        s: VersionStore = Depends(store),
+    ) -> VersionOut:
+        """Push a version as the raw request body, written to disk as it arrives.
+
+        What the agent uses: neither side ever holds the whole file in memory, unlike the base64
+        JSON route above (kept for small pushes and the test harness). Same rules: the agent role
+        may only add a version, and the bytes must hash to the claimed SHA-256 or nothing is kept.
+        """
+        incoming = s.begin()
+        try:
+            async for chunk in request.stream():
+                incoming.write(chunk)
+            version = incoming.commit(endpoint_id, path, sha256)
+        except IntegrityError as exc:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+        except BaseException:
+            incoming.discard()
+            raise
         return VersionOut.of(version)
 
     @app.get(

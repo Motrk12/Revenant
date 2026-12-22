@@ -110,6 +110,65 @@ public class FlowKeyTests
     }
 }
 
+/// <summary>Which traffic the sensor skips as the agent's own. The case that went wrong on 18 Dec:
+/// the management server on the same PC, so its address is this PC's own.</summary>
+public class ControlChannelTests
+{
+    private static readonly IReadOnlySet<(IPAddress, int)> ServerHere =
+        NetworkMonitor.ControlChannel("https://192.168.1.6:8443", "https://192.168.1.6:8100/");
+
+    private static FlowKey Key(byte[] bytes)
+    {
+        Assert.True(PacketParser.TryParse(bytes, 0, out var p));
+        return p.Key;
+    }
+
+    [Fact]
+    public void AnAttackOnThisPcIsWatchedWhenTheServerRunsOnIt()
+    {
+        // A scan or flood from another device, aimed at this PC (192.168.1.6) on ordinary ports.
+        Assert.False(NetworkMonitor.IsControlChannel(Key(Packet.Tcp("192.168.1.50", 51515, "192.168.1.6", 445, Packet.Syn)), ServerHere));
+        Assert.False(NetworkMonitor.IsControlChannel(Key(Packet.Tcp("192.168.1.6", 445, "192.168.1.50", 51515, Packet.Rst)), ServerHere));
+        Assert.False(NetworkMonitor.IsControlChannel(Key(Packet.Udp("192.168.1.50", 40000, "192.168.1.6", 53)), ServerHere));
+        // Its console port is not the agent's channel either.
+        Assert.False(NetworkMonitor.IsControlChannel(Key(Packet.Tcp("192.168.1.50", 51516, "192.168.1.6", 8000, Packet.Syn)), ServerHere));
+    }
+
+    [Fact]
+    public void TheAgentsOwnConnectionsAreSkippedInBothDirections()
+    {
+        Assert.True(NetworkMonitor.IsControlChannel(Key(Packet.Tcp("192.168.1.6", 50000, "192.168.1.6", 8443, Packet.Syn)), ServerHere));
+        Assert.True(NetworkMonitor.IsControlChannel(Key(Packet.Tcp("192.168.1.6", 8100, "192.168.1.6", 50001, Packet.Ack)), ServerHere));
+
+        // Two machines: the PC at .20 reporting to the server at .6.
+        Assert.True(NetworkMonitor.IsControlChannel(Key(Packet.Tcp("192.168.1.20", 50002, "192.168.1.6", 8443, Packet.Syn)), ServerHere));
+        Assert.True(NetworkMonitor.IsControlChannel(Key(Packet.Tcp("192.168.1.6", 8100, "192.168.1.20", 50003, Packet.Ack)), ServerHere));
+    }
+
+    [Fact]
+    public void DiscoveryQuestionsAndAnswersAreSkippedButOnlyOverUdp()
+    {
+        Assert.True(NetworkMonitor.IsControlChannel(Key(Packet.Udp("192.168.1.20", 60000, "255.255.255.255", 8444)), ServerHere));
+        Assert.True(NetworkMonitor.IsControlChannel(Key(Packet.Udp("192.168.1.6", 8444, "192.168.1.20", 60000)), ServerHere));
+        Assert.False(NetworkMonitor.IsControlChannel(Key(Packet.Tcp("192.168.1.50", 51517, "192.168.1.6", 8444, Packet.Syn)), ServerHere));
+    }
+
+    [Fact]
+    public void TheSkippedEndsFollowTheServerToItsNewAddress()
+    {
+        var moved = NetworkMonitor.ControlChannel("https://192.168.1.9:8443", "https://192.168.1.9:8100");
+        Assert.True(NetworkMonitor.IsControlChannel(Key(Packet.Tcp("192.168.1.6", 50004, "192.168.1.9", 8443, Packet.Syn)), moved));
+        // The old address is an ordinary host again.
+        Assert.False(NetworkMonitor.IsControlChannel(Key(Packet.Tcp("192.168.1.20", 50005, "192.168.1.6", 8443, Packet.Syn)), moved));
+    }
+
+    [Fact]
+    public void AUrlNamingAHostAddsNothing()
+    {
+        Assert.Empty(NetworkMonitor.ControlChannel("https://localhost:8443", "not a url"));
+    }
+}
+
 public class FlowFeatureExtractorTests
 {
     private static readonly FlowFeatureExtractor Extractor = new();

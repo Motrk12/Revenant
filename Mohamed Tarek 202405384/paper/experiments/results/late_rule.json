@@ -1,0 +1,239 @@
+{
+ "started": "2026-12-18T02:33:36.828787+00:00",
+ "late": [
+  {
+   "detected_after_s": 10,
+   "files": 10,
+   "intact": 10,
+   "only_copy_kept": 0,
+   "errors": 0,
+   "detections": [
+    [
+     "rule",
+     2
+    ]
+   ]
+  },
+  {
+   "detected_after_s": 10,
+   "files": 10,
+   "intact": 10,
+   "only_copy_kept": 0,
+   "errors": 0,
+   "detections": [
+    [
+     "rule",
+     2
+    ]
+   ]
+  },
+  {
+   "detected_after_s": 10,
+   "files": 10,
+   "intact": 10,
+   "only_copy_kept": 0,
+   "errors": 0,
+   "detections": [
+    [
+     "rule",
+     2
+    ]
+   ]
+  },
+  {
+   "detected_after_s": 20,
+   "files": 20,
+   "intact": 20,
+   "only_copy_kept": 10,
+   "errors": 0,
+   "detections": [
+    [
+     "rule",
+     4
+    ]
+   ]
+  },
+  {
+   "detected_after_s": 20,
+   "files": 20,
+   "intact": 20,
+   "only_copy_kept": 10,
+   "errors": 0,
+   "detections": [
+    [
+     "rule",
+     4
+    ]
+   ]
+  },
+  {
+   "detected_after_s": 20,
+   "files": 20,
+   "intact": 20,
+   "only_copy_kept": 10,
+   "errors": 0,
+   "detections": [
+    [
+     "rule",
+     4
+    ]
+   ]
+  },
+  {
+   "detected_after_s": 30,
+   "files": 30,
+   "intact": 30,
+   "only_copy_kept": 20,
+   "errors": 0,
+   "detections": [
+    [
+     "rule",
+     6
+    ]
+   ]
+  },
+  {
+   "detected_after_s": 30,
+   "files": 30,
+   "intact": 30,
+   "only_copy_kept": 20,
+   "errors": 0,
+   "detections": [
+    [
+     "rule",
+     6
+    ]
+   ]
+  },
+  {
+   "detected_after_s": 30,
+   "files": 30,
+   "intact": 30,
+   "only_copy_kept": 20,
+   "errors": 0,
+   "detections": [
+    [
+     "rule",
+     6
+    ]
+   ]
+  },
+  {
+   "detected_after_s": 40,
+   "files": 40,
+   "intact": 40,
+   "only_copy_kept": 30,
+   "errors": 0,
+   "detections": [
+    [
+     "rule",
+     8
+    ]
+   ]
+  },
+  {
+   "detected_after_s": 40,
+   "files": 40,
+   "intact": 40,
+   "only_copy_kept": 30,
+   "errors": 0,
+   "detections": [
+    [
+     "rule",
+     8
+    ]
+   ]
+  },
+  {
+   "detected_after_s": 40,
+   "files": 40,
+   "intact": 40,
+   "only_copy_kept": 30,
+   "errors": 0,
+   "detections": [
+    [
+     "rule",
+     8
+    ]
+   ]
+  },
+  {
+   "detected_after_s": 50,
+   "files": 50,
+   "intact": 50,
+   "only_copy_kept": 40,
+   "errors": 0,
+   "detections": [
+    [
+     "rule",
+     10
+    ]
+   ]
+  },
+  {
+   "detected_after_s": 50,
+   "files": 50,
+   "intact": 50,
+   "only_copy_kept": 40,
+   "errors": 0,
+   "detections": [
+    [
+     "rule",
+     10
+    ]
+   ]
+  },
+  {
+   "detected_after_s": 50,
+   "files": 50,
+   "intact": 50,
+   "only_copy_kept": 40,
+   "errors": 0,
+   "detections": [
+    [
+     "rule",
+     10
+    ]
+   ]
+  },
+  {
+   "detected_after_s": 60,
+   "files": 60,
+   "intact": 60,
+   "only_copy_kept": 50,
+   "errors": 0,
+   "detections": [
+    [
+     "rule",
+     12
+    ]
+   ]
+  },
+  {
+   "detected_after_s": 60,
+   "files": 60,
+   "intact": 60,
+   "only_copy_kept": 50,
+   "errors": 0,
+   "detections": [
+    [
+     "rule",
+     12
+    ]
+   ]
+  },
+  {
+   "detected_after_s": 60,
+   "files": 60,
+   "intact": 60,
+   "only_copy_kept": 50,
+   "errors": 0,
+   "detections": [
+    [
+     "rule",
+     12
+    ]
+   ]
+  }
+ ]
+}

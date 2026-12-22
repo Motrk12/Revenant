@@ -96,10 +96,10 @@ switch ($Task) {
     'agent-bundle' {
         # Everything the protected PC needs, in one folder to carry on a USB stick: a self-contained
         # agent build, the three certificate files it is allowed to have, a configured
-        # appsettings.json and the prompt for Claude on that machine. Pass the laptop's LAN IP:
-        #   .	asks.ps1 agent-bundle   (then enter the IP), or call the script directly.
-        $ip = Read-Host 'laptop LAN IP the agent will dial (e.g. 192.168.1.3)'
-        Invoke-Checked 'powershell' @('-ExecutionPolicy','Bypass','-File','infra\make-agent-bundle.ps1','-LaptopIp',$ip)
+        # appsettings.json and the prompt for Claude on that machine. Pass the management server's LAN IP:
+        #   .\tasks.ps1 agent-bundle   (then enter the IP), or call the script directly.
+        $ip = Read-Host "management server's LAN IP the agent will dial (e.g. 192.168.1.3)"
+        Invoke-Checked 'powershell' @('-ExecutionPolicy','Bypass','-File','infra\make-agent-bundle.ps1','-ServerIp',$ip)
     }
     'test' {
         Invoke-Checked $VenvPy @('-m', 'ruff', 'check', 'backend', 'vault', 'ml', 'sim')
@@ -161,7 +161,7 @@ switch ($Task) {
         Invoke-Checked $VenvPy @('-m', 'revenant_ml.evaluate')
     }
     'launcher' {
-        # Build dist\launcher\Revenant.exe: double-click it to run the laptop side natively (no
+        # Build dist\launcher\Revenant.exe: double-click it to run the management server side natively (no
         # Docker) and open the console. The project path is baked in, so the exe can be copied to
         # the Desktop. See launcher\README.md.
         Invoke-Checked 'dotnet' @('publish', 'launcher\src\Revenant.Launcher\Revenant.Launcher.csproj',

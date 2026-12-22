@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- One-click launcher for the laptop side: Revenant.exe starts the vault and the backend (which
+  <!-- One-click launcher for the management server side: Revenant.exe starts the vault and the backend (which
        serves the console), waits until they are healthy, and opens the dashboard in the browser.
        See launcher/README.md. -->
   <PropertyGroup>

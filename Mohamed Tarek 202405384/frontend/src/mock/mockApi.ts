@@ -316,7 +316,7 @@ function operational(): OperationalMetrics {
 const systemStatus = (): SystemStatus => {
   const up = Math.round((Date.now() - NOW) / 1000) + 5 * 3600
   return {
-    hostname: 'REVENANT-LAPTOP',
+    hostname: 'REVENANT-SERVER',
     platform: 'Windows-11-10.0.26200-SP0',
     python: '3.11.9',
     cpu_count: 16,

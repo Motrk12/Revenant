@@ -178,7 +178,7 @@ export default function App({ session, onSignOut }: { session: SessionInfo; onSi
         <main className="fx-content ap">
           {connection === 'offline' && (
             <div className="fx-banner-bad" role="alert">
-              The backend is unreachable. Check that it is running on the laptop.
+              The backend is unreachable. Check that it is running on the management server.
             </div>
           )}
           {page === 'dash-status' && (

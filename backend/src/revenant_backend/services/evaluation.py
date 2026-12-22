@@ -14,7 +14,7 @@ subtracting one from the other would otherwise raise.
 from datetime import UTC, datetime
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, load_only
 
 from revenant_backend.models import (
     Action,
@@ -28,6 +28,7 @@ from revenant_backend.models import (
 )
 from revenant_backend.services import audit
 from revenant_backend.services.commands import COMMAND_KINDS
+from revenant_backend.services.control_unit import RESULTS_WITHDRAWN
 
 
 def _as_utc(value: datetime | None) -> datetime | None:
@@ -91,11 +92,12 @@ def response_metrics(session: Session) -> dict:
 
     ``autonomy_rate`` is the share of command-bearing actions that were issued without approval. It
     is the number to quote for "autonomous response", so it deliberately ignores audit-only steps
-    (``start_recovery``, ``skip_terminate_critical``), which are records rather than actions.
+    (``start_recovery``, ``skip_terminate_critical``), which are records rather than actions, and
+    deletes withdrawn because they would have lost data: no command was issued or waited for.
     """
     command_kinds = set(COMMAND_KINDS)
     actions = list(session.scalars(select(Action)))
-    acting = [a for a in actions if a.kind in command_kinds]
+    acting = [a for a in actions if a.kind in command_kinds and a.result not in RESULTS_WITHDRAWN]
     issued_without_approval = [a for a in acting if a.autonomous]
 
     return {
@@ -118,12 +120,15 @@ def response_metrics(session: Session) -> dict:
 def latency_metrics(session: Session) -> dict:
     """The timing numbers the report needs, each measured between two recorded timestamps.
 
-    - ``detection_to_command``: how long the laptop took to decide and sign a response.
+    - ``detection_to_command``: how long the management server took to decide and sign a response.
     - ``command_to_delivery``: how long until the agent collected it (includes its poll interval).
     - ``command_to_ack``: the full round trip, decision to the endpoint confirming it acted.
     - ``incident_to_last_restore_ack``: how long until the last damaged file was back.
     """
-    commands = list(session.scalars(select(Command)))
+    # Only the times: a restore's signed payload holds a whole file.
+    commands = list(session.scalars(select(Command).options(load_only(
+        Command.id, Command.action_id, Command.issued_at, Command.delivered_at, Command.acked_at
+    ))))
     actions = {a.id: a for a in session.scalars(select(Action))}
     detections = {d.id: d for d in session.scalars(select(Detection))}
 
@@ -142,9 +147,10 @@ def latency_metrics(session: Session) -> dict:
             if value is not None:
                 series.append(value)
 
+    commands_by_id = {c.id: c for c in commands}
     restore_by_incident: dict[int, list[datetime]] = {}
     for record in session.scalars(select(RecoveryFile)):
-        command = session.get(Command, record.command_id) if record.command_id else None
+        command = commands_by_id.get(record.command_id) if record.command_id else None
         job = session.get(RecoveryJob, record.job_id)
         if command is not None and command.acked_at is not None and job is not None:
             restore_by_incident.setdefault(job.incident_id, []).append(command.acked_at)

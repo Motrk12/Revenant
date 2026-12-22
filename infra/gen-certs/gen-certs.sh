@@ -3,8 +3,9 @@
 # Output goes to infra/certs/ (gitignored). Re-running reuses the existing CA and signing key and
 # re-issues the leaf certs; set FORCE=1 to regenerate everything (all certs must then be redeployed).
 #
-#   BACKEND_HOSTS  SANs for the backend server cert (add the laptop's LAN IP before deploying),
-#                  default "DNS:localhost,IP:127.0.0.1"
+#   BACKEND_HOSTS  SANs for the backend server cert (add the management server's LAN IP before deploying),
+#                  default "DNS:localhost,DNS:vault,IP:127.0.0.1". The vault serves TLS with this
+#                  same certificate; "vault" is its name inside the Docker network.
 #   AGENT_ID       CN of the agent client cert, default "agent-pc01"
 #   DAYS           leaf cert validity in days, default 397
 set -euo pipefail
@@ -12,7 +13,7 @@ set -euo pipefail
 # openssl binary Windows-style paths via `pwd -W`, since automatic path conversion is now off.
 export MSYS_NO_PATHCONV=1
 
-BACKEND_HOSTS="${BACKEND_HOSTS:-DNS:localhost,IP:127.0.0.1}"
+BACKEND_HOSTS="${BACKEND_HOSTS:-DNS:localhost,DNS:vault,IP:127.0.0.1}"
 AGENT_ID="${AGENT_ID:-agent-pc01}"
 DAYS="${DAYS:-397}"
 OUT="$(cd "$(dirname "$0")/.." && (pwd -W 2>/dev/null || pwd))/certs"
@@ -68,7 +69,7 @@ openssl pkey -in "$OUT/signing/command-signing.key" -pubout -out "$OUT/agent/com
 cat <<EOF
 
 Done. Output in $OUT
-  laptop only : ca/ca.key  backend/backend.key  signing/command-signing.key
+  server only : ca/ca.key  backend/backend.key  signing/command-signing.key
   copy to PC  : agent/agent.pfx  agent/ca.crt  agent/command-signing.pub
 
   The PC needs agent.pfx (not the .crt/.key pair) and must NEVER receive ca.key,

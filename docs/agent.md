@@ -25,8 +25,8 @@ A batch carries `hostname`, `os_version`, `agent_version`, an `events` array and
 
 | Event `type` | `payload` |
 | --- | --- |
-| `file` | `{ path, kind }` where kind ∈ created/modified/renamed/deleted |
-| `file_version` | `{ path, sha256, size_bytes }` — metadata for a version pushed to the vault |
+| `file` | `{ path, kind }` where kind ∈ created/modified/renamed/deleted; a rename also has `old_path` |
+| `file_version` | `{ path, sha256, size_bytes, high_entropy_ratio, format }` — metadata for a version pushed to the vault: the share of its 4 KB blocks that look random, and the file format its first bytes show (`zip`, `pdf`, `jpeg`, …; empty when they match none). After a rename also `previous_path` |
 | `process` | `{ image, pid, parent_pid, command_line }` |
 
 Feature samples: `{ "kind": "behaviour", "values": [[...], ...] }`: the last 30 one-second windows,
@@ -35,6 +35,20 @@ computed as `ml/src/revenant_ml/datasets/ransap.py` computes them from RanSAP (p
 `BehaviourSequence`). A write operation in RanSAP is one 4 KB block, so a file write counts as its
 number of 4 KB blocks, bytes written are blocks × 4096, and entropy is normalised Shannon entropy (0–1)
 of each block. Identical content reported twice for a path within 2 s is counted once.
+
+**Renames.** Ransomware rewrites a file and renames it at once, often before the agent can read it.
+When a file appears under a new name, the agent therefore reads it there: the content is backed up
+under the new name, and if it was written in the last 30 seconds and not read before, it counts as a
+write in the sequence above.
+
+**Suspect process.** Every batch carries `suspect`: the process that wrote the most beyond its usual
+rate since the files in the sequence began to change, or `null` when nobody can be named. If no
+process stands out that way, the total written counts instead, because an attacker may have been
+encrypting other folders at the same pace before. A process is named only if it wrote at least half
+of the bytes that landed in the folder and at least 1.5 times as much as the next one; otherwise the
+next cycle decides with more evidence. A process that has exited since still counts, with what it was
+last seen to have written, so the blame does not fall on whoever is still running. Never named are the agent itself, Windows' system process,
+and the management server when it runs on the same PC (`LocalServer`).
 
 The sequence is sent every batch while the last 30 seconds are active enough, and not at all below
 a mean `write_ops_log` of 1.0: the model learned from whole-disk traces and scores nearly idle
@@ -56,8 +70,8 @@ is rejected and acknowledged as `signature rejected`.
 
 | `kind` | `target` | action |
 | --- | --- | --- |
-| `terminate` | `pid:<n>` | kill the process (and its tree) |
-| `quarantine` | file path | move the file to the quarantine folder |
+| `terminate` | `pid:<n>` | kill the process (and its tree); refused for the management server's own processes, and the processes above them, when the server runs on this PC |
+| `quarantine` | file path | move the file to the quarantine folder; refused for installed software (Windows, Program Files), for interpreters such as `python.exe` or `powershell.exe` (a script attacker is stopped, and the interpreter stays), and for the management server's own programs |
 | `isolate` | hostname | block non-management traffic via Windows Firewall |
 | `delete` | file path | delete the file |
 | `restore` | file path | write back the clean bytes from `args.content_base64`; the ack's `result` is the SHA-256 the agent wrote, which the backend verifies against the clean version |

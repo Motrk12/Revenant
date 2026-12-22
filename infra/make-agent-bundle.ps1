@@ -1,18 +1,18 @@
 # Build everything the protected PC needs, into one folder to carry across on a USB stick.
 #
-#   .\infra\make-agent-bundle.ps1 -LaptopIp 192.168.1.3
+#   .\infra\make-agent-bundle.ps1 -ServerIp 192.168.1.3
 #
 # Produces dist/agent-bundle/ containing a self-contained agent build (the PC needs no .NET SDK),
 # the three certificate files it is allowed to have, a configured appsettings.json, and the prompt
 # to hand Claude on that machine.
 #
 # What this deliberately does NOT include: ca.key, backend.key, command-signing.key, or the vault's
-# BACKEND token. Those are the laptop's authority to issue commands and to read the backups. A
+# BACKEND token. Those are the management server's authority to issue commands and to read the backups. A
 # compromised PC holding any of them would defeat the design — see docs/two-machine-setup.md.
 
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)][string]$LaptopIp,
+    [Parameter(Mandatory = $true)][string]$ServerIp,
     [int]$BackendPort = 8443,
     [int]$VaultPort = 8100,
     [string]$ProtectedFolder = "C:\ProtectedData",
@@ -32,7 +32,7 @@ $required = @(
 )
 foreach ($f in $required) {
     if (-not (Test-Path (Join-Path $certs $f))) {
-        throw "missing $f - run gen-certs first, with BACKEND_HOSTS naming $LaptopIp. See docs/two-machine-setup.md"
+        throw "missing $f - run gen-certs first, with BACKEND_HOSTS naming $ServerIp. See docs/two-machine-setup.md"
     }
 }
 
@@ -41,11 +41,11 @@ $backendCrt = Join-Path $certs "backend\backend.crt"
 # Read with .NET rather than openssl, which is usually not on PATH outside Git Bash.
 $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 $backendCrt
 $sans = $cert.Extensions | Where-Object { $_.Oid.Value -eq '2.5.29.17' } | ForEach-Object { $_.Format($false) }
-if ($sans -notmatch "(^|[\s,=])$([regex]::Escape($LaptopIp))(,|$)") {
-    Write-Warning "The backend certificate does not list ${LaptopIp}:"
+if ($sans -notmatch "(^|[\s,=])$([regex]::Escape($ServerIp))(,|$)") {
+    Write-Warning "The backend certificate does not list ${ServerIp}:"
     Write-Warning "  $($sans -join ' ')"
     Write-Warning "The agent WILL refuse to connect. Regenerate with:"
-    Write-Warning "  BACKEND_HOSTS=`"DNS:localhost,IP:127.0.0.1,IP:$LaptopIp`" FORCE=1 bash infra/gen-certs/gen-certs.sh"
+    Write-Warning "  BACKEND_HOSTS=`"DNS:localhost,IP:127.0.0.1,IP:$ServerIp`" FORCE=1 bash infra/gen-certs/gen-certs.sh"
 }
 
 $envFile = Join-Path $repo "infra\.env"
@@ -66,13 +66,13 @@ $certOut = Join-Path $out "agent\certs"
 New-Item -ItemType Directory -Force -Path $certOut | Out-Null
 foreach ($f in $required) { Copy-Item (Join-Path $certs $f) $certOut -Force }
 
-Write-Host "==> writing appsettings.json for $LaptopIp"
+Write-Host "==> writing appsettings.json for $ServerIp"
 $settings = [ordered]@{
     Logging = [ordered]@{ LogLevel = [ordered]@{ Default = "Information"; "Microsoft.Hosting.Lifetime" = "Information" } }
     Agent   = [ordered]@{
         ProtectedFolders      = @($ProtectedFolder)
-        BackendUrl            = "https://${LaptopIp}:${BackendPort}"
-        VaultUrl              = "http://${LaptopIp}:${VaultPort}"
+        BackendUrl            = "https://${ServerIp}:${BackendPort}"
+        VaultUrl              = "http://${ServerIp}:${VaultPort}"
         EndpointId            = 0
         ClientCertPath        = "certs/agent.pfx"
         ClientCertPassword    = ""
@@ -96,7 +96,7 @@ Write-Host ""
 Write-Host "Bundle ready: $out  ($size)"
 Write-Host "  agent\Revenant.Agent.exe   self-contained build"
 Write-Host "  agent\certs\               agent.pfx, ca.crt, command-signing.pub"
-Write-Host "  agent\appsettings.json     pointed at ${LaptopIp}, SandboxMode ON"
+Write-Host "  agent\appsettings.json     pointed at ${ServerIp}, SandboxMode ON"
 Write-Host "  agent-pc-prompt.md         paste this into Claude on the PC"
 Write-Host "  two-machine-setup.md       the full runbook"
 Write-Host ""

@@ -21,6 +21,7 @@ public sealed class Worker(
     VaultClient vault,
     CommandExecutor executor,
     CommandVerification verification,
+    Security.CommandGuard guard,
     ProcessMonitor processMonitor,
     NetworkMonitor networkMonitor,
     ILogger<Worker> logger) : BackgroundService
@@ -53,6 +54,9 @@ public sealed class Worker(
     private readonly Dictionary<string, (string Sha256, DateTimeOffset At)> _lastContent =
         new(StringComparer.OrdinalIgnoreCase);
 
+    // Folders being rescanned after their watcher lost events; one rescan per folder at a time.
+    private readonly HashSet<string> _rescanning = new(StringComparer.OrdinalIgnoreCase);
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         logger.LogInformation(
@@ -71,22 +75,35 @@ public sealed class Worker(
         networkMonitor.Start();
 
         var interval = TimeSpan.FromSeconds(Math.Max(1, _options.BatchIntervalSeconds));
-        using var timer = new PeriodicTimer(interval);
-        while (await timer.WaitForNextTickAsync(stoppingToken))
-        {
-            try
-            {
-                await FlushAsync(processMonitor, stoppingToken);
-                await ProcessCommandsAsync(stoppingToken);
-                await FindServerIfLostAsync(stoppingToken);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                logger.LogError(ex, "agent cycle failed");
-            }
 
-            WriteStatus();
+        // Commands have their own loop, long-polling the server, so a command is collected the moment
+        // it is issued instead of waiting for the next batch cycle.
+        var commandLoop = RunCommandLoopAsync(interval, stoppingToken);
+
+        using var timer = new PeriodicTimer(interval);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(stoppingToken))
+            {
+                try
+                {
+                    await FlushAsync(processMonitor, stoppingToken);
+                    await FindServerIfLostAsync(stoppingToken);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger.LogError(ex, "agent cycle failed");
+                }
+
+                WriteStatus();
+            }
         }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            // stopping
+        }
+
+        await commandLoop;
 
         foreach (var watcher in _watchers)
         {
@@ -109,18 +126,70 @@ public sealed class Worker(
             var watcher = new FileSystemWatcher(folder)
             {
                 IncludeSubdirectories = true,
-                EnableRaisingEvents = true,
                 NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size,
+                // The largest buffer Windows allows (64 KB, the default is 8 KB): a burst of changes
+                // that outruns it makes Windows drop notifications.
+                InternalBufferSize = 64 * 1024,
             };
             watcher.Created += (_, e) => OnChanged(FileChangeKind.Created, e.FullPath);
             watcher.Changed += (_, e) => OnChanged(FileChangeKind.Modified, e.FullPath);
             watcher.Deleted += (_, e) => OnChanged(FileChangeKind.Deleted, e.FullPath);
-            watcher.Renamed += (_, e) => OnChanged(FileChangeKind.Renamed, e.FullPath);
+            watcher.Renamed += (_, e) => OnRenamed(e.OldFullPath, e.FullPath);
+            watcher.Error += (_, e) => OnWatcherError(watcher, folder, e.GetException());
+            watcher.EnableRaisingEvents = true;
             _watchers.Add(watcher);
         }
     }
 
-    private void OnChanged(FileChangeKind kind, string path)
+    /// <summary>
+    /// The watcher lost events: its buffer overflowed in a burst, or the folder became unreachable.
+    /// Find the files written in the behaviour window by their last-write time and process them as
+    /// if their events had arrived, so neither the backup nor the behaviour model misses them.
+    /// </summary>
+    private void OnWatcherError(FileSystemWatcher watcher, string folder, Exception error)
+    {
+        logger.LogWarning("file watcher on {Folder} lost events ({Reason}); rescanning recent changes",
+            folder, error.Message);
+        lock (_rescanning)
+        {
+            if (!_rescanning.Add(folder))
+            {
+                return; // a rescan of this folder is already running; it will see these changes too
+            }
+        }
+
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                if (!watcher.EnableRaisingEvents && Directory.Exists(folder))
+                {
+                    watcher.EnableRaisingEvents = true;
+                }
+
+                var since = DateTimeOffset.UtcNow - TimeSpan.FromSeconds(BehaviourSequence.Length);
+                foreach (var (path, writtenAt) in MissedChanges.Find(folder, since))
+                {
+                    OnChanged(FileChangeKind.Modified, path, writtenAt, rescan: true);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                logger.LogWarning(ex, "rescan of {Folder} failed", folder);
+            }
+            finally
+            {
+                lock (_rescanning)
+                {
+                    _rescanning.Remove(folder);
+                }
+            }
+        });
+    }
+
+    private void OnChanged(FileChangeKind kind, string path) => OnChanged(kind, path, null, rescan: false);
+
+    private void OnChanged(FileChangeKind kind, string path, DateTimeOffset? writtenAt, bool rescan)
     {
         var now = DateTimeOffset.UtcNow;
         long size = 0;
@@ -129,33 +198,75 @@ public sealed class Worker(
         {
             try
             {
-                var bytes = File.ReadAllBytes(path);
-                var sha = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
-                if (IsDuplicate(path, sha, now))
+                // One streaming pass: hash and per-block entropy, never the whole file in memory.
+                var measured = FileMeasure.Measure(path, BehaviourSequence.HighEntropyThreshold);
+                if (IsDuplicate(path, measured.Sha256, now, rescan))
                 {
                     return;
                 }
 
-                size = bytes.Length;
-                write = Entropy.Blocks(bytes, BehaviourSequence.HighEntropyThreshold);
+                size = measured.Size;
+                write = measured.Write;
                 // Push the current content as a new vault version (write-once; recovery picks an older
                 // clean version). Fire-and-forget so the watcher thread is not blocked.
-                _ = PushVersionAsync(path, bytes, sha, write);
+                _ = PushVersionAsync(path, measured);
             }
-            catch (IOException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                // File locked mid-write; skip this event's content capture.
+                // File locked mid-write or gone; skip this event's content capture.
             }
         }
 
-        _changes.Enqueue(new FileChange(kind, path, now, size, write));
+        // A rescanned write is placed at the second it happened, not the second it was found.
+        _changes.Enqueue(new FileChange(kind, path, writtenAt ?? now, size, write));
     }
 
-    private bool IsDuplicate(string path, string sha256, DateTimeOffset now)
+    /// <summary>
+    /// A file got a new name. Its content is backed up under that name too, so a document saved through
+    /// a temporary file has a version under its own path. If it was rewritten just before, and the
+    /// rename came before the agent could read it, this is also where that write is counted.
+    /// </summary>
+    private void OnRenamed(string oldPath, string path)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var change = new FileChange(FileChangeKind.Renamed, path, now, PreviousPath: oldPath);
+        if (File.Exists(path))
+        {
+            try
+            {
+                var measured = FileMeasure.Measure(path, BehaviourSequence.HighEntropyThreshold);
+                var writtenAt = new DateTimeOffset(File.GetLastWriteTimeUtc(path), TimeSpan.Zero);
+                string? lastRead;
+                lock (_lastContent)
+                {
+                    lastRead = _lastContent.Remove(oldPath, out var last) ? last.Sha256 : null;
+                    _lastContent[path] = (measured.Sha256, now);
+                }
+
+                if (Renames.HidAWrite(measured.Sha256, lastRead, writtenAt, now))
+                {
+                    change = change with { Timestamp = writtenAt, SizeBytes = measured.Size, Write = measured.Write };
+                }
+
+                _ = PushVersionAsync(path, measured, oldPath);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Locked or gone again; the next change to it is seen on its own.
+            }
+        }
+
+        _changes.Enqueue(change);
+    }
+
+    private bool IsDuplicate(string path, string sha256, DateTimeOffset now, bool rescan = false)
     {
         lock (_lastContent)
         {
-            if (_lastContent.TryGetValue(path, out var last) && last.Sha256 == sha256 && now - last.At < DuplicateWindow)
+            // A rescan finds files the watcher may already have reported: unchanged content since the
+            // last time this path was seen is not a new write, however long ago that was.
+            if (_lastContent.TryGetValue(path, out var last) && last.Sha256 == sha256
+                && (rescan || now - last.At < DuplicateWindow))
             {
                 return true;
             }
@@ -173,27 +284,33 @@ public sealed class Worker(
         }
     }
 
-    private async Task PushVersionAsync(string path, byte[] bytes, string sha, WriteProfile write)
+    private async Task PushVersionAsync(string path, FileMeasurement measured, string? previousPath = null)
     {
         var endpointId = backend.AssignedEndpointId > 0 ? backend.AssignedEndpointId : _options.EndpointId;
-        var pushed = await vault.PushVersionAsync(endpointId, path, bytes, CancellationToken.None);
+        // Streams the file to the vault, which refuses it if the bytes no longer hash to what was
+        // measured (the file changed again in between; that change raises its own event).
+        var pushed = await vault.PushVersionAsync(endpointId, path, measured.Sha256, CancellationToken.None);
         if (pushed)
         {
-            _events.Enqueue(new AgentEvent
+            var write = measured.Write;
+            var payload = new Dictionary<string, object?>
             {
-                Type = "file_version",
-                Ts = DateTimeOffset.UtcNow,
-                Payload = new()
-                {
-                    ["path"] = path,
-                    ["sha256"] = sha,
-                    ["size_bytes"] = bytes.Length,
-                    // Lets recovery tell the attacker's encrypted output from a clean version.
-                    ["high_entropy_ratio"] = write.Blocks > 0
-                        ? Math.Round((double)write.HighEntropyBlocks / write.Blocks, 3)
-                        : 0.0,
-                },
-            });
+                ["path"] = path,
+                ["sha256"] = measured.Sha256,
+                ["size_bytes"] = measured.Size,
+                // Lets the server tell the attacker's encrypted output from a clean version.
+                ["high_entropy_ratio"] = write.Blocks > 0
+                    ? Math.Round((double)write.HighEntropyBlocks / write.Blocks, 3)
+                    : 0.0,
+                // Photos and Office documents look random too; a lost format gives their encryption away.
+                ["format"] = measured.Format,
+            };
+            if (previousPath is not null)
+            {
+                payload["previous_path"] = previousPath;
+            }
+
+            _events.Enqueue(new AgentEvent { Type = "file_version", Ts = DateTimeOffset.UtcNow, Payload = payload });
         }
     }
 
@@ -215,12 +332,13 @@ public sealed class Worker(
 
         foreach (var change in changes)
         {
-            batch.Events.Add(new AgentEvent
+            var payload = new Dictionary<string, object?> { ["path"] = change.Path, ["kind"] = change.Kind.ToString() };
+            if (change.PreviousPath is not null)
             {
-                Type = "file",
-                Ts = change.Timestamp,
-                Payload = new() { ["path"] = change.Path, ["kind"] = change.Kind.ToString() },
-            });
+                payload["old_path"] = change.PreviousPath;
+            }
+
+            batch.Events.Add(new AgentEvent { Type = "file", Ts = change.Timestamp, Payload = payload });
         }
 
         foreach (var start in processStarts)
@@ -242,7 +360,8 @@ public sealed class Worker(
         // Sampled every cycle, writes or not, so the window always has a baseline to measure from.
         try
         {
-            _writes.Add(DateTimeOffset.UtcNow, ProcessIo.Snapshot());
+            var server = LocalServer.Pids(ServerUrls());
+            _writes.Add(DateTimeOffset.UtcNow, ProcessIo.Snapshot().Where(p => !server.Contains(p.Pid)));
         }
         catch (Exception ex)
         {
@@ -250,26 +369,29 @@ public sealed class Worker(
         }
 
         // Sent every cycle while any of the last 30 seconds saw writes, so an attack is seen at several
-        // positions in the window as it slides, not only in the batch where it began. It names the
-        // process that wrote the most in that span: the one the backend stops if the score is high.
+        // positions in the window as it slides, not only in the batch where it began.
         _behaviour.Add(changes);
-        var sequence = _behaviour.Snapshot(DateTimeOffset.UtcNow);
+        var now = DateTimeOffset.UtcNow;
+        var sequence = _behaviour.Snapshot(now);
+
+        // The process that wrote the most since the files began to change: the one the backend stops
+        // if it decides this is an attack. Also sent without a sequence, because a burst that is over
+        // in a second is too little for the model but not for the server's encryption rule.
+        if (_behaviour.Writes(now) is { } writes && _writes.Suspect(writes.Since, writes.Bytes) is { } suspect)
+        {
+            batch.Suspect = new SuspectProcessDto
+            {
+                Pid = suspect.Pid,
+                Image = suspect.Image,
+                Path = suspect.Path,
+                StartedAt = suspect.StartedAt,
+                WriteBytes = suspect.WriteBytes,
+            };
+        }
+
         if (sequence is not null)
         {
-            var suspect = _writes.Suspect();
-            batch.Features.Add(new FeatureSample
-            {
-                Kind = "behaviour",
-                Values = sequence,
-                Suspect = suspect is null ? null : new SuspectProcessDto
-                {
-                    Pid = suspect.Pid,
-                    Image = suspect.Image,
-                    Path = suspect.Path,
-                    StartedAt = suspect.StartedAt,
-                    WriteBytes = suspect.WriteBytes,
-                },
-            });
+            batch.Features.Add(new FeatureSample { Kind = "behaviour", Values = sequence, Suspect = batch.Suspect });
         }
 
         // Finished network flows the sensor captured this cycle: one network feature sample each, so
@@ -303,10 +425,63 @@ public sealed class Worker(
         CapturedAt = DateTimeOffset.UtcNow,
     };
 
-    private async Task ProcessCommandsAsync(CancellationToken ct)
+    /// <summary>
+    /// Collects and runs commands until the agent stops. Each call long-polls: the server answers as
+    /// soon as a command is issued, or empty after its wait limit, and the loop asks again at once.
+    /// A failed call (server unreachable or refusing) backs off for one cycle.
+    /// </summary>
+    private async Task RunCommandLoopAsync(TimeSpan backoff, CancellationToken ct)
     {
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                if (!await ProcessCommandsAsync(ct))
+                {
+                    await Task.Delay(backoff, ct);
+                }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "command loop failed");
+                try
+                {
+                    await Task.Delay(backoff, ct);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+            }
+        }
+    }
+
+    /// <summary>One long-poll for commands; false when the server could not be asked.</summary>
+    private async Task<bool> ProcessCommandsAsync(CancellationToken ct)
+    {
+        // Every command is checked against this agent's endpoint id, so learn it first: an agent
+        // that started while the server was away has not been told yet.
+        if (backend.AssignedEndpointId <= 0)
+        {
+            await backend.SendBatchAsync(NewBatch(), ct);
+            if (backend.AssignedEndpointId <= 0)
+            {
+                return false;
+            }
+        }
+
+        var commands = await backend.GetCommandsAsync(wait: true, ct);
+        if (commands is null)
+        {
+            return false;
+        }
+
         var verifier = verification.Verifier;
-        var commands = await backend.GetCommandsAsync(ct);
+        ManagementServer? server = null; // listed once per batch, when the first command is carried out
         foreach (var command in commands)
         {
             if (verifier is null)
@@ -319,7 +494,18 @@ public sealed class Worker(
             try
             {
                 var verified = verifier.Verify(command.SignedPayload, command.Signature);
-                var result = executor.Execute(verified);
+                // A genuine signature is not enough: the command must be for this PC, recent, and
+                // delivered for the first time.
+                var refusal = guard.Admit(verified, backend.AssignedEndpointId, DateTimeOffset.UtcNow);
+                if (refusal is not null)
+                {
+                    logger.LogWarning("command {Id} {Reason}", command.Id, refusal);
+                    await backend.AckAsync(new CommandAck { CommandId = command.Id, Success = false, Result = refusal }, ct);
+                    continue;
+                }
+
+                server ??= ManagementServerHere();
+                var result = executor.Execute(verified, server);
                 await backend.AckAsync(
                     new CommandAck { CommandId = command.Id, Success = result.Success, Result = result.Detail },
                     ct);
@@ -332,11 +518,13 @@ public sealed class Worker(
                     ct);
             }
         }
+
+        return true;
     }
 
     /// <summary>
     /// The server stopped answering: ask the local network where it is now. A home router gives the
-    /// laptop a new address from time to time, which used to mean editing appsettings.json by hand.
+    /// server a new address from time to time, which used to mean editing appsettings.json by hand.
     /// </summary>
     private async Task FindServerIfLostAsync(CancellationToken ct)
     {
@@ -355,7 +543,7 @@ public sealed class Worker(
         var found = await ServerDiscovery.FindAsync(_caFingerprint, TimeSpan.FromSeconds(3), ct);
         if (found is null)
         {
-            _note = "searching the network for the server; is Revenant running on the server laptop?";
+            _note = "searching the network for the server; is Revenant running on the management server?";
             return;
         }
 
@@ -370,6 +558,7 @@ public sealed class Worker(
         logger.LogInformation("found the server at its new address {Address}; reporting there from now on", found.Address);
         backend.Retarget(found.BackendUrl);
         vault.Retarget(found.VaultUrl);
+        networkMonitor.UseServer(found.BackendUrl, found.VaultUrl);
         _note = null;
         try
         {
@@ -381,11 +570,34 @@ public sealed class Worker(
         }
     }
 
+    private string? ConsoleUrl() =>
+        Uri.TryCreate(backend.BaseUrl, UriKind.Absolute, out var api) ? $"http://{api.Host}:{_consolePort}" : null;
+
+    /// <summary>Where the agent reaches the management server now: agent API, vault and console.</summary>
+    private string[] ServerUrls() =>
+        ConsoleUrl() is { } console ? [backend.BaseUrl, vault.BaseUrl, console] : [backend.BaseUrl, vault.BaseUrl];
+
+    /// <summary>
+    /// The management server's processes, if it runs on this PC, so that no command stops it or
+    /// moves its programs aside. When they cannot be listed, commands go ahead unguarded: the server
+    /// is also kept out of the attribution, so it is not named as a suspect in the first place.
+    /// </summary>
+    private ManagementServer ManagementServerHere()
+    {
+        try
+        {
+            return ManagementServer.OnThisPc(ServerUrls());
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning("could not list the management server's processes on this PC: {Reason}", ex.Message);
+            return ManagementServer.None;
+        }
+    }
+
     private void WriteStatus()
     {
-        var consoleUrl = Uri.TryCreate(backend.BaseUrl, UriKind.Absolute, out var api)
-            ? $"http://{api.Host}:{_consolePort}"
-            : null;
+        var consoleUrl = ConsoleUrl();
         try
         {
             AgentStatus.Write(_statusPath, new AgentStatus

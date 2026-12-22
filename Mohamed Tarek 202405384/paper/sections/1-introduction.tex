@@ -1,0 +1,18 @@
+\section{Introduction}
+\label{sec:intro}
+
+Ransomware encrypts a victim's files and demands payment for the key~\cite{t1486}. It commonly also deletes the operating system's own recovery data, such as Windows shadow copies, before the victim notices anything~\cite{t1490}. A defense that keeps its detector, its backups, and its logs on the protected computer therefore keeps them where the attacker can reach them. Once malicious code runs with administrator rights, it can stop the detector, erase the copies, and rewrite the log.
+
+Earlier systems have shown that ransomware can be recognized by what it does to files~\cite{unveil,cryptodrop,shieldfs} and that overwritten data can be kept and given back~\cite{shieldfs,redemption,flashguard}. Most of them place the detector and the saved data in the kernel or the disk of the very machine under attack. That is effective while the protected layer holds, and it is also a single place to defeat.
+
+This paper presents \emph{Revenant}, an intrusion-detection and file-recovery system for Windows built on one rule: \emph{the protected PC has no authority}. A native agent on the PC observes file writes, process activity, and network flows, and sends a copy of every changed file to a separate management server. Only that server classifies, decides, stores the copies, and issues orders. The agent can add file versions to the store but can never list, read, or delete them, and it carries out only commands that carry the server's digital signature.
+
+We implemented Revenant completely (Section~\ref{sec:impl}) and measured it in two ways that are often kept apart. The first is the usual one: classification quality on public datasets. The second decides whether a user keeps their files: the real agent, on a real disk, facing a simulated encryptor and ordinary work. The two disagreed. The learned detector that looked strong on recordings missed most live attacks, and the system around it had faults that no test had caught. We corrected both, measured again, and report both rounds, because the first one taught us more than the second.
+
+\smallskip\noindent\textbf{Contributions.}
+\begin{itemize}
+  \item \textbf{A design that keeps all authority off the endpoint} (Section~\ref{sec:design}): write-only backup, signed and replay-protected commands, one table that separates reversible from irreversible actions, and a hash-chained record of every response step. We state the exact condition under which its recovery returns clean data, which turns out to be a deadline for detection.
+  \item \textbf{A complete implementation} for Windows, with three learned detectors, an encryption rule that compares every file with its previous version, an operator console, and \NTests{} automated tests.
+  \item \textbf{An evaluation that goes beyond the benchmark} (Sections~\ref{sec:method} and~\ref{sec:results}): confidence intervals that respect recordings, five-seed baselines and ablations (variants with one part removed), programs withheld from training, \NRecoveryRuns{} end-to-end response runs, attacks on the system's own security mechanisms, and two rounds of live runs with the real agent.
+  \item \textbf{Negative results, reported as such}: the deployed recurrent detector is beaten by a tree ensemble on the same data; both mistake unfamiliar benign programs for ransomware; and live, the deployed model noticed \LiveOneHits{} of \LiveOneRuns{} attacks, each time after the last file was lost. We also list ten faults that the experiments exposed, and four that only a reading of the code against this paper revealed, all of them corrected (Section~\ref{sec:faults}).
+\end{itemize}

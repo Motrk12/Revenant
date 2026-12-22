@@ -83,7 +83,7 @@ train:
 eval:
 	$(VENV_PY) -m revenant_ml.evaluate
 
-# Build dist/launcher/Revenant.exe: double-click it to run the laptop side natively (no Docker) and
+# Build dist/launcher/Revenant.exe: double-click it to run the management server side natively (no Docker) and
 # open the console. The project path is baked in, so the exe can be copied to the Desktop.
 # See launcher/README.md.
 launcher:

@@ -6,7 +6,7 @@ file) before anything connects. Production uses PostgreSQL.
 
 from collections.abc import Iterator
 
-from sqlalchemy import Engine, create_engine
+from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from revenant_backend.config import get_settings
@@ -26,8 +26,21 @@ def configure(database_url: str, **engine_kwargs) -> Engine:
     if database_url.startswith("sqlite"):
         engine_kwargs.setdefault("connect_args", {"check_same_thread": False})
     _engine = create_engine(database_url, pool_pre_ping=True, **engine_kwargs)
+    if database_url.startswith("sqlite"):
+        event.listen(_engine, "connect", _tune_sqlite)
     _SessionLocal = sessionmaker(bind=_engine, autoflush=False, expire_on_commit=False)
     return _engine
+
+
+def _tune_sqlite(connection, _record) -> None:
+    """Let readers and one writer work at the same time (write-ahead logging).
+
+    Ingesting an attack writes the content of every restore in one transaction. With SQLite's
+    default journal, a transaction that large locks out every reader, the agent's commands long-poll
+    included, until they fail with "database is locked".
+    """
+    connection.execute("PRAGMA journal_mode=WAL")
+    connection.execute("PRAGMA busy_timeout=30000")
 
 
 def _ensure_configured() -> None:

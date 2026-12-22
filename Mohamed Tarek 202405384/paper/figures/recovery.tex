@@ -1,0 +1,14 @@
+\begin{tikzpicture}
+\begin{axis}[paper, width=\columnwidth, height=54mm, xmode=log, ymode=log, xmin=0.8, xmax=700, ymin=0.15, ymax=120,
+  xlabel={Files encrypted (16\,KB each)}, ylabel={Seconds after the report}, xtick={1,8,32,128,512}, xticklabels={1,8,32,128,512},
+  ytick={0.1,1,10,100}, yticklabels={0.1,1,10,100}, minor tick style={draw=none}, legend pos=north west, legend cell align=left]
+  \addplot[cTree, densely dashed, mark=square*, mark size=1.8pt, mark options={solid}, error bars/.cd, y dir=both, y explicit, error bar style={solid, line width=0.5pt}]
+    table[x=files, y=restored, y error plus expr=\thisrow{hi}-\thisrow{restored}, y error minus expr=\thisrow{restored}-\thisrow{lo}] {data/recovery_before.dat};
+  \addlegendentry{all files back, as first built}
+  \addplot[cGRU, mark=*, mark size=1.8pt, error bars/.cd, y dir=both, y explicit, error bar style={line width=0.5pt}]
+    table[x=files, y=restored, y error plus expr=\thisrow{hi}-\thisrow{restored}, y error minus expr=\thisrow{restored}-\thisrow{lo}] {data/recovery_after.dat};
+  \addlegendentry{all files back, corrected}
+  \addplot[cThird, densely dotted, mark=triangle*, mark size=2.2pt, mark options={solid}] table[x=files, y=terminate] {data/recovery_after.dat};
+  \addlegendentry{stop order carried out, corrected}
+\end{axis}
+\end{tikzpicture}

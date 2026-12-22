@@ -1,0 +1,83 @@
+% Revenant -- research paper (IEEE conference format)
+%
+% On Overleaf: New Project > Upload Project > choose the zip. It compiles as it is with pdfLaTeX.
+%
+%   sections/  the text, one file per section
+%   figures/   the drawings (TikZ/pgfplots, so they stay sharp and can be edited here)
+%   data/      the measured points behind the plots
+%   tables/    tables written by experiments/make_paper_data.py from the result files
+%   refs.bib   the references
+%
+\documentclass[conference]{IEEEtran}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{array,booktabs}
+\usepackage{graphicx,xcolor}
+\usepackage{url}
+\usepackage{needspace}
+\usepackage[ruled,vlined,linesnumbered]{algorithm2e}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,decorations.pathreplacing}
+\usepackage{pgfplots}
+\usepgfplotslibrary{groupplots,fillbetween}
+\pgfplotsset{compat=1.17}
+\usepackage[hidelinks]{hyperref}
+
+\input{figures/style}
+\input{tables/numbers} % every measured number used more than once
+
+\hyphenation{Win-dows ran-som-ware end-point}
+
+\begin{document}
+
+\title{Revenant: Ransomware Detection and File Recovery\\with No Authority on the Protected Computer}
+
+% ---------------------------------------------------------------------------
+% FILL IN below, at \author: the second braces of each \person take the part of the mail address before
+% the "@", for example \person{Mohamed Tarek}{mohamed2405384}. The braces of \supervisor{} take the
+% doctor's name. Whatever stays empty is printed as a blank line to write on.
+\newcommand{\blank}[1]{\underline{\hspace{#1}}}
+\newcommand{\mail}[1]{\if\relax\detokenize{#1}\relax\blank{17mm}\else#1\fi @miuegypt.edu.eg}
+\newcommand{\supervisor}[1]{Dr.~\if\relax\detokenize{#1}\relax\blank{26mm}\else#1\fi\ (Supervisor)}
+% ---------------------------------------------------------------------------
+\makeatletter
+\newcommand{\nextrow}{\end{@IEEEauthorhalign}\hfill\mbox{}\par\vspace{1.5mm}\mbox{}\hfill\begin{@IEEEauthorhalign}}
+\makeatother
+\newcommand{\MIU}{Misr International University\\ Cairo, Egypt\\}
+\newcommand{\person}[2]{\IEEEauthorblockN{\makebox[56mm]{#1}}\IEEEauthorblockA{\MIU \mail{#2}}}
+\newcommand{\answer}[2]{\smallskip\noindent\textbf{Answer to #1.} \emph{#2}}
+
+\author{%
+\person{Mohamed Tarek}{}
+\and
+\person{Karim Wael}{}
+\and
+\person{Mohannad Shady}{}
+\nextrow
+\person{Youssef Abdelrahman}{}
+\and
+\person{Hussein Ahmed}{}
+\and
+\person{\supervisor{}}{}}
+
+\maketitle
+
+\input{sections/0-abstract}
+\input{sections/1-introduction}
+\input{sections/2-related}
+\input{sections/3-problem}
+\input{sections/4-design}
+\input{sections/5-implementation}
+\input{sections/6-method}
+\input{sections/7-results}
+\input{sections/7e-faults}
+\input{sections/8-discussion}
+\input{sections/9-conclusion}
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}

@@ -1,7 +1,7 @@
 /** System → Endpoint accounts: sign-ins that show one endpoint its own status page.
  *
  * Only the network admin can see this page, and creating or deleting an account works only from
- * the laptop itself (the backend refuses it from anywhere else). Passwords are stored as scrypt
+ * the management server itself (the backend refuses it from anywhere else). Passwords are stored as scrypt
  * hashes and are never shown again after creation.
  */
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
@@ -67,7 +67,7 @@ export function Accounts({ endpoints, fromHost, tick }: { endpoints: Endpoint[];
     <>
       {!fromHost && (
         <div className="fx-banner-warn" role="note">
-          Endpoint accounts can be created and deleted only on the laptop itself. Open the dashboard there to
+          Endpoint accounts can be created and deleted only on the management server itself. Open the dashboard there to
           change them.
         </div>
       )}

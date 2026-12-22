@@ -39,15 +39,16 @@ public sealed class BehaviourSequence
         public long Ops;
         public double EntropySum;
         public long High;
+        public long Bytes;
     }
 
     public void Add(IEnumerable<FileChange> changes)
     {
         foreach (var change in changes)
         {
-            if (change.Kind is not (FileChangeKind.Created or FileChangeKind.Modified) || change.Write.Blocks == 0)
+            if (change.Kind is FileChangeKind.Deleted || change.Write.Blocks == 0)
             {
-                continue; // renames and deletes write no content; an unreadable file has no blocks
+                continue; // a plain rename or delete writes no content; an unreadable file has no blocks
             }
 
             var second = change.Timestamp.ToUnixTimeSeconds();
@@ -60,7 +61,17 @@ public sealed class BehaviourSequence
             window.Ops += change.Write.Blocks;
             window.EntropySum += change.Write.EntropySum;
             window.High += change.Write.HighEntropyBlocks;
+            window.Bytes += change.SizeBytes;
         }
+    }
+
+    /// <summary>When the writes still inside the window began and how many bytes they were, or null.</summary>
+    public (DateTimeOffset Since, long Bytes)? Writes(DateTimeOffset now)
+    {
+        var recent = _windows.Where(w => w.Key >= now.ToUnixTimeSeconds() - Length).ToList();
+        return recent.Count == 0
+            ? null
+            : (DateTimeOffset.FromUnixTimeSeconds(recent.Min(w => w.Key)), recent.Sum(w => w.Value.Bytes));
     }
 
     /// <summary>

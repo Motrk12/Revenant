@@ -1,6 +1,6 @@
 # infra
 
-Everything needed to run the **management laptop** stack.
+Everything needed to run the **management server** stack.
 
 ## docker compose
 
@@ -46,11 +46,11 @@ client certificate). It must stay off wherever the real mTLS listener is in fron
 
 ### Incident assistant (optional)
 
-Off by default. Ollama runs on the laptop **host**, not in a container, which is why the backend
+Off by default. Ollama runs on the management server **host**, not in a container, which is why the backend
 service carries an `extra_hosts` entry for `host.docker.internal`:
 
 ```bash
-ollama serve &&  ollama pull llama3.1:8b          # on the laptop
+ollama serve &&  ollama pull llama3.1:8b          # on the management server
 REVENANT_LLM_ENABLED=1 make run-backend
 ```
 
@@ -63,12 +63,12 @@ report themselves unavailable, so nothing else in the dashboard breaks.
 `gen-certs/gen-certs.sh` (bash + openssl; on Windows it runs under Git Bash via `.\tasks.ps1
 gen-certs`) creates, under `infra/certs/` (gitignored):
 
-- `ca/` — local certificate authority (P-256). The CA key stays on the laptop.
-- `backend/` — backend server cert. Set `BACKEND_HOSTS` to include the laptop's LAN IP, e.g.
+- `ca/` — local certificate authority (P-256). The CA key stays on the management server.
+- `backend/` — backend server cert. Set `BACKEND_HOSTS` to include the management server's LAN IP, e.g.
   `BACKEND_HOSTS="DNS:localhost,IP:127.0.0.1,IP:192.168.1.20" make gen-certs`.
 - `agent/` — agent client cert (`AGENT_ID`, default `agent-pc01`), a copy of the CA cert, and the
   command-signing **public** key. This folder is what gets copied to the protected PC.
-- `signing/` — Ed25519 command-signing private key. Laptop only, never copied to the PC.
+- `signing/` — Ed25519 command-signing private key. Management server only, never copied to the PC.
 
 Re-running re-issues leaf certs from the existing CA; `FORCE=1` regenerates everything. The
 rotation procedure is documented in Prompt 3.

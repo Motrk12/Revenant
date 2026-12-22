@@ -1,6 +1,6 @@
 # backend
 
-FastAPI service (Python 3.11) that runs on the **management laptop**. It is the sole authority in the
+FastAPI service (Python 3.11) that runs on the **management server**. It is the sole authority in the
 system:
 
 - **API** — agent-facing endpoints (mTLS client certs) for event batches, signed commands and command

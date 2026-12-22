@@ -11,12 +11,13 @@ chained fields.
 import hashlib
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import false, func, select, update
 from sqlalchemy.orm import Session
 
 from revenant_backend.models import Action
 
 GENESIS = ""  # prev_hash of the very first action
+CHAIN_LOCK = 0x5265_7641  # any fixed number: names this lock within the database
 
 
 def _ts_str(ts: datetime) -> str:
@@ -40,6 +41,18 @@ def last_entry_hash(session: Session) -> str:
     return row.entry_hash or GENESIS if row else GENESIS
 
 
+def _lock_chain(session: Session) -> None:
+    """Let one transaction at a time extend the chain, until it commits.
+
+    The new entry's hash covers the one before it. Two transactions that read the same last entry
+    would each link to it, and the log would look tampered with.
+    """
+    if session.get_bind().dialect.name == "postgresql":
+        session.execute(select(func.pg_advisory_xact_lock(CHAIN_LOCK)))
+    else:  # SQLite has one writer at a time: an update takes that role even if it matches no row
+        session.execute(update(Action).where(false()).values(kind=Action.kind))
+
+
 def append_action(
     session: Session,
     *,
@@ -51,6 +64,7 @@ def append_action(
     result: str = "pending",
 ) -> Action:
     """Append a hash-chained action row and return it."""
+    _lock_chain(session)
     ts = datetime.now(UTC)
     prev = last_entry_hash(session)
     content = _canonical(incident_id, kind, target, autonomous, ts, detection_id)

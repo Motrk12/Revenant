@@ -1,0 +1,58 @@
+\textbf{Against the deadline (Fig.~\ref{fig:deadline}).} Section~\ref{sec:recovery} derived that automatic recovery is complete only if the system responds within $W=35$\,s. Sliding the 30-second window over each held-out recording in 5\,s steps, as the agent does, the GRU eventually detects 113 of 119 infections (95\%), but only 97 of them (81.5\%, 95\% CI [73.9, 88.2]) within 35\,s of the first disk write. Cerber is the weak spot, with 4 of 14 in time. All six infections that are never detected were recorded on one SSD with BitLocker encryption. The trees detect 118 of 119 in time, but at some point they also raise a respond-level alarm in 29 of the 30 benign recordings, against 7 of 30 for the GRU. Most of these alarms come in the first 30\,s, while the sequence is still padded with zeros, which neither model saw in training. With full sequences only, the counts are 11 and 2. Requiring six scores of at least 0.95 in a row removes every benign alarm of the trees and still detects all 119 infections, but after a median of 40\,s, later than the deadline. These settings were chosen on the test recordings and need confirmation on new data. The trees are the better detector; without another signal, the deadline stands in their way.
+
+\begin{figure}[t]
+\centering
+\input{figures/deadline}
+\caption{Share of the 119 held-out infections with a score of at least 0.85 by a given time. Band: 95\% bootstrap interval over recordings.}
+\label{fig:deadline}
+\end{figure}
+
+\subsection{RQ3: Response and Recovery, Given a Detection}
+
+\begin{table}[t]
+\caption{Time from reporting an attack on 8~files to each step, in milliseconds (30~runs).}
+\label{tab:latency}
+\centering\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\input{tables/latency}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\input{figures/recovery}
+\caption{Time until every file is back and verified, as first built and as corrected. Medians with minimum and maximum; both axes are logarithmic.}
+\label{fig:recovery}
+\end{figure}
+
+\textbf{The right version, every time.} In \NRecoveryRuns{} attacks with 1 to 512~files of 4\,KB to 4\,MB, \textbf{all \NRestored{} of \NFilesAttacked{} attacked files} ended with exactly the hash they had before the attack, although the attacker's output was always the newest version in the vault. Every one of these restores was checked twice: by the server from the agent's report, which shows that the chosen version arrived, and by us on the disk against the hash from before the attack, which shows that it was the right one. Only the second check can catch a wrong choice (F10 in Section~\ref{sec:faults}).
+
+\textbf{Speed.} For a small attack (Table~\ref{tab:latency}), the order to stop the process is carried out a median of \MsTerminate\,ms after the report, and all files are back after \MsRestored\,ms. Much of that time is spent waiting for the server's next look for new commands, which happens every 500\,ms. Recovery time grows roughly in proportion to the number of files, at \PerFileLo{} to \PerFileHi\,ms per 16\,KB file from 32~files up (Fig.~\ref{fig:recovery}). The stop order grows far less: with 512~files it came after a median of \MsTermBig\,ms, while the server was still recording the batch that reported them. In our first version it took \StopBigFirst\,s, because all commands of one response were committed together, after the last restore had been prepared. Any such system should send it first.
+
+\textbf{Files without an old version.} Files created less than 35\,s before the attack have no version older than the window. The content test of Algorithm~\ref{alg:clean} handled them, with 8 of 8 restored. Files that had never been backed up were correctly reported as unrecoverable (8 of 8), and their encrypted copies were kept. The modes differed as Table~\ref{tab:policy} prescribes: semi-automatic mode restored all files immediately and held the deletion of the encrypted copies for approval, and manual mode did nothing until a person approved, then restored all files and removed the copies.
+
+\begin{figure}[t]
+\centering
+\input{figures/late}
+\caption{Share of files restored automatically when an attack of one file per second is detected only $d$ seconds after it began. Median, minimum, and maximum of three runs, against the $W/d$ that Section~\ref{sec:recovery} predicts.}
+\label{fig:late}
+\end{figure}
+
+\textbf{When detection is late.} To test the deadline itself, we switched the encryption rule off, encrypted one file per second, and let the detection arrive only after $d=10$ to 60\,s. Up to 30\,s every file came back; after that the number stayed at \LateLo{} to \LateHi~files however long the attack had lasted (Fig.~\ref{fig:late}): the 35 that the analysis predicts, or one more, because the server dates a change by the report that names it, which arrives a few seconds after the change. In our first measurement it was \BadClean: \BadLo{} to \BadHi{} of the files listed for repair had been put back in their encrypted form (F10 in Section~\ref{sec:faults}). The other files stay encrypted but are not lost: their clean versions are still in the vault. The console, however, can so far only roll back from the time of a recorded detection, which here comes too late as well; choosing a version by hand is not built yet. With the rule switched on, which responds every five files, \LateRuleIntact{} of \LateRuleFiles{} files came back.
+
+\answer{RQ3}{In a fraction of a second for a small attack, about \PerFileHi\,ms per file for a large one, and completely, provided the detection meets the deadline.}
+
+\subsection{RQ4: The Security Mechanisms Under Attack}
+
+\begin{table}[t]
+\caption{Attempts against the system's own mechanisms, with the PC's certificate and token in the attacker's hands.}
+\label{tab:guards}
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\input{tables/guards}
+\end{table}
+
+Table~\ref{tab:guards} lists what we tried; ``agent'' rows were sent to the compiled agent by a test server with the matching keys. The mechanisms behind G1 and G2 held, and they do not depend on the PC: an attacker with administrator rights can make the agent ignore commands or kill it, but can neither forge one that another agent accepts nor touch a stored version. Two gaps remain, and we report them because a list of passed tests alone would mislead. Cutting off the end of the audit log goes unnoticed, and the store accepts a version under another PC's number.
+
+\answer{RQ4}{Yes for stored versions and commands; not fully for the audit log and for what may be added to the store.}
+
+\input{sections/7d-live}

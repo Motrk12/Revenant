@@ -1,0 +1,23 @@
+{
+  "created_at": "2026-10-05T10:54:46+00:00",
+  "kind": "static",
+  "version": "20261005T105446Z",
+  "classes": [
+    "benign",
+    "malware",
+    "ransomware"
+  ],
+  "benign_class": "benign",
+  "input_name": "input",
+  "input_shape": [
+    null,
+    2568
+  ],
+  "output_name": "probabilities",
+  "n_train": 418140,
+  "n_test": 270537,
+  "synthetic": false,
+  "dataset": "EMBER2024 (PE, feature version 3 / thrember)",
+  "temporal_split": "train = first 52 weeks, test = last 12 weeks (dataset default)",
+  "preprocessing": "thrember PEFeatureExtractor.process_raw_features on the raw record"
+}

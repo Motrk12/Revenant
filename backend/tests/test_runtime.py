@@ -2,6 +2,7 @@
 
 import asyncio
 
+from revenant_backend.models import RuntimeSetting
 from revenant_backend.services.runtime import Runtime, UpdateHub
 
 
@@ -10,6 +11,25 @@ def test_mode_defaults_and_switch():
     assert runtime.mode == "autonomous"
     runtime.set_mode("manual")
     assert runtime.mode == "manual"
+
+
+def test_a_mode_switch_reaches_the_other_process(client, session):
+    """The console and the agent API are two processes, each with its own Runtime; what they share
+    is the database. The agent API used to stay autonomous whatever the operator chose."""
+    agent_api = Runtime()
+    assert agent_api.load_mode(session) == "autonomous"
+
+    assert client.post("/api/v1/mode", json={"mode": "manual"}).json() == {"mode": "manual"}
+
+    assert agent_api.load_mode(session) == "manual"
+    assert Runtime().load_mode(session) == "manual"  # and it survives a restart
+    assert client.get("/api/v1/mode").json() == {"mode": "manual"}
+
+
+def test_an_unreadable_saved_mode_is_the_most_cautious_one(session):
+    session.merge(RuntimeSetting(key="mode", value="automatic"))
+    session.flush()
+    assert Runtime().load_mode(session) == "manual"
 
 
 def test_hub_fans_out_to_subscribers():

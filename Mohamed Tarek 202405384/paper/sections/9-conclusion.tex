@@ -1,0 +1,14 @@
+\section{Conclusion and Future Work}
+\label{sec:conclusion}
+
+We built and measured Revenant, a Windows ransomware detection and recovery system in which the protected PC can only report, add backup versions, and obey signed commands. The response half of the design holds up. Given a detection, a verified order to stop the attacking process was carried out a median of \MsTerminate\,ms after the report of a small attack and \MsTermBig\,ms after one on 512~files, \NRestored{} of \NFilesAttacked{} attacked files returned to their exact earlier content, and altered, replayed, and misdirected commands were refused. The detection half needed our second look. A model that was strong on held-out recordings was beaten by a tree ensemble on the same data, flagged benign programs it had not been trained on, and on a live disk reacted after the files were already encrypted or not at all. What repaired this was not a better model but a better question, one that a server holding every file's earlier version can ask cheaply.
+
+The next steps follow from the measurements: an initial copy of every protected file; a learned model whose features compare each file with its previous version, trained on recordings made by our own agent during ordinary use; naming the writing process from the operating system's event trace instead of from counters; upload tokens bound to one PC; and a live test against encryption patterns chosen by someone other than us. Our broader advice to others who build such systems is to run the whole thing, under attack, early. Every fault in Table~\ref{tab:faults} had passed our tests.
+
+\section*{Ethics and Reproducibility}
+No malware was obtained, created, or executed. The attack simulator overwrites only disposable files in its own sandbox folder, which it enforces itself. All datasets are public. The scripts, the raw results of both rounds, and the program that turns them into the tables and plots of this paper are in the project repository under \texttt{paper/experiments}.
+
+% If your course or venue requires it, disclose the use of AI tools here, for example:
+% \section*{Acknowledgment}
+% The authors used an AI assistant (Claude) for writing code, running experiments, editing, and
+% typesetting, and reviewed all of the content.

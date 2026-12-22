@@ -171,8 +171,8 @@
       <section>
         <h2><span class="n">03</span>Design principles</h2>
         <ol>
-          <li><b>The laptop is the sole authority.</b> It runs the AI, keeps the backups and issues every command; the PC only reports and obeys.</li>
-          <li><b>Every connection is mutual TLS</b>, and every command is Ed25519-signed by the laptop and verified by the agent.</li>
+          <li><b>The management server is the sole authority.</b> It runs the AI, keeps the backups and issues every command; the PC only reports and obeys.</li>
+          <li><b>Every connection is mutual TLS</b>, and every command is Ed25519-signed by the management server and verified by the agent.</li>
           <li><b>One rule for autonomy:</b> reversible actions happen at once; irreversible deletion can wait for a human.</li>
           <li><b>Critical system processes are never auto-terminated</b>, and commands are rate-limited per endpoint.</li>
           <li><b>Harmless simulators only</b>, inside an offline VM. No real malware was used.</li>
@@ -194,7 +194,7 @@
           <tr><td><b>behaviour</b></td><td>RanSAP storage-write traces [2]; 13.4k / 1.7k sequences</td><td>GRU [6] over 30 one-second windows</td><td>Is something encrypting files now?</td></tr>
           <tr><td><b>network</b></td><td>CIC-IDS2017, corrected [3, 4]; 313k test flows</td><td>LightGBM</td><td>Is this traffic an intrusion?</td></tr>
         </table>
-        <p>All three are exported to ONNX and served on the laptop's CPU. A threat score of 1 − P(benign) falls into three bands: below <b>0.50</b> log only, <b>0.50–0.85</b> alert, <b>0.85</b> and above respond. Every test set was recorded after its training set.</p>
+        <p>All three are exported to ONNX and served on the management server's CPU. A threat score of 1 − P(benign) falls into three bands: below <b>0.50</b> log only, <b>0.50–0.85</b> alert, <b>0.85</b> and above respond. Every test set was recorded after its training set.</p>
       </section>
     </div>
 
@@ -225,9 +225,9 @@
             </g>
             <text x="28" y="496" font-size="23" fill="#5A6370">reports and obeys, decides nothing</text>
 
-            <!-- laptop -->
+            <!-- management server -->
             <rect x="602" y="30" width="396" height="560" rx="10" fill="#FFFFFF" stroke="#0E1217" stroke-width="4"/>
-            <text x="628" y="84" font-family="JetBrains Mono, monospace" font-weight="700" font-size="29" letter-spacing="2">LAPTOP</text>
+            <text x="628" y="84" font-family="JetBrains Mono, monospace" font-weight="700" font-size="29" letter-spacing="1">MANAGEMENT SERVER</text>
             <text x="628" y="122" font-size="27" fill="#5A6370">the sole authority</text>
             <g font-size="27" fill="#0E1217">
               <rect x="624" y="150" width="352" height="54" rx="6" fill="#F3F5F7"/><text x="642" y="186">FastAPI backend</text>
@@ -259,7 +259,7 @@
             <line x1="800" y1="640" x2="800" y2="594" stroke="#0E1217" stroke-width="4" marker-end="url(#ah)"/>
           </svg>
         </div>
-        <p class="cap"><b>Fig. 1</b> Two machines on one home router. Telemetry and file versions flow to the laptop; only signed commands flow back. The PC's vault credential can add, but never take back.</p>
+        <p class="cap"><b>Fig. 1</b> Two machines on one home router. Telemetry and file versions flow to the management server; only signed commands flow back. The PC's vault credential can add, but never take back.</p>
         <div class="fig shot" style="margin-top: 5mm"><img src="img/security.png" alt="Console Security panel: Mutual TLS enforced, command signing key loaded (Ed25519)" /></div>
         <p class="cap"><b>Fig. 2</b> The real operator console with the Windows VM agent connected: mutual TLS enforced and the Ed25519 signing key loaded.</p>
       </section>
@@ -366,7 +366,7 @@
             </g>
           </svg>
         </div>
-        <p class="cap"><b>Fig. 5</b> Latency over ten runs: line from min to max, dot at the median (n = 100, 180, 180, 10). One laptop over loopback, so delivery is a lower bound.</p>
+        <p class="cap"><b>Fig. 5</b> Latency over ten runs: line from min to max, dot at the median (n = 100, 180, 180, 10). One computer over loopback, so delivery is a lower bound.</p>
         <p><b>80 / 80</b> files came back byte-identical and hash-verified, and the audit chain verified across all <b>110</b> entries.</p>
         <div class="box" style="margin-top: 5mm">
           <div class="t">Guardrails: between a score and an action</div>
@@ -393,7 +393,7 @@
     <section>
       <h2><span class="n">09</span>Limitations</h2>
       <ul style="font-size: 21pt">
-        <li>Timing runs used one laptop over loopback; the two-machine run over the router is the one to quote.</li>
+        <li>Timing runs used one computer over loopback; the two-machine run over the router is the one to quote.</li>
         <li>The detection is real (a recorded ransomware write sequence); the attack itself is a sandboxed simulator.</li>
         <li>Ten incidents give a median, not a tail. One endpoint, no cross-endpoint correlation.</li>
         <li>Static FPR 0.018 (about 1 benign file in 57) is why the system acts on bands and guardrails, never on any positive.</li>

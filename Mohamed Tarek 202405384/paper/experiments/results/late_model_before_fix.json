@@ -1,0 +1,98 @@
+{
+  "note": "Late-detection runs (rule off, one file per second) before the fix; superseded by late_model.json.",
+  "statuses": [
+    "restored"
+  ],
+  "runs": {
+    "late-10-0": {
+      "listed": 10,
+      "to_encrypted_copy": 0,
+      "restored_clean": 10
+    },
+    "late-10-1": {
+      "listed": 10,
+      "to_encrypted_copy": 0,
+      "restored_clean": 10
+    },
+    "late-10-2": {
+      "listed": 10,
+      "to_encrypted_copy": 0,
+      "restored_clean": 10
+    },
+    "late-20-0": {
+      "listed": 20,
+      "to_encrypted_copy": 0,
+      "restored_clean": 20
+    },
+    "late-20-1": {
+      "listed": 20,
+      "to_encrypted_copy": 0,
+      "restored_clean": 20
+    },
+    "late-20-2": {
+      "listed": 20,
+      "to_encrypted_copy": 0,
+      "restored_clean": 20
+    },
+    "late-30-0": {
+      "listed": 30,
+      "to_encrypted_copy": 0,
+      "restored_clean": 30
+    },
+    "late-30-1": {
+      "listed": 30,
+      "to_encrypted_copy": 0,
+      "restored_clean": 30
+    },
+    "late-30-2": {
+      "listed": 30,
+      "to_encrypted_copy": 0,
+      "restored_clean": 30
+    },
+    "late-40-0": {
+      "listed": 36,
+      "to_encrypted_copy": 2,
+      "restored_clean": 34
+    },
+    "late-40-1": {
+      "listed": 36,
+      "to_encrypted_copy": 3,
+      "restored_clean": 33
+    },
+    "late-40-2": {
+      "listed": 36,
+      "to_encrypted_copy": 3,
+      "restored_clean": 33
+    },
+    "late-50-0": {
+      "listed": 36,
+      "to_encrypted_copy": 2,
+      "restored_clean": 34
+    },
+    "late-50-1": {
+      "listed": 36,
+      "to_encrypted_copy": 2,
+      "restored_clean": 34
+    },
+    "late-50-2": {
+      "listed": 36,
+      "to_encrypted_copy": 2,
+      "restored_clean": 34
+    },
+    "late-60-0": {
+      "listed": 40,
+      "to_encrypted_copy": 6,
+      "restored_clean": 34
+    },
+    "late-60-1": {
+      "listed": 36,
+      "to_encrypted_copy": 2,
+      "restored_clean": 34
+    },
+    "late-60-2": {
+      "listed": 40,
+      "to_encrypted_copy": 6,
+      "restored_clean": 34
+    }
+  }
+}

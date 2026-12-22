@@ -1,7 +1,7 @@
 // Presentational timeline of an incident: the ordered detect -> contain -> clean -> recover steps,
 // the files being recovered, and each audit action with its result.
 
-import type { IncidentDetail } from '../api'
+import { isWithdrawn, NOT_NEEDED, ONLY_COPY, type IncidentDetail } from '../api'
 import { StatusBadge } from './StatusBadge'
 
 const STEP_LABEL: Record<string, string> = {
@@ -11,7 +11,9 @@ const STEP_LABEL: Record<string, string> = {
   delete: 'Deleted malicious file',
   restore: 'Restored file',
   start_recovery: 'Started recovery',
+  approve: 'Approved by an operator',
   skip_terminate_critical: 'Critical process — not terminated (alerted)',
+  skip_quarantine_interpreter: 'Interpreter kept — process stopped, program file not moved',
 }
 
 export function IncidentTimeline({ incident }: { incident: IncidentDetail }) {
@@ -32,10 +34,10 @@ export function IncidentTimeline({ incident }: { incident: IncidentDetail }) {
         <ol className="timeline">
           {incident.actions.map((a) => (
             <li key={a.id} data-testid="timeline-step">
-              <span className="step-kind">{STEP_LABEL[a.kind] ?? a.kind}</span>
+              <span className="step-kind">{a.result === NOT_NEEDED ? 'Kept restored file' : a.result === ONLY_COPY ? 'Kept the only copy' : (STEP_LABEL[a.kind] ?? a.kind)}</span>
               {a.target && <code>{a.target}</code>}
               <StatusBadge value={a.result} />
-              <span className="muted">{a.autonomous ? 'autonomous' : 'approved'}</span>
+              <span className="muted">{a.autonomous ? 'autonomous' : isWithdrawn(a.result) ? 'no approval needed' : 'approved'}</span>
             </li>
           ))}
         </ol>

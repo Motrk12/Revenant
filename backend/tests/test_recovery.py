@@ -1,5 +1,7 @@
 """Recovery: last-known-clean selection, restore orchestration, and hash verification."""
 
+import base64
+import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -11,6 +13,12 @@ from revenant_vault.store import VersionStore, sha256_hex
 from revenant_backend.models import Command, Endpoint, Incident, RecoveryFile
 from revenant_backend.services import recovery
 from revenant_backend.vault_client import VaultClient
+
+
+def signed_args(command):
+    """What the agent executes: the arguments inside the signed payload."""
+    return json.loads(base64.b64decode(command.signed_payload))["args"]
+
 
 A = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
 
@@ -37,6 +45,36 @@ def test_skips_encrypted_hash_even_if_newest_before_attack():
     ]
     chosen = recovery.select_clean_version(versions, attack_started_at=A, encrypted_sha256="enc")
     assert chosen["version"] == 1
+
+
+def test_a_new_file_is_never_restored_to_the_empty_moment_of_its_creation():
+    """Windows reports a new file before its program wrote to it, so its first version is empty."""
+    versions = [_v(1, sha256_hex(b""), A - timedelta(seconds=2)), _v(2, "enc", A)]
+    chosen = recovery.select_clean_version(
+        versions, A, evidence_from=A - timedelta(seconds=35), suspect_hashes=frozenset({"enc"})
+    )
+    assert chosen is None
+    # A file that was already empty before the attack is rightly restored to that.
+    versions[0]["ts"] = (A - timedelta(days=1)).isoformat()
+    chosen = recovery.select_clean_version(versions, A, evidence_from=A - timedelta(seconds=35))
+    assert chosen["version"] == 1
+
+
+def test_the_attackers_output_is_not_clean_for_being_older_than_the_window():
+    """The vault dates the encrypted copy when the PC sent it, the server when the PC's report came,
+    a few seconds later: a file encrypted just before the window is listed by an incident whose
+    window it falls outside. Seen with a second incident 35 s into a slow attack."""
+    window = A - timedelta(seconds=35)
+    versions = [
+        _v(1, "clean", A - timedelta(minutes=2)),
+        _v(2, "enc", window - timedelta(seconds=1)),  # pushed 1 s before the window began
+    ]
+    chosen = recovery.select_clean_version(
+        versions, A, evidence_from=window, suspect_hashes=frozenset({"enc"})
+    )
+    assert chosen["version"] == 1
+    # Without that knowledge the newest version before the window is still the choice.
+    assert recovery.select_clean_version(versions, A, evidence_from=window)["version"] == 2
 
 
 def test_no_clean_version_returns_none():
@@ -90,8 +128,7 @@ def test_run_recovery_issues_restore_with_clean_bytes(session, signer, vault):
 
     command = session.get(Command, record.command_id)
     assert command.kind == "restore" and command.target == path
-    import base64
-    assert base64.b64decode(command.args["content_base64"]) == clean
+    assert base64.b64decode(signed_args(command)["content_base64"]) == clean
 
 
 def test_verify_restore_marks_restored_or_mismatch(session, signer, vault):
@@ -148,7 +185,7 @@ def test_no_clean_version_marks_file(session, signer, vault):
     assert record.status == "no_clean_version" and record.command_id is None
 
 
-# ---- operator restore from the laptop ----
+# ---- operator restore from the management server ----
 def _seed_alert(session, paths):
     from revenant_backend.models import Alert, Detection, Event
 
@@ -168,7 +205,7 @@ def _seed_alert(session, paths):
     return ep, alert
 
 
-def test_operator_restore_rolls_back_from_the_laptop(app, client, session, vault):
+def test_operator_restore_rolls_back_from_the_server(app, client, session, vault):
     import base64
     import sqlite3
 
@@ -194,7 +231,7 @@ def test_operator_restore_rolls_back_from_the_laptop(app, client, session, vault
     assert body["files"] == 2 and body["restoring"] == 1 and body["no_clean_version"] == 1
     restore = session.scalars(select(Command).where(Command.kind == "restore")).one()
     assert restore.target == old
-    assert base64.b64decode(restore.args["content_base64"]) == b"the clean document"
+    assert base64.b64decode(signed_args(restore)["content_base64"]) == b"the clean document"
     incident = session.get(Incident, body["incident_id"])
     assert incident.title == "operator restore on PC-01"
     assert [a.kind for a in session.scalars(select(Action))] == ["operator_restore"]

@@ -31,6 +31,22 @@ describe('IncidentTimeline', () => {
     expect(steps[3]).toHaveTextContent('Started recovery')
   })
 
+  it('does not claim a restored file was deleted or approved', () => {
+    const kept = { id: 5, kind: 'delete', target: 'C:/a.txt', result: 'not_needed_restored', autonomous: false, ts: 't5' }
+    render(<IncidentTimeline incident={{ ...incident, actions: [kept] }} />)
+    const step = screen.getByTestId('timeline-step')
+    expect(step).toHaveTextContent('Kept restored file')
+    expect(step).not.toHaveTextContent(/Deleted|approved/)
+  })
+
+  it('says when a file was kept because it is the only copy', () => {
+    const kept = { id: 6, kind: 'delete', target: 'C:/a.txt.locked', result: 'kept_only_copy', autonomous: false, ts: 't6' }
+    render(<IncidentTimeline incident={{ ...incident, actions: [kept] }} />)
+    const step = screen.getByTestId('timeline-step')
+    expect(step).toHaveTextContent('Kept the only copy')
+    expect(step).not.toHaveTextContent(/Deleted|approved/)
+  })
+
   it('shows the incident title and recovery progress', () => {
     render(<IncidentTimeline incident={incident} />)
     expect(screen.getByText(/ransomware on PC-01/)).toBeInTheDocument()

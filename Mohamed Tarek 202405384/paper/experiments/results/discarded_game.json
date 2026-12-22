@@ -1,0 +1,13 @@
+{
+  "note": "Live attack series of 18 December 2026, discarded and repeated because a computer game was running. Stop orders were verified and acknowledged by the agent in dry-run mode, never executed.",
+  "stop_orders": 41,
+  "named_the_simulator": 31,
+  "named_another_program": 10,
+  "by_program": {
+    "claude.exe": 2,
+    "python.exe": 31,
+    "brave.exe": 4,
+    "steam.exe": 2,
+    "cod.exe": 2
+  }
+}

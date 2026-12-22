@@ -1,0 +1,27 @@
+\begin{tabular}{@{}lrcccccccc@{}}
+\toprule
+ & & \multicolumn{3}{c}{Round 1: learned model only} & \multicolumn{5}{c}{Round 2: with the encryption rule} \\ \cmidrule(lr){3-5}\cmidrule(l){6-10}
+Workload & Duration & Highest & Responded & After & Responded & Raised by & After & Files lost & Files restored / \\
+ & (s) & score & & (s) & & & (s) & by then & orders to delete \\
+\midrule
+Attack, 4\,KB files & 24 & 0.14--0.23 & 0 of 3 & -- & 3 of 3 & rule & 4.5--6.8 & 38--56 & 200 of 200 / 18 \\
+\dots 40\,KB & 24 & 0.62--0.67 & 0 of 3 & -- & 3 of 3 & rule & 3.0--6.5 & 25--54 & 200 of 200 / 18 \\
+\dots 250\,KB & 24 & 0.84--0.86 & 2 of 3 & 32 & 3 of 3 & rule & 3.5--5.4 & 29--45 & 200 of 200 / 18 \\
+\dots 1\,MB & 25 & 0.89 & 3 of 3 & 32 & 3 of 3 & rule & 2.7--6.3 & 22--52 & 200 of 200 / 18 \\
+\dots 40\,KB, copy and delete & 24 & 0.68 & 0 of 3 & -- & 3 of 3 & rule & 4.3--6.3 & 35--52 & 200 of 200 / 18 \\
+\dots 40\,KB, 900 files & 110 & 0.67--0.68 & 0 of 3 & -- & 3 of 3 & rule & 2.7--5.1 & 23--43 & 900 of 900 / 36 \\
+\dots 40\,KB, full speed & 0.2 & not scored & 0 of 3 & -- & 3 of 3 & rule & 2.3--3.8 & 200 & 200 of 200 / 20 \\
+\dots 250\,KB, full speed & 0.2 & not scored & 0 of 3 & -- & 3 of 3 & rule & 2.7--4.2 & 200 & 200 of 200 / 20 \\
+\dots 40\,KB, Word documents & 24 & 0.67 & 0 of 3 & -- & 3 of 3 & rule & 1.1--6.0 & 10--50 & 200 of 200 / 18 \\
+\midrule
+Edit one document & 60 & not scored & 0 of 3 & -- & 0 of 3 & -- & -- &  & -- \\
+Unpack 200 small files & 0.3 & not scored & 0 of 3 & -- & 0 of 3 & -- & -- &  & -- \\
+Copy 60 photos, one a second & 60 & 0.87--0.88 & 3 of 3 & 67--70 & 3 of 3 & model & 70.7 &  & 24 / 0 \\
+Copy 60 photos at once & 0.4 & not scored & 0 of 3 & -- & 0 of 3 & -- & -- &  & -- \\
+Build output, 1,200 files & 62 & 0.81 & 0 of 3 & -- & 0 of 3 & -- & -- &  & -- \\
+Write 200 text documents & 24--25 & 0.96--0.97 & 3 of 3 & 7--10 & 3 of 3 & model & 8.7--8.8 &  & 73 / 0 \\
+Save 60 text documents & 30 & not scored & 0 of 3 & -- & 3 of 3 & model & 25.8--26.0 &  & 60 / 18 \\
+Save 60 Word documents & 31 & not scored & 0 of 3 & -- & 0 of 3 & -- & -- &  & -- \\
+Compress 200 documents & 27 & 0.56--0.60 & 0 of 3 & -- & 3 of 3 & rule & 7.3--7.5 &  & 38 / 0 \\
+\bottomrule
+\end{tabular}

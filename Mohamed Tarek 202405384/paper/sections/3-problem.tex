@@ -1,0 +1,17 @@
+\section{Problem and Threat Model}
+\label{sec:problem}
+
+\textbf{Problem.} A user's files $F$ live in protected folders on a Windows PC. At an unknown time $a$, malicious code starts to rewrite them. A defense should (i) notice, (ii) stop the process responsible, (iii) return every $f \in F$ to the content it had just before $a$, and (iv) leave a record of what it did that can be checked afterwards. It must do so while assuming that, from $a$ onward, the attacker may control the PC itself.
+
+\textbf{Attacker.} The attacker runs code on the protected PC, possibly with administrator rights. They can stop or imitate the agent, read every secret stored on the PC (the agent's private key and its backup token), and send any message the agent could send. They can also listen to and alter the traffic between the agent, the server, and the vault. They cannot compromise the management server, break standard cryptography, or physically reach the server. The one-time enrollment of a PC and the operator's console use plain HTTP in the current build, so we also assume that nobody tampers with the network at those moments.
+
+\textbf{Goals.}
+\begin{description}
+  \item[G1] File versions stored before the compromise can be neither altered nor deleted from the PC.
+  \item[G2] No one but the server can make an agent act; altered, replayed, or misdirected commands are refused.
+  \item[G3] The content sent back is exactly the version chosen by the server, and the hash of what the agent finds on the disk afterwards is checked against it.
+  \item[G4] Every response step and every approval is recorded, and later edits to the record are detectable.
+  \item[G5] The response does not itself become the damage: critical system processes are never stopped automatically, commands other than restores are rate-limited, and an operator can demand approval for irreversible steps.
+\end{description}
+
+\textbf{Not covered.} We do not try to prevent the initial infection, data theft, or an attacker who silences the agent before acting: detection then fails, although G1 still holds. A denial of service against the store (filling it with useless versions) is possible with the agent's own token and is discussed in Section~\ref{sec:limits}.

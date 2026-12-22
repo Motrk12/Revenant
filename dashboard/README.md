@@ -1,7 +1,7 @@
 # dashboard
 
-React + TypeScript (Vite) operator dashboard that runs on the **management laptop**. Charts use
-Recharts. It is **web-based**: open it by typing the laptop's IP in a browser — no installed client.
+React + TypeScript (Vite) operator dashboard that runs on the **management server**. Charts use
+Recharts. It is **web-based**: open it by typing the management server's IP in a browser — no installed client.
 
 ## Views
 
@@ -23,9 +23,9 @@ Two ways to reach it from any device on the home network:
 
 - **Served by the backend (single port).** Build the dashboard (`npm run build`) so `dashboard/dist`
   exists, then run the backend bound to the LAN — it serves the console at `/` and the API under
-  `/api`. Open `http://<laptop-ip>:8000/`.
+  `/api`. Open `http://<server-ip>:8000/`.
 - **Vite preview/dev (separate port).** `npm run preview` (or `npm run dev`) binds `0.0.0.0` and
-  proxies `/api`, `/ws` and `/health` to the backend. Open `http://<laptop-ip>:4173/` (preview) or
+  proxies `/api`, `/ws` and `/health` to the backend. Open `http://<server-ip>:4173/` (preview) or
   `:5173/` (dev).
 
 If `REVENANT_OPERATOR_TOKEN` is set on the backend, paste it once: the client stores it in
@@ -35,7 +35,7 @@ If `REVENANT_OPERATOR_TOKEN` is set on the backend, paste it once: the client st
 
 ```bash
 npm ci
-npm run dev        # http://<laptop-ip>:5173 (API proxied to :8000)
+npm run dev        # http://<server-ip>:5173 (API proxied to :8000)
 npm run build      # type-check + production build into dist/
 npm test           # vitest component tests (incident timeline, approve flow)
 ```

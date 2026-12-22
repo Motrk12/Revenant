@@ -1,4 +1,4 @@
-# Laptop stack: backend + postgres + vault.
+# Management server stack: backend + postgres + vault.
 # Secrets come from infra/.env (gitignored; `make setup` / `.\tasks.ps1 setup` creates it).
 # Ports are bound to 127.0.0.1 only until the mTLS listener for the agent lands (Prompt 3).
 name: revenant
@@ -40,7 +40,7 @@ services:
       # elsewhere or off. Defaults to off; the end-to-end scenario is the one thing that needs it
       # (see `make e2e`). MUST stay off wherever the real mTLS listener is in front.
       REVENANT_DEV_TRUST_CN_HEADER: ${REVENANT_DEV_TRUST_CN_HEADER:-0}
-      # Incident assistant (optional, off by default). Ollama runs on the laptop host, not in a
+      # Incident assistant (optional, off by default). Ollama runs on the management server host, not in a
       # container, so the default URL reaches the host through the extra_hosts entry below. The
       # assistant can only produce text: it has no tools and its output never gates a decision.
       REVENANT_LLM_ENABLED: ${REVENANT_LLM_ENABLED:-0}
@@ -53,7 +53,7 @@ services:
       REVENANT_TLS_KEY_PATH: /app/certs/backend/backend.key
       REVENANT_CA_CERT_PATH: /app/certs/ca/ca.crt
     extra_hosts:
-      # Lets the container reach Ollama on the laptop. Docker Desktop provides this name already;
+      # Lets the container reach Ollama on the management server. Docker Desktop provides this name already;
       # on Linux, host-gateway is what makes it resolve.
       - "host.docker.internal:host-gateway"
     # gen-certs writes the signing key 0600 (umask 077), so the container has to run as its owner to
@@ -63,7 +63,7 @@ services:
     user: "${REVENANT_UID:-999}:${REVENANT_GID:-999}"
     volumes:
       - ../ml/artifacts:/app/artifacts:ro
-      # The CA key and the signing private key live here; the laptop is the only machine that ever
+      # The CA key and the signing private key live here; the management server is the only machine that ever
       # sees them, and the container only needs to read them.
       - ../infra/certs:/app/certs:ro
     ports:
@@ -82,7 +82,7 @@ services:
   vault:
     build: ../vault
     environment:
-      # Two roles, two tokens. The agent (PC) token may only push; the backend (laptop) token may
+      # Two roles, two tokens. The agent (PC) token may only push; the backend (management server) token may
       # list, read for restore and delete. This split is what makes the vault write-only for the PC.
       REVENANT_VAULT_AGENT_TOKEN: ${VAULT_AGENT_TOKEN:?VAULT_AGENT_TOKEN is not set - run setup to create infra/.env}
       REVENANT_VAULT_BACKEND_TOKEN: ${VAULT_BACKEND_TOKEN:?VAULT_BACKEND_TOKEN is not set - run setup to create infra/.env}

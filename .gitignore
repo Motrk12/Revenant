@@ -18,11 +18,20 @@ __pycache__/
 build/
 dist/
 
-# --- ML: datasets and training/eval outputs are not committed (regenerate with make train/eval) ---
+# --- ML: the datasets and the held-out test sets are not committed (see ml/DATASETS.md) ---
+# The trained models are: the backend needs only model.onnx + model_card.json per kind.
 ml/data/
-ml/artifacts/
 ml/runs/
-ml/reports/
+ml/artifacts/*
+!ml/artifacts/*/
+ml/artifacts/*/*
+!ml/artifacts/*/model.onnx
+!ml/artifacts/*/model_card.json
+
+# --- Google Drive for desktop sync files ---
+.tmp.driveupload/
+.tmp.drivedownload/
+desktop.ini
 
 # --- Folder copies / upload bundles (e.g. ml.zip made for the Colab notebook) ---
 *.zip

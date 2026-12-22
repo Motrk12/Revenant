@@ -38,6 +38,24 @@ public static class ProcessIdentity
         return null;
     }
 
+    /// <summary>
+    /// Programs that run other programs' code. A script attacker, such as the ransomware simulator,
+    /// runs as python.exe, so quarantining its program would move the interpreter itself and break
+    /// every Python program on the PC, the management server too when it shares the machine (which
+    /// happened on 18 December 2026). The process is still stopped; only the file stays. Kept in step
+    /// with script_hosts in the backend's config.py, which no longer asks for such a quarantine.
+    /// </summary>
+    public static readonly IReadOnlySet<string> ScriptHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "python.exe", "pythonw.exe", "py.exe", "pyw.exe", "node.exe", "powershell.exe", "pwsh.exe",
+        "cmd.exe", "wscript.exe", "cscript.exe", "mshta.exe", "java.exe", "javaw.exe", "dotnet.exe",
+        "ruby.exe", "perl.exe", "php.exe", "bash.exe", "wsl.exe",
+    };
+
+    /// <summary>True when <paramref name="path"/> names an interpreter (see <see cref="ScriptHosts"/>). Windows paths, on any OS.</summary>
+    public static bool IsScriptHost(string path) =>
+        ScriptHosts.Contains(path.Trim().Split('\\', '/')[^1]);
+
     /// <summary>True for a file in the Windows folder: never moved to quarantine (an interpreter such as powershell.exe).</summary>
     public static bool IsSystemFile(string path, string windowsDirectory) => IsUnderAny(path, [windowsDirectory]);
 

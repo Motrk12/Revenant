@@ -1,8 +1,10 @@
 """Event-batch ingestion: persist events, mirror file-version metadata, classify, then respond.
 
 Every batch is run through the inference host; each feature sample becomes a detection with a
-and threat score, which is then handed to the control unit (services/control_unit.py) to alert or
-respond. Returns the API result plus any live-update messages for the caller to publish.
+verdict and threat score, which is then handed to the control unit (services/control_unit.py) to
+alert or respond. The file versions it reports are also checked by the encryption rule
+(services/encryption_rule.py), which needs no model. Returns the API result plus any live-update
+messages for the caller to publish.
 """
 
 import logging
@@ -13,10 +15,10 @@ from sqlalchemy.orm import Session
 
 from revenant_backend.config import Settings
 from revenant_backend.inference_host import InferenceHost
-from revenant_backend.models import Detection, Endpoint, Event, FileVersion
+from revenant_backend.models import Detection, Endpoint, Event
 from revenant_backend.schemas import DetectionSummary, EventBatchIn, EventBatchResult
 from revenant_backend.security.signing import CommandSigner
-from revenant_backend.services import control_unit, recovery
+from revenant_backend.services import control_unit, encryption_rule, network_rule, recovery
 from revenant_backend.services.runtime import Runtime
 
 logger = logging.getLogger(__name__)
@@ -36,14 +38,14 @@ def _extract_targets(events: list[Event]) -> tuple[dict | None, list[str]]:
     return process, files
 
 
-def _offender(sample, batch_process: dict | None) -> dict | None:
+def _offender(source, batch_process: dict | None) -> dict | None:
     """The process to stop for a detection.
 
-    A behaviour sample names the process that wrote the most during its window: that is the
-    encryptor, even when it started several batches ago. Without one (an older agent, or another
-    model), fall back to the newest process start in this batch.
+    A behaviour sample, and a batch that carries file content, name the process that wrote the most
+    while the files changed: that is the encryptor, even when it started several batches ago.
+    Without one the fallback is the newest process start in the batch, for agents too old to say.
     """
-    s = getattr(sample, "suspect", None)
+    s = getattr(source, "suspect", None)
     if s is None:
         return batch_process
     return {
@@ -64,6 +66,7 @@ def ingest_batch(
     endpoint: Endpoint,
     batch: EventBatchIn,
     vault=None,
+    scanner=None,
 ) -> tuple[EventBatchResult, list[dict]]:
     if batch.hostname:
         endpoint.hostname = batch.hostname
@@ -83,15 +86,90 @@ def ingest_batch(
         )
         session.add(event)
         persisted.append(event)
-        if event_in.type == "file_version":
-            _record_file_version(session, endpoint, event_in.payload)
     session.flush()
+    turned_window = datetime.now(UTC) - timedelta(seconds=settings.turned_files_window_seconds)
+    newly_turned = encryption_rule.record_versions(session, endpoint.id, persisted, turned_window)
 
     target_process, target_files = _extract_targets(persisted)
     notifications: list[dict] = []
     detections: list[DetectionSummary] = []
     rejected: list[str] = []
-    for sample in batch.features:
+
+    def record(
+        result: dict, technique_hint: str | None = None, event_id: int | None = None
+    ) -> Detection:
+        detection = Detection(
+            endpoint_id=endpoint.id,
+            event_id=event_id,
+            model_kind=result["model_kind"],
+            verdict=result["verdict"],
+            score=result["score"],
+            technique=result["technique"] or technique_hint,
+        )
+        session.add(detection)
+        session.flush()
+        detections.append(
+            DetectionSummary(
+                id=detection.id,
+                model_kind=detection.model_kind,
+                verdict=detection.verdict,
+                score=detection.score,
+                technique=detection.technique,
+            )
+        )
+        return detection
+
+    def actionable(detection: Detection) -> bool:
+        if detection.verdict == "benign":
+            return False
+        if late:
+            # Kept on the PC while the server was unreachable and sent now: the process it names
+            # has long gone (or its PID belongs to something else) and the files were written
+            # minutes ago. Recorded for the history, never acted on.
+            logger.info(
+                "endpoint %s: late %s detection %s (%.3f) recorded, not acted on",
+                endpoint.id, detection.model_kind, detection.verdict, detection.score,
+            )
+            return False
+        return True
+
+    # Files turning from ordinary to random-looking content: known from the backups alone, seconds
+    # after the first file, so it is judged before the model. Only a batch that adds to the count
+    # responds; the process comes from the agent's write counters or not at all, because "the newest
+    # process" would be a guess.
+    if settings.turned_files_to_respond > 0 and newly_turned:
+        turned, _, _ = encryption_rule.turned_since(session, endpoint.id, turned_window)
+        if len(turned) >= settings.turned_files_to_respond:
+            detection = record(encryption_rule.detection())
+            if actionable(detection):
+                # Everything that turned within the evidence window, also from before this batch.
+                since = datetime.now(UTC) - timedelta(seconds=settings.evidence_window_seconds)
+                files, copies, hashes = encryption_rule.turned_since(session, endpoint.id, since)
+                control_unit.handle_detection(
+                    session, runtime, signer, settings, endpoint, detection,
+                    target_process=_offender(batch, None), target_files=copies,
+                    vault=vault, notify=notifications.append,
+                    damaged_files=files, suspect_hashes=hashes,
+                )
+
+    # A burst of flows from one source is a DoS (mostly to one port) or a port scan (probes to many
+    # ports): a plain rule tells which before the network model sees the flows, because to the model
+    # a storm of short connections looks like a scan either way (services/network_rule.py). The
+    # flows the rule decided are not classified again.
+    burst = network_rule.classify(batch.features)
+    for verdict in burst.verdicts:
+        detection = record(network_rule.detection(verdict))
+        if actionable(detection):
+            control_unit.handle_detection(
+                session, runtime, signer, settings, endpoint, detection,
+                target_process=None if "suspect" in batch.model_fields_set else target_process,
+                target_files=target_files, source_ip=verdict.source_ip, vault=vault,
+                notify=notifications.append,
+            )
+
+    for index, sample in enumerate(batch.features):
+        if index in burst.handled:
+            continue
         try:
             result = host.classify(sample.kind, sample.values)
         except ValueError as exc:
@@ -105,33 +183,10 @@ def ingest_batch(
             continue
         if result is None:  # model kind not loaded
             continue
-        detection = Detection(
-            endpoint_id=endpoint.id,
-            model_kind=result["model_kind"],
-            verdict=result["verdict"],
-            score=result["score"],
-            technique=result["technique"] or sample.technique_hint,
-        )
-        session.add(detection)
-        session.flush()
-        detections.append(
-            DetectionSummary(
-                id=detection.id,
-                model_kind=detection.model_kind,
-                verdict=detection.verdict,
-                score=detection.score,
-                technique=detection.technique,
-            )
-        )
-        if detection.verdict != "benign" and late:
-            # Kept on the PC while the server was unreachable and sent now: the process it names
-            # has long gone (or its PID belongs to something else) and the files were written
-            # minutes ago. Recorded for the history, never acted on.
-            logger.info(
-                "endpoint %s: late %s detection %s (%.3f) recorded, not acted on",
-                endpoint.id, detection.model_kind, detection.verdict, detection.score,
-            )
-        elif detection.verdict != "benign":
+        detection = record(result, sample.technique_hint)
+        # An agent that reports the writer sends null when it cannot tell: do not guess for it.
+        fallback = None if "suspect" in batch.model_fields_set else target_process
+        if actionable(detection):
             # A behaviour sample judges the last 30 s, not just this batch, so restore everything
             # written in that span.
             damaged, suspect = (
@@ -140,10 +195,24 @@ def ingest_batch(
             )
             control_unit.handle_detection(
                 session, runtime, signer, settings, endpoint, detection,
-                target_process=_offender(sample, target_process), target_files=target_files,
+                target_process=_offender(sample, fallback), target_files=target_files,
                 source_ip=sample.source_ip, vault=vault,
                 notify=notifications.append, damaged_files=damaged, suspect_hashes=suspect,
             )
+
+    # Executables this batch backed up, judged by the static model (services/static_scan.py). A
+    # verdict is about one file, so the response is about that file alone: it is quarantined
+    # (reversible), nothing else in the batch is deleted, and there is nothing to restore.
+    if scanner is not None:
+        for event, result in scanner.scan_batch(host, vault, endpoint.id, persisted):
+            detection = record(result, event_id=event.id)
+            if actionable(detection):
+                control_unit.handle_detection(
+                    session, runtime, signer, settings, endpoint, detection,
+                    target_process=None, target_files=[], vault=vault,
+                    notify=notifications.append,
+                    quarantine_files=[str(event.payload["path"])], recover=False,
+                )
 
     result = EventBatchResult(
         endpoint_id=endpoint.id,
@@ -185,18 +254,3 @@ def _recently_changed(
     if latest is None:
         return [], frozenset()
     return recovery.changed_since(session, endpoint_id, latest - timedelta(seconds=seconds))
-
-
-def _record_file_version(session: Session, endpoint: Endpoint, payload: dict) -> None:
-    path = payload.get("path")
-    sha256 = payload.get("sha256")
-    if not path or not sha256:
-        return
-    session.add(
-        FileVersion(
-            endpoint_id=endpoint.id,
-            path=str(path),
-            sha256=str(sha256),
-            size_bytes=int(payload.get("size_bytes", 0) or 0),
-        )
-    )

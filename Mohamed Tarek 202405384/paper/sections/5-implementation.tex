@@ -1,0 +1,25 @@
+\section{Implementation}
+\label{sec:impl}
+
+\begin{table}[t]
+\caption{Implementation size (non-blank source lines, tests excluded) and automated tests, all of which pass.}
+\label{tab:impl}
+\centering\small
+\input{tables/implementation}
+\end{table}
+
+Table~\ref{tab:impl} summarizes the code base. This section covers the choices that the results depend on.
+
+\textbf{Agent (C\#, .NET~8, Windows service).} The file sensor uses the operating system's change notifications with the largest buffer Windows allows (64\,KB). If a burst still overflows it, the agent rescans the folder for recent writes, so the files written meanwhile are still found; only deletions and the former names of renamed files are lost. One pass over each changed file yields its SHA-256 hash, the per-block entropies of Eq.~(\ref{eq:features}), and its format, from a list of 16 common ones; a second pass uploads it in the background. A file that appears under a new name is read there, since a fast attacker rewrites and renames it before the agent can open it under the old one. The change notification does not say \emph{which} process changed a file. The agent therefore reads every process's cumulative write counter each 5\,s cycle and names the process that wrote most beyond its usual rate since the files began to change. A process that has exited meanwhile still counts, with what it was last seen to have written. The agent names nobody if no process wrote at least half as much as arrived in the folder, because the real writer then came and went between two readings, or if two processes are about equally likely; the next cycle brings more evidence. New processes are reported through WMI, and packets are captured with a raw socket, which avoids a third-party driver but needs administrator rights.
+
+If the server is unreachable, event batches are spooled to disk and sent later. The server records a batch older than the evidence window but does not respond to it, because the process they name may be long gone. A failed upload of file content is not retried until the file changes again.
+
+\textbf{Models.} The static and network models are LightGBM ensembles (at most 800 boosting rounds, trees of 127~leaves, learning rate 0.05, balanced class weights, early stopping). The behavior model is a one-layer GRU with 32~units and a linear output, 3,714~parameters in all, trained for up to 30~epochs with Adam and class-weighted cross-entropy. Its input scaling is part of the network. All three are exported to ONNX, so inference needs neither training framework, and a model can be replaced without touching the server's code. Only the extraction of static features still relies on the EMBER2024 package.
+
+\textbf{Server (Python, FastAPI).} The agent API and the console run as separate processes over one database with 12~tables, which also holds the response mode, so both always apply the same one. We evaluate the native setup, which uses SQLite; in our experiments the server's services shared one process. A container setup with PostgreSQL exists for development. Classification and response run on worker threads, so a slow batch does not stop the server from answering other PCs. Commands become visible to the agent as soon as they are decided, and restores in groups of 16, so the PC is being repaired while the rest of a large recovery is still prepared.
+
+\textbf{Vault (Python).} A version is written once under a new number, and no code path overwrites one. The bytes must hash to the value the sender claims, or nothing is kept, and they are hashed again when read. Two tokens separate the roles: the agent's may only add versions, and the server's may also list, read, and delete. In the native setup the vault refuses to listen on a network address without a TLS certificate.
+
+\textbf{Joining a PC.} An administrator creates a one-time code that is valid for 30~minutes. The agent's setup window generates its key on the PC, sends a certificate request with the code, and receives a certificate from the system's own authority together with the server's command-verification key. A new agent starts in a dry-run mode that only logs commands, until the PC's owner switches it on. Agents find the server again by a local broadcast if its address changes.
+
+\textbf{Operator console (TypeScript, React).} The console is a web page served by the server. It shows PCs, incidents, the audit log, and model quality, and it is where incidents are approved and the files written since a chosen detection are rolled back. The owner of a PC can sign in to see only that PC. An optional language-model assistant explains an incident in plain words. It is off by default, receives metadata only (with the default cloud provider, this leaves the local network), has no tools, and nothing in the system reads its output, so a file name crafted to manipulate it can at worst produce a wrong explanation.

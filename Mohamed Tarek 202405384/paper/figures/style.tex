@@ -1,0 +1,15 @@
+% Shared look of the plots: a colorblind-safe palette, thin marks, quiet axes.
+\definecolor{cGRU}{HTML}{257DE0}   % the deployed recurrent network, and "this work" in general
+\definecolor{cTree}{HTML}{F47230}  % gradient-boosted trees, and "before"
+\definecolor{cThird}{HTML}{00B894}
+\definecolor{cInk}{HTML}{333333}
+\definecolor{cGrid}{HTML}{E3E3E3}
+\pgfplotsset{
+  paper/.style={
+    font=\footnotesize, tick label style={font=\scriptsize}, label style={font=\footnotesize},
+    axis line style={black!45}, tick style={black!45}, axis lines*=left,
+    grid=major, major grid style={cGrid, line width=0.3pt},
+    legend style={draw=none, fill=none, font=\scriptsize, cells={anchor=west}},
+    every axis plot/.append style={line width=0.9pt}},
+}
+\tikzset{note/.style={font=\scriptsize, text=cInk, inner sep=1.5pt}}

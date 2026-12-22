@@ -1,19 +1,19 @@
 # Running and testing Revenant yourself: one laptop + a VMware VM
 
 A step-by-step guide to running the whole system on your own, with no second computer. **Your
-laptop is the management machine** (backend, database, vault, AI models, console). **A Windows VM in
+laptop is the management server** (backend, database, vault, AI models, console). **A Windows VM in
 VMware Workstation on the same laptop is the protected PC** (the agent).
 
 There are two parts. Do them in order:
 
-- **Part A: the laptop on its own.** No VM. It proves the backend, models, guardrails and console
+- **Part A: the management server on its own.** No VM. It proves the backend, models, guardrails and console
   work. This takes about 20 minutes.
 - **Part B: the VM as the protected PC.** It proves the real security boundaries: mutual TLS, the
   agent's certificate, and the write-only vault. This takes about an hour the first time.
 
 > **Safety rule (CLAUDE.md).** Only the project's own harmless simulators are ever used, guarded by
 > `SANDBOX=1` and confined to their sandbox folder. Anything that damages files runs **inside the
-> offline VM only**, never on the laptop itself. No real malware, ever.
+> offline VM only**, never on the management server itself. No real malware, ever.
 
 ---
 
@@ -23,13 +23,13 @@ Read this first, so you know what success looks like.
 
 | What you can test | Where | Status |
 | --- | --- | --- |
-| All automated tests (backend, vault, ML, simulators, agent, console) | laptop | ✅ works |
-| The operator console: every page, with real data | laptop | ✅ works |
-| The guardrails: lsass.exe spared, command burst capped at 25 | laptop | ✅ works (no files touched) |
-| The VM agent connects over **mutual TLS** and appears in the console | VM → laptop | ✅ works |
-| A connection **without** the agent certificate is refused | VM → laptop | ✅ works |
-| The vault is **write-only** for the PC: push succeeds; list, read and delete refused | VM → laptop | ✅ works |
-| Live detection of activity *on the VM* reaching the console | VM → laptop | ⚠️ works, with limits: see §5.1 |
+| All automated tests (backend, vault, ML, simulators, agent, console) | management server | ✅ works |
+| The operator console: every page, with real data | management server | ✅ works |
+| The guardrails: lsass.exe spared, command burst capped at 25 | management server | ✅ works (no files touched) |
+| The VM agent connects over **mutual TLS** and appears in the console | VM → management server | ✅ works |
+| A connection **without** the agent certificate is refused | VM → management server | ✅ works |
+| The vault is **write-only** for the PC: push succeeds; list, read and delete refused | VM → management server | ✅ works |
+| Live detection of activity *on the VM* reaching the console | VM → management server | ⚠️ works, with limits: see §5.1 |
 
 The last row works but is weaker than the measured end-to-end scenario, because the behaviour
 model learned from whole-disk traces and the agent watches one folder. Quote the full
@@ -37,7 +37,7 @@ detect → stop → restore loop from `docs/evaluation.md`, and §5.1 for what t
 
 ---
 
-## 1 · One-time setup on the laptop
+## 1 · One-time setup on the management server
 
 **Install:** Python 3.11, Node.js 20+, the .NET 8 SDK, Docker Desktop, Git for Windows (it provides
 Git Bash), and VMware Workstation.
@@ -73,7 +73,7 @@ cd dashboard; npm run build; cd ..
 ### Quickest way to just open the console: `Revenant.exe`
 
 ```powershell
-.	asks.ps1 launcher     # builds dist\launcher\Revenant.exe (copy it to your Desktop if you like)
+.\tasks.ps1 launcher     # builds dist\launcher\Revenant.exe (copy it to your Desktop if you like)
 ```
 
 Double-click **Revenant.exe**. It starts the vault and the backend natively (no Docker), then opens
@@ -84,7 +84,7 @@ header, which the launcher never turns on.
 
 ---
 
-## 2 · Part A: the laptop on its own
+## 2 · Part A: the management server on its own
 
 ### A1 · Run the automated tests
 
@@ -172,7 +172,7 @@ docker compose -f infra/docker-compose.yml down
 
 1. Create a **Windows 10 or 11** VM in VMware Workstation and install VMware Tools.
 2. **VM → Settings → Network Adapter → Host-only (VMnet1)**, and remove any NAT or Bridged adapter.
-   Host-only means the VM can reach your laptop and nothing else: no internet, no home network. That
+   Host-only means the VM can reach your management server and nothing else: no internet, no home network. That
    is what "offline VM" means here.
 3. Inside the VM, create the folder the agent will protect, with a few test files you don't mind
    losing:
@@ -182,9 +182,9 @@ docker compose -f infra/docker-compose.yml down
    1..5 | ForEach-Object { "test document $_" | Set-Content "C:\ProtectedData\doc$_.txt" }
    ```
 
-### B2 · Find the laptop's host-only address
+### B2 · Find the management server's host-only address
 
-On the **laptop**:
+On the **management server**:
 
 ```powershell
 Get-NetIPAddress -AddressFamily IPv4 | Where-Object InterfaceAlias -match 'VMnet1|Host-Only'
@@ -200,7 +200,7 @@ Test-NetConnection 192.168.188.1 -Port 8443    # run this again after B5; it mus
 ### B3 · Issue certificates that name that address
 
 The agent refuses a backend whose certificate does not name the address it dialled. In **Git Bash**
-on the laptop:
+on the management server:
 
 ```bash
 BACKEND_HOSTS="DNS:localhost,IP:127.0.0.1,IP:192.168.188.1" AGENT_ID=agent-pc01 FORCE=1 bash infra/gen-certs/gen-certs.sh
@@ -209,7 +209,7 @@ BACKEND_HOSTS="DNS:localhost,IP:127.0.0.1,IP:192.168.188.1" AGENT_ID=agent-pc01 
 `FORCE=1` makes a brand-new CA. That's fine now, but every older agent bundle stops working, so you
 build a new one in B6.
 
-### B4 · Open the laptop's firewall to the host-only network only
+### B4 · Open the management server's firewall to the host-only network only
 
 In PowerShell **as Administrator**:
 
@@ -238,7 +238,7 @@ reads its settings from these variables:
 ```powershell
 $cfg = Get-Content infra\.env | Where-Object { $_ -match '^[A-Z_]+=' } | ConvertFrom-StringData
 $env:REVENANT_DATABASE_URL = "postgresql+psycopg://revenant:$($cfg.POSTGRES_PASSWORD)@127.0.0.1:5432/revenant"
-$env:REVENANT_VAULT_URL = "http://127.0.0.1:8100"
+$env:REVENANT_VAULT_URL = "https://127.0.0.1:8100"   # the vault serves TLS (docker-compose.vm.yml)
 $env:REVENANT_VAULT_BACKEND_TOKEN = $cfg.VAULT_BACKEND_TOKEN
 $env:REVENANT_DEV_TRUST_CN_HEADER = "false"
 .\tasks.ps1 run-agent-api
@@ -251,7 +251,7 @@ Open **http://localhost:8000**. **System → Status** must now say **Mutual TLS:
 
 ### B6 · Build the agent bundle and copy it into the VM
 
-On the laptop:
+On the management server:
 
 ```powershell
 .\tasks.ps1 agent-bundle        # when asked for the IP, type 192.168.188.1
@@ -261,7 +261,7 @@ This produces `dist\agent-bundle\`, which contains:
 - a self-contained agent (the VM needs no .NET installed)
 - the **three** certificate files the PC is allowed to have (`agent.pfx`, `ca.crt`,
   `command-signing.pub`)
-- an `appsettings.json` pointed at the laptop, with **SandboxMode ON**
+- an `appsettings.json` pointed at the management server, with **SandboxMode ON**
 
 It deliberately does **not** contain the CA key, the command-signing private key or the vault's
 backend token.
@@ -287,7 +287,7 @@ start over.
 ### B8 · Test the security boundaries
 
 **1. The agent appears, over real mutual TLS.** In the console, **Dashboard → Status → Endpoints**
-lists the VM, named after its certificate. The topology widget shows the PC ↔ laptop link with
+lists the VM, named after its certificate. The topology widget shows the PC ↔ management server link with
 *mTLS enforced*.
 
 **2. A connection without the certificate is refused at the handshake.** In the VM:
@@ -302,30 +302,38 @@ cannot even start a conversation.
 **3. The vault is write-only for the PC.** This is the core idea of the project, and you can prove
 it by hand. In the VM:
 
+The vault speaks TLS, checked against the CA the agent bundle carries (`curl.exe` is used because it
+can be pointed at that CA; `--ssl-no-revoke` because a local CA publishes no revocation list):
+
 ```powershell
-$vault = "http://192.168.188.1:8100"
+$vault = "https://192.168.188.1:8100"
+$ca = "C:\revenant-agent\agent\certs\ca.crt"
 $token = (Get-Content C:\revenant-agent\agent\appsettings.json -Raw | ConvertFrom-Json).Agent.VaultToken
-$h = @{ Authorization = "Bearer $token" }
 $bytes = [Text.Encoding]::UTF8.GetBytes("vault write-only test")
 $sha = -join ([Security.Cryptography.SHA256]::Create().ComputeHash($bytes) | ForEach-Object { $_.ToString('x2') })
-$body = @{ endpoint_id = 1; path = "C:/ProtectedData/vault-test.txt"; sha256 = $sha; content_base64 = [Convert]::ToBase64String($bytes) } | ConvertTo-Json
+[IO.File]::WriteAllBytes("$env:TEMP\vault-test.txt", $bytes)
+$auth = "Authorization: Bearer $token"
 
-# PUSH: allowed. Prints the new version's id.
-$v = Invoke-RestMethod -Method Post -Uri "$vault/v1/versions" -Headers $h -Body $body -ContentType 'application/json'; $v
+# PUSH: allowed. Prints the new version as JSON.
+curl.exe -s --ssl-no-revoke --cacert $ca -H $auth -H "Content-Type: application/octet-stream" --data-binary "@$env:TEMP\vault-test.txt" "$vault/v1/versions/stream?endpoint_id=1&path=C%3A%2FProtectedData%2Fvault-test.txt&sha256=$sha"
 
-# LIST, READ, DELETE: each must fail with 403 Forbidden.
-Invoke-RestMethod -Uri "$vault/v1/versions?endpoint_id=1&path=C:/ProtectedData/vault-test.txt" -Headers $h
-Invoke-RestMethod -Uri "$vault/v1/versions/$($v.id)/content" -Headers $h
-Invoke-RestMethod -Method Delete -Uri "$vault/v1/versions/$($v.id)" -Headers $h
+# LIST, READ, DELETE: each must print 403.
+curl.exe -s -o NUL -w "%{http_code}`n" --ssl-no-revoke --cacert $ca -H $auth "$vault/v1/versions?endpoint_id=1&path=C%3A%2FProtectedData%2Fvault-test.txt"
+curl.exe -s -o NUL -w "%{http_code}`n" --ssl-no-revoke --cacert $ca -H $auth "$vault/v1/versions/1/content"
+curl.exe -s -o NUL -w "%{http_code}`n" --ssl-no-revoke --cacert $ca -H $auth -X DELETE "$vault/v1/versions/1"
+
+# And plain HTTP gets no answer at all (curl exits non-zero).
+curl.exe -s -m 5 http://192.168.188.1:8100/health; "exit code $LASTEXITCODE"
 ```
 
-Three **403** errors are the pass. Ransomware running on the PC holds exactly this token, and it can
-add versions but can never see, read or destroy the backups.
+Three **403**s and a failed plain-HTTP request are the pass. Ransomware running on the PC holds
+exactly this token, and it can add versions but can never see, read or destroy the backups; nobody
+watching the host-only network sees the file contents or the token.
 
 ### B9 · Stop
 
 - **VM:** press Ctrl+C in the agent window, or revert to the snapshot.
-- **Laptop:** press Ctrl+C in both windows, then run
+- **Management server:** press Ctrl+C in both windows, then run
   `docker compose -f infra/docker-compose.yml -f infra/docker-compose.vm.yml down`.
 
 ---
@@ -338,6 +346,8 @@ add versions but can never see, read or destroy the backups.
 | Agent log: the server certificate cannot be verified | The certificate doesn't name `192.168.188.1`. Redo B3, then rebuild and recopy the bundle (B6). |
 | `Test-NetConnection … 8443` fails from the VM | The firewall (B4) or the VM isn't on Host-only. Also confirm window 2 is running. |
 | The vault push times out from the VM | The stack wasn't started with `docker-compose.vm.yml` (B5), or the 8100 firewall rule is missing. |
+| The vault container exits: `refusing to serve file contents over plain HTTP` | Its certificate is missing: run `gen-certs` (B3) before `up`. |
+| The backend logs a certificate error reaching `https://vault:8100` | The certificate predates `DNS:vault`. Re-run `gen-certs` (it keeps the CA, so the agent bundle stays valid) and restart the stack. |
 | The console says *Mutual TLS: NOT enforced* in Part B | Window 1 still has the dev header on. Stop it and restart with `REVENANT_DEV_TRUST_CN_HEADER = "0"`. |
 | The console keeps returning to the sign-in screen | The session ended: the backend restarted, or 12 hours passed. Sign in again with the operator token (`OPERATOR_TOKEN` in `infra\.env`). |
 | `dist\agent-bundle` is missing files | Run `gen-certs` (B3) before `agent-bundle`. |
@@ -354,27 +364,30 @@ an endpoint only appears under **Top endpoints** once something writes to it in 
 
 Measured with the simulator's write pattern (`docs/evaluation.md`, "The behaviour model on agent
 data"):
-- runs under about 30 files are too short to be classified at all;
+- a run under about 30 files, or one that is over within a few seconds, is too short for the model;
+  the server's encryption rule (docs/api.md) catches it once five known files turned random-looking;
 - with small test files (2–8 KB) the simulator scores 0.75–0.80: an **alert**, below the 0.85
-  response threshold, so nothing is stopped or restored automatically;
+  response threshold; here too the encryption rule is what makes the system respond;
 - with 40 KB test files it scores 0.85–0.94 and the system **responds**;
 - heavy legitimate writing into the protected folder (copying photos, downloading, build output)
-  also scores 0.86–0.92. Keep the protected folder for test files only.
+  also scores 0.86–0.92. Keep the protected folder for test files only, and make the test files
+  before the agent has been running for a while: a file that was never backed up cannot be restored.
 
 Until then, quote the detect → stop → restore loop from `docs/evaluation.md`. That is the measured
 end-to-end scenario: median 0.476 s, 80/80 files verified.
 
-### 5.2 The response mode is held per backend process
+### 5.2 The response mode (fixed)
 
 In Part B two backend processes share one database: the console's on port 8000 and the mutual-TLS
-listener on 8443. The response mode lives in each process's memory, so switching it in the console
-does **not** change how the 8443 listener responds to the agent. Leave the mode at **Autonomous**
-(the default) for VM tests. Storing the mode in the database would fix this.
+listener on 8443. The response mode used to live in each process's memory, so switching it in the
+console did not change how the 8443 listener responded. It is now stored in the database: a switch
+applies to both at once and survives a restart.
 
 ### 5.3 Everything else
 
 These are already documented in `docs/two-machine-setup.md` §6 and `docs/evaluation.md`:
-- The vault speaks plain HTTP; its token is write-only, which bounds the damage.
+- The vault speaks TLS but not mutual TLS: a push is authorised by the write-only token, not by the
+  agent's certificate.
 - The console's API uses sign-in sessions over plain HTTP, not mutual TLS.
 - There is no certificate revocation.
 - Timings measured on one laptop are a lower bound, not real-network numbers.

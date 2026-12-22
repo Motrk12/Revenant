@@ -1,6 +1,6 @@
 /** Rolls an endpoint's files back from the vault, from a detection's evidence window on.
  *
- * The laptop sends each file's last version from before the window as a signed restore command;
+ * The management server sends each file's last version from before the window as a signed restore command;
  * the agent writes it back and the backend hash-checks the result (Recovery jobs, Self-healing).
  */
 import { useState, type MouseEvent } from 'react'

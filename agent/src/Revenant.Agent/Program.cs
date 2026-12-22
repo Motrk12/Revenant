@@ -6,7 +6,7 @@ using Revenant.Agent.Execution;
 using Revenant.Agent.Monitoring;
 using Revenant.Agent.Security;
 
-// First run uses --enroll <code> --server http://<laptop-ip>:8000 to fetch this machine's own
+// First run uses --enroll <code> --server http://<server-ip>:8000 to fetch this machine's own
 // certificate instead of copying one on a USB stick, then exits. Normal runs skip this.
 var enrollArgs = EnrollArgs.Parse(args);
 if (enrollArgs is not null)
@@ -46,6 +46,10 @@ builder.Services.AddSingleton(sp =>
         options.CommandPublicKeyPath);
     return new CommandVerification(null);
 });
+
+// Freshness and replay checks for commands whose signature verified; the nonces it has seen are kept
+// beside the program so a restart does not forget them.
+builder.Services.AddSingleton(new CommandGuard(Path.Combine(AppContext.BaseDirectory, "seen-commands.json")));
 
 builder.Services.AddHostedService<Worker>();
 

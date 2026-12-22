@@ -17,11 +17,12 @@ from revenant_backend.security.mtls import AgentIdentityMiddleware
 from revenant_backend.security.operator_auth import LoginThrottle, SessionStore
 from revenant_backend.security.signing import CommandSigner
 from revenant_backend.services.runtime import Runtime
+from revenant_backend.services.static_scan import StaticScanner
 from revenant_backend.vault_client import VaultClient
 
 
 def _load_signer(settings: Settings) -> CommandSigner | None:
-    """Load the Ed25519 command-signing key if present (the laptop's key); None until it exists."""
+    """Load the Ed25519 command-signing key if present (the server's key); None until it exists."""
     if Path(settings.signing_key_path).exists():
         return CommandSigner.from_file(settings.signing_key_path)
     return None
@@ -50,10 +51,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.login_throttle = LoginThrottle()
     app.state.enrollment_codes = EnrollmentCodes(ttl_seconds=settings.enroll_minutes * 60)
     app.state.vault = (
-        VaultClient(settings.vault_url, settings.vault_backend_token)
+        VaultClient(settings.vault_url, settings.vault_backend_token, ca_path=settings.ca_cert_path)
         if settings.vault_url
         else None
     )
+    # Scans executables the agent backs up with the static model (off when thrember is missing).
+    app.state.static_scanner = StaticScanner()
 
     app.add_middleware(AgentIdentityMiddleware, settings=settings)
     app.include_router(agent.router)

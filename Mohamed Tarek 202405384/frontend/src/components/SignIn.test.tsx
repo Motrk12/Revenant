@@ -162,7 +162,7 @@ describe('endpoint page', () => {
 })
 
 describe('endpoint accounts', () => {
-  it('creates an account for the chosen endpoint, on the laptop', async () => {
+  it('creates an account for the chosen endpoint, on the management server', async () => {
     const created = { id: 5, username: 'pc01', endpoint_id: 1, hostname: pc.hostname, created_at: new Date().toISOString() }
     const fetchMock = vi.fn((path: string, init?: RequestInit) =>
       Promise.resolve(
@@ -181,10 +181,10 @@ describe('endpoint accounts', () => {
     expect(JSON.parse(post[1]!.body as string)).toEqual({ username: 'pc01', password: 'correct horse', endpoint_id: 1 })
   })
 
-  it('is read-only away from the laptop', async () => {
+  it('is read-only away from the management server', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply(200, [])))
     render(<Accounts endpoints={[pc]} fromHost={false} tick={0} />)
-    expect(screen.getByRole('note').textContent).toMatch(/only on the laptop itself/)
+    expect(screen.getByRole('note').textContent).toMatch(/only on the management server itself/)
     expect((screen.getByLabelText('Username') as HTMLInputElement).disabled).toBe(true)
     expect((screen.getByRole('button', { name: 'Create account' }) as HTMLButtonElement).disabled).toBe(true)
     await screen.findByText('No endpoint account yet.')
@@ -231,11 +231,11 @@ describe('enrollment', () => {
     expect(post[0]).toBe('/api/v1/enroll/codes')
   })
 
-  it('cannot create codes away from the laptop', async () => {
+  it('cannot create codes away from the management server', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply(200, [])))
     const { Enrollment } = await import('./pages/Enrollment')
     render(<Enrollment fromHost={false} tick={0} />)
-    expect(screen.getByRole('note').textContent).toMatch(/only on the laptop itself/)
+    expect(screen.getByRole('note').textContent).toMatch(/only on the management server itself/)
     expect(screen.queryByRole('button', { name: 'Create enrollment code' })).toBeNull()
   })
 })

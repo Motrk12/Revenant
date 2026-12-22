@@ -12,13 +12,14 @@ namespace Revenant.Agent.Communication;
 public sealed record DiscoveredServer(IPAddress Address, int AgentApiPort, int VaultPort, int ConsolePort)
 {
     public string BackendUrl => $"https://{Address}:{AgentApiPort}";
-    public string VaultUrl => $"http://{Address}:{VaultPort}";
+    // Across the network the vault only speaks TLS (see VaultClient.Secure).
+    public string VaultUrl => $"https://{Address}:{VaultPort}";
     public string ConsoleUrl => $"http://{Address}:{ConsolePort}";
 }
 
 /// <summary>
 /// Finds the management server on the local network when its address has changed: a home router
-/// hands the laptop a new one now and then, and an agent still dialling the old address can no
+/// hands the management server a new one now and then, and an agent still dialling the old address can no
 /// longer report. The agent broadcasts a short UDP question; the server's answer names its ports
 /// and the SHA-256 of its CA certificate, and only an answer carrying this agent's own CA is taken.
 ///

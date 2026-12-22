@@ -1,0 +1,14 @@
+\begin{tikzpicture}
+\begin{axis}[paper, width=\columnwidth, height=50mm, xmin=0, xmax=0.5, ymin=0.4, ymax=1.005,
+  xlabel={False-positive rate}, ylabel={True-positive rate}, xtick={0,0.1,0.2,0.3,0.4,0.5},
+  legend pos=south east, legend cell align=left]
+  \addplot[cTree, densely dashed] table {data/roc_trees.dat};
+  \addlegendentry{LightGBM, AUC \AucTree}
+  \addplot[cGRU] table {data/roc_gru.dat};
+  \addlegendentry{GRU (deployed), AUC \AucGru}
+  \addplot[cTree, only marks, mark=square*, mark size=1.9pt, forget plot] table {data/roc_points_trees.dat};
+  \addplot[cGRU, only marks, mark=*, mark size=2pt, forget plot] table {data/roc_points_gru.dat};
+  \addlegendimage{only marks, mark=*, mark size=1.8pt, black!60}
+  \addlegendentry{at the respond threshold, 0.85}
+\end{axis}
+\end{tikzpicture}

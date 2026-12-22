@@ -1,16 +1,33 @@
 # Lab override for the single-laptop VM test (docs/single-laptop-vm-guide.md).
 #
 # The base file publishes every port on 127.0.0.1 only, so an agent inside a VMware VM cannot reach
-# the vault. This adds ONE extra binding: the vault on the laptop's host-only (VMnet1) address, so
+# the vault. This adds ONE extra binding: the vault on the management server's host-only (VMnet1) address, so
 # the VM's agent can push file versions. Nothing is published on the LAN address.
 #
-#   $env:VM_HOST_IP = "192.168.188.1"     # the laptop's VMnet1 address
+#   $env:VM_HOST_IP = "192.168.188.1"     # the management server's VMnet1 address
 #   docker compose -f infra/docker-compose.yml -f infra/docker-compose.vm.yml up --build
 #
-# The vault speaks plain HTTP (a known limitation, docs/two-machine-setup.md section 6), which is
-# why this is host-only and opt-in. The agent's token there is write-only: it can push a version but
-# can never list, read or delete one.
+# Reachable from another machine, the vault speaks TLS (revenant_vault.serve refuses otherwise) with
+# the backend's certificate, which the agent checks against its pinned CA exactly as it checks the
+# agent API. The backend container then dials it as https://vault:8100, so that certificate must
+# list DNS:vault: gen-certs includes it by default; re-run gen-certs if yours predates that (the CA
+# is kept, so enrolled agents keep trusting it). The agent's token stays write-only: it can push a
+# version but can never list, read or delete one.
 services:
+  backend:
+    environment:
+      REVENANT_VAULT_URL: https://vault:8100
+
   vault:
+    command: ["python", "-m", "revenant_vault.serve", "--host", "0.0.0.0", "--port", "8100"]
+    environment:
+      REVENANT_VAULT_TLS_CERT: /certs/backend/backend.crt
+      REVENANT_VAULT_TLS_KEY: /certs/backend/backend.key
+    volumes:
+      # The server certificate and key, and the CA's public certificate only: never ca.key.
+      - ../infra/certs/backend:/certs/backend:ro
+      - ../infra/certs/ca/ca.crt:/certs/ca/ca.crt:ro
     ports:
-      - "${VM_HOST_IP:?set VM_HOST_IP to the laptop's VMnet1 address}:8100:8100"
+      - "${VM_HOST_IP:?set VM_HOST_IP to the management server's VMnet1 address}:8100:8100"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import ssl, urllib.request; urllib.request.urlopen('https://127.0.0.1:8100/health', timeout=3, context=ssl.create_default_context(cafile='/certs/ca/ca.crt'))"]

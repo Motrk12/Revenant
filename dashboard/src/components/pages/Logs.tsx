@@ -5,7 +5,7 @@
  * and the panel says so.
  */
 import { useState } from 'react'
-import type { ActionLogEntry, Alert, OperationalMetrics } from '../../api'
+import { isWithdrawn, type ActionLogEntry, type Alert, type OperationalMetrics } from '../../api'
 import { Empty, Led, Panel, severityLevel, when } from '../Appliance'
 import { RestoreButton } from '../RestoreButton'
 
@@ -133,7 +133,7 @@ export function Logs({
                               ? 'warn'
                               : a.result === 'rate_limited'
                                 ? 'warn'
-                                : a.result === 'recorded'
+                                : a.result === 'recorded' || isWithdrawn(a.result)
                                   ? 'info'
                                   : 'bad'
                         }
@@ -143,7 +143,7 @@ export function Logs({
                     </td>
                     <td>
                       <span className={`ap-tag ${a.autonomous ? 'ap-tag-auto' : 'ap-tag-held'}`}>
-                        {a.autonomous ? 'autonomous' : 'approved'}
+                        {a.autonomous ? 'autonomous' : isWithdrawn(a.result) ? 'no approval needed' : 'approved'}
                       </span>
                     </td>
                     <td className="num">#{a.incident_id}</td>

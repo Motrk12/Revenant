@@ -29,7 +29,7 @@ public class ServerTrustTests
         var request = new CertificateRequest($"CN={commonName}", key, HashAlgorithmName.SHA256);
         request.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
         request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid(usage)], false));
-        // An address the laptop no longer has: the check must not care.
+        // An address the management server no longer has: the check must not care.
         var san = new SubjectAlternativeNameBuilder();
         san.AddIpAddress(IPAddress.Parse("192.168.1.2"));
         request.CertificateExtensions.Add(san.Build());
@@ -74,7 +74,7 @@ public class ServerTrustTests
 
 public class ServerDiscoveryTests
 {
-    private static readonly IPAddress Laptop = IPAddress.Parse("192.168.1.149");
+    private static readonly IPAddress Server = IPAddress.Parse("192.168.1.149");
     private const string OurCa = "3f1a2b";
 
     // The exact shape revenant_backend.discovery.answer sends.
@@ -84,33 +84,33 @@ public class ServerDiscoveryTests
     [Fact]
     public void AnAnswerCarryingOurCaGivesTheNewAddresses()
     {
-        var found = ServerDiscovery.Parse(Reply(), Laptop, OurCa.ToUpperInvariant());
+        var found = ServerDiscovery.Parse(Reply(), Server, OurCa.ToUpperInvariant());
         Assert.NotNull(found);
         Assert.Equal("https://192.168.1.149:8443", found!.BackendUrl);
-        Assert.Equal("http://192.168.1.149:8100", found.VaultUrl);
+        Assert.Equal("https://192.168.1.149:8100", found.VaultUrl); // the vault speaks TLS on the network
         Assert.Equal("http://192.168.1.149:8000", found.ConsoleUrl);
     }
 
     [Fact]
     public void AnAnswerFromAnotherRevenantInstallIsIgnored()
     {
-        Assert.Null(ServerDiscovery.Parse(Reply(ca: "99aa00"), Laptop, OurCa));
+        Assert.Null(ServerDiscovery.Parse(Reply(ca: "99aa00"), Server, OurCa));
     }
 
     [Fact]
     public void JunkAndOtherServicesAreIgnored()
     {
-        Assert.Null(ServerDiscovery.Parse(Encoding.UTF8.GetBytes("hello"), Laptop, OurCa));
-        Assert.Null(ServerDiscovery.Parse(Reply(service: "printer"), Laptop, OurCa));
-        Assert.Null(ServerDiscovery.Parse(Reply(version: 2), Laptop, OurCa));
-        Assert.Null(ServerDiscovery.Parse(Encoding.UTF8.GetBytes("""{"service":"revenant","version":1}"""), Laptop, OurCa));
+        Assert.Null(ServerDiscovery.Parse(Encoding.UTF8.GetBytes("hello"), Server, OurCa));
+        Assert.Null(ServerDiscovery.Parse(Reply(service: "printer"), Server, OurCa));
+        Assert.Null(ServerDiscovery.Parse(Reply(version: 2), Server, OurCa));
+        Assert.Null(ServerDiscovery.Parse(Encoding.UTF8.GetBytes("""{"service":"revenant","version":1}"""), Server, OurCa));
     }
 
     [Fact]
     public void BeforeEnrollmentAnyRevenantServerIsOffered()
     {
         // No CA yet: the window shows the address and the person confirms it.
-        Assert.NotNull(ServerDiscovery.Parse(Reply(ca: "anything"), Laptop, expectedCaSha256: null));
+        Assert.NotNull(ServerDiscovery.Parse(Reply(ca: "anything"), Server, expectedCaSha256: null));
     }
 
     [Fact]

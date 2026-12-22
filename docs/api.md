@@ -26,7 +26,7 @@ under `/api/v1` unless noted.
 | Method | Path | Description |
 | --- | --- | --- |
 | POST | `/api/v1/events` | Submit a batch of events and feature samples. Persists events, records `file_version` metadata, classifies each feature sample through the inference host, and stores a detection (verdict + threat score + ATT&CK technique) per sample. Auto-registers the endpoint on first contact and stamps `last_seen`. |
-| GET | `/api/v1/commands` | Fetch this endpoint's pending signed commands (marks them delivered). `?wait=true` long-polls until a command is available or the poll window elapses. |
+| GET | `/api/v1/commands` | Fetch this endpoint's pending signed commands (marks them delivered). `?wait=true` long-polls until a command is available or the poll window elapses (25 s). The agent runs a dedicated loop on `?wait=true`, so a command is collected as soon as it is issued. |
 | POST | `/api/v1/commands/ack` | Acknowledge a command's result (`{command_id, success, result}`). |
 
 ### Event batch (POST /events)
@@ -44,6 +44,7 @@ under `/api/v1` unless noted.
     {"kind": "behaviour", "values": [[0.0, 0.0, 0.0, 0.0], "… 30 windows …"]},
     {"kind": "network", "values": ["… 83 flow features …"]}
   ],
+  "suspect": {"pid": 4321, "image": "evil.exe", "path": "C:/tmp/evil.exe", "write_bytes": 9000000},
   "captured_at": "2026-01-01T00:00:00Z",
   "age_seconds": 0.4
 }
@@ -51,6 +52,32 @@ under `/api/v1` unless noted.
 
 Response: `{endpoint_id, accepted_events, detections: [{id, model_kind, verdict, score, technique}]}`.
 A non-benign detection at or above the alert threshold also raises an alert.
+
+**Static scanning.** A `file_version` event whose path is an executable (`.exe`, `.dll`, `.sys`,
+`.scr`, `.cpl`, `.ocx`, `.drv`, `.efi`, `.com`) of at most 50 MB is also judged by the `static`
+model: the backend reads those bytes back from the vault, checks for an `MZ` header, extracts the
+EMBER v3 features with `thrember`, and records a `static` detection linked to that event. A
+malicious verdict at the response threshold **quarantines that file** (reversible, so it is not held
+in `semi_auto`); nothing else in the batch is deleted and no recovery runs. Each distinct SHA-256 is
+parsed once, at most five new executables per batch. Needs the ml package's `[ember]` extra in the
+backend's environment; without it static scanning is off and logged once
+([`services/static_scan.py`](../backend/src/revenant_backend/services/static_scan.py)).
+
+**Encryption rule.** Independently of the models, the backend compares each backed-up version with
+the one it replaces (the same path, the `previous_path` of a rename, or the original of a deleted
+`name.ext` beside a new `name.ext.locked`). A file has *turned* when its
+new content looks random and the old content was either ordinary or began like a known file format
+that is now gone: Office documents, PDFs and photos are compressed and look random all along, so for
+them only the lost format shows the encryption. When at least five files on one endpoint turn within
+30 seconds, it records a detection with
+`model_kind: "rule"`, verdict `ransomware`, score 1.0 and technique `T1486`, and the control unit
+responds. `REVENANT_TURNED_FILES_TO_RESPOND` sets the number (default 5; `0` turns the rule off) and
+`REVENANT_TURNED_FILES_WINDOW_SECONDS` the window
+([`services/encryption_rule.py`](../backend/src/revenant_backend/services/encryption_rule.py)).
+Compressing or encrypting many files in place on purpose triggers it too.
+
+`suspect` is the process that wrote the most while the files changed. An agent that sends the field
+as `null` does not know, and then no process is stopped: the backend never guesses.
 
 `age_seconds` is how long ago the agent captured the batch, by the agent's own clock. A batch older
 than the evidence window (35 s) is a replay from the agent's disk after an outage: its events and
@@ -69,9 +96,18 @@ A command the backend issues is delivered as:
 
 The agent **must** verify `signature` against the backend's Ed25519 public key over the exact
 `signed_payload` bytes before acting. The signed body is canonical JSON (sorted keys, no whitespace)
-with fields `args, endpoint_id, issued_at, kind, nonce, target`; the `nonce` and `issued_at` make each
-command unique so a captured command cannot be replayed. Command kinds: `terminate`, `quarantine`,
-`isolate`, `delete`, `restore`.
+with fields `args, endpoint_id, issued_at, kind, nonce, target`. After the signature verifies, the
+agent also refuses a command (and acknowledges it as failed, with the reason) unless all of these
+hold, using only the signed fields
+([`Security/CommandGuard.cs`](../agent/src/Revenant.Agent/Security/CommandGuard.cs)):
+
+- `endpoint_id` is this agent's own endpoint id;
+- `issued_at` is within 15 minutes of the agent's clock, either way;
+- `nonce` has not been seen before (nonces are remembered for 30 minutes, on disk in
+  `seen-commands.json`, so a restart does not forget them).
+
+Command kinds: `terminate`, `quarantine`, `isolate`, `delete`, `restore`, `block_ip` (blocks the
+address both inbound and outbound; anything that is not a literal IP address is refused).
 
 ## Signing in
 
@@ -91,7 +127,7 @@ always configures one.
 
 | Method | Path | Description |
 | --- | --- | --- |
-| GET | `/api/v1/session` | Who this browser is signed in as (`role` is `admin`, `endpoint` or null), whether sign-in is required, and whether the request comes from the laptop itself. |
+| GET | `/api/v1/session` | Who this browser is signed in as (`role` is `admin`, `endpoint` or null), whether sign-in is required, and whether the request comes from the management server itself. |
 | POST | `/api/v1/session/admin` | `{"token"}` → sign in as the network admin. |
 | POST | `/api/v1/session/endpoint` | `{"username", "password"}` → sign in as an endpoint account. The username is not case-sensitive (stored lowercase); the password is. A wrong password and an unknown username give the same `401`; five failures from one address lock it out for 60 s (`429`). |
 | POST | `/api/v1/session/logout` | End this session. |
@@ -99,24 +135,24 @@ always configures one.
 | POST | `/api/v1/my/assistant/incidents/{id}/explain` | Endpoint accounts only: the incident assistant's plain-English explanation of one of **its own** incidents. Same reply and guarantees as the admin's route (text only, no tools). Another endpoint's incident answers `404`, exactly like a missing one. |
 | POST | `/api/v1/my/assistant/incidents/{id}/chat` | Endpoint accounts only: `{"question", "history"}` → a follow-up question about one of its own incidents. Text only. |
 | GET | `/api/v1/accounts` | Admin: the endpoint accounts (never the passwords). |
-| POST | `/api/v1/accounts` | Admin, **from the laptop itself only**: `{"username", "password", "endpoint_id"}`. Usernames are 3–64 of `A-Z a-z 0-9 . _ -`; passwords at least 8 characters, stored as scrypt hashes. |
-| DELETE | `/api/v1/accounts/{id}` | Admin, from the laptop itself only. Also ends that account's sessions. |
+| POST | `/api/v1/accounts` | Admin, **from the management server itself only**: `{"username", "password", "endpoint_id"}`. Usernames are 3–64 of `A-Z a-z 0-9 . _ -`; passwords at least 8 characters, stored as scrypt hashes. |
+| DELETE | `/api/v1/accounts/{id}` | Admin, from the management server itself only. Also ends that account's sessions. |
 | WS | `/ws/updates` | Live updates: admin only; anyone else's handshake is refused. |
 
 ## Endpoint enrollment
 
 How a new PC gets its certificate without a USB stick. The agent generates its own key pair, so the
-private key never leaves it; the laptop signs the request in exchange for a one-time code. See
+private key never leaves it; the management server signs the request in exchange for a one-time code. See
 `docs/two-machine-setup.md`.
 
 | Method | Path | Description |
 | --- | --- | --- |
 | GET | `/api/v1/enroll/info` | Public: whether the agent program can be downloaded here, for the sign-in page. |
 | GET | `/download/revenant-agent.zip` | Public: the agent program (no secrets), when one has been built (`tasks.ps1 agent-download`). |
-| POST | `/api/v1/enroll/codes` | Admin, **from the laptop itself only**: create a one-time code. `{"name"?, "label"?}`; `name` becomes the certificate common name (auto if omitted). Returns the code and the command to run, shown once. |
+| POST | `/api/v1/enroll/codes` | Admin, **from the management server itself only**: create a one-time code. `{"name"?, "label"?}`; `name` becomes the certificate common name (auto if omitted). Returns the code and the command to run, shown once. |
 | GET | `/api/v1/enroll/codes` | Admin: the pending codes (state and time left, never a used code's value). |
-| DELETE | `/api/v1/enroll/codes/{id}` | Admin, from the laptop itself only: revoke a code. |
-| POST | `/api/v1/enroll` | Public but code-gated: `{"code", "csr"}` (a PEM certificate request). Signs the CSR with the CA and returns the certificate, the CA certificate, the command-signing public key, the write-only vault token, and the `backend_url`/`vault_url` to dial (derived from the address the agent reached the laptop on). One-time; a wrong, used or expired code is `401`. Case, spaces and dashes in the typed code are ignored. |
+| DELETE | `/api/v1/enroll/codes/{id}` | Admin, from the management server itself only: revoke a code. |
+| POST | `/api/v1/enroll` | Public but code-gated: `{"code", "csr"}` (a PEM certificate request). Signs the CSR with the CA and returns the certificate, the CA certificate, the command-signing public key, the write-only vault token, and the `backend_url`/`vault_url` to dial (derived from the address the agent reached the management server on). One-time; a wrong, used or expired code is `401`. Case, spaces and dashes in the typed code are ignored. |
 
 ## Dashboard-facing (network admin)
 
@@ -126,7 +162,7 @@ private key never leaves it; the laptop signs the request in exchange for a one-
 | GET | `/api/v1/alerts` | Recent alerts with detection verdict, score and ATT&CK technique. |
 | GET | `/api/v1/incidents` | Incidents, newest first. |
 | GET | `/api/v1/incidents/{id}` | One incident with its action timeline and recovery jobs. |
-| POST | `/api/v1/incidents/{id}/approve` | Approve an incident's actions that are awaiting approval. |
+| POST | `/api/v1/incidents/{id}/approve` | Approve an incident's actions that are awaiting approval. Holds released in this order: stop the process, restore the damaged files (in `manual` mode), delete. A held `delete` whose file has been restored is not issued; its result becomes `not_needed_restored`. One whose original has no clean version becomes `kept_only_copy`: the encrypted file is all that is left of it. |
 | POST | `/api/v1/detections/{id}/restore` | Operator restore: every file the endpoint wrote from 35 s before the detection on goes back to its newest vault version from before then, as signed restore commands. Opens an `operator restore` incident so it is audited and hash-verified; 503 without a vault or signing key. |
 | POST | `/api/v1/assistant/incidents/{id}/explain` | Plain-English explanation of an incident from the local model. Text only. |
 | POST | `/api/v1/assistant/incidents/{id}/chat` | Follow-up question about an incident. Text only. |
@@ -148,7 +184,7 @@ command, change a setting or edit a row.
 
 | Method | Path | Description |
 | --- | --- | --- |
-| GET | `/api/v1/system/status` | Laptop host, platform, uptime, CPU / memory / disk (stdlib only; `null` where a platform offers no reading) and row counts per evidence table. |
+| GET | `/api/v1/system/status` | Management server host, platform, uptime, CPU / memory / disk (stdlib only; `null` where a platform offers no reading) and row counts per evidence table. |
 | GET | `/api/v1/stats/timeline?minutes=60` | Per-bucket counts of events, threat and benign detections, alerts, actions and commands. 1-minute buckets up to 3 h, then 5-minute; `minutes` 5–1440. |
 | GET | `/api/v1/stats/threats` | Top threats grouped by verdict, technique and model (count, max score, last seen, endpoints) and top endpoints. Benign verdicts are counted, never ranked as threats. |
 | GET | `/api/v1/policy/table` | The mode × action table **computed by calling `services/policy.py`** for every pair, plus each action's hit count in the audit log. The console never keeps its own copy. |
@@ -166,11 +202,11 @@ Certificates and the signing key are generated by `infra/gen-certs/gen-certs.sh`
 - **Agent client cert** — re-issue with `AGENT_ID=<cn> make gen-certs` (reuses the existing CA), copy
   `agent/agent.crt` + `agent/agent.key` to the PC, and remove the old certificate. The backend maps the
   new CN to the endpoint on first contact.
-- **Backend server cert** — re-issue with `BACKEND_HOSTS="DNS:localhost,IP:<laptop-ip>" make gen-certs`
+- **Backend server cert** — re-issue with `BACKEND_HOSTS="DNS:localhost,IP:<server-ip>" make gen-certs`
   and restart the backend.
 - **Command-signing key** — rotating it (`FORCE=1 make gen-certs` regenerates everything) invalidates
   previously issued commands; distribute the new `command-signing.pub` to the agent before issuing new
-  commands. The private key never leaves the laptop.
+  commands. The private key never leaves the management server.
 - **CA** — rotating the CA (`FORCE=1`) requires redeploying every certificate; do this only if the CA
   key is believed compromised.
 

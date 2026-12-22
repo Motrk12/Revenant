@@ -4,7 +4,7 @@ using System.Net.Sockets;
 namespace Revenant.Agent.Execution;
 
 /// <summary>
-/// The address ranges network isolation blocks: everything except the management laptop. Windows
+/// The address ranges network isolation blocks: everything except the management server. Windows
 /// Firewall lets a block rule win over any allow rule, so the exemption has to be expressed as the
 /// block rule's own range list rather than as a separate allow rule.
 /// </summary>
@@ -21,7 +21,7 @@ public static class Isolation
         return string.Join(",", v4.Concat(v6));
     }
 
-    /// <summary>The management laptop's addresses, from the URLs the agent already dials.</summary>
+    /// <summary>The management server's addresses, from the URLs the agent already dials.</summary>
     public static IReadOnlyList<IPAddress> ManagementAddresses(params string[] urls)
     {
         var addresses = new List<IPAddress>();

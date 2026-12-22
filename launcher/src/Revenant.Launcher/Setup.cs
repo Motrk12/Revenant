@@ -16,7 +16,7 @@ public sealed record Options
     public bool OpenBrowser { get; init; } = true;
 
     // On by default: a double-click should give a server the protected PCs can reach and whose
-    // console opens from any browser on the network. --local-only keeps everything on this laptop.
+    // console opens from any browser on the network. --local-only keeps everything on this server.
     public bool WithAgentApi { get; init; } = true;
     public bool Lan { get; init; } = true;
     public double? RespondThreshold { get; init; }
@@ -70,12 +70,12 @@ public sealed record Options
     }
 
     public const string Usage = """
-        Revenant.exe — runs the laptop side of Project Revenant on this machine and opens the console.
+        Revenant.exe — runs the management server side of Project Revenant on this machine and opens the console.
 
           Revenant.exe                     start, then open http://localhost:8000. The console is
-                                           open to your network (http://<this laptop's IP>:8000)
+                                           open to your network (http://<this server's IP>:8000)
                                            and protected PCs connect on 8443 (mutual TLS)
-          Revenant.exe --local-only        keep everything on this laptop: no network access
+          Revenant.exe --local-only        keep everything on this server: no network access
           Revenant.exe --no-browser        start without opening the browser
           Revenant.exe --respond-threshold 0.75
                                            respond automatically from this score (default 0.85);

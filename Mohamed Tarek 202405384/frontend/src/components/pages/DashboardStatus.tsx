@@ -377,7 +377,7 @@ export function DashboardStatus({
   )
 }
 
-/** PC — laptop — vault, with each trust link drawn in the state the backend reports for it. */
+/** PC — management server — vault, with each trust link drawn in the state the backend reports for it. */
 function Topology({ config, endpoints }: { config: AppConfig | null; endpoints: Endpoint[] }) {
   const sys = config?.system
   const pc = endpoints[0]
@@ -387,7 +387,7 @@ function Topology({ config, endpoints }: { config: AppConfig | null; endpoints: 
   const vault = tone(sys?.vault_configured)
   const pcLevel = pc ? endpointLevel(pc.status) : 'idle'
   return (
-    <svg className="fx-topo" viewBox="0 0 520 210" role="img" aria-label="Topology: protected PC, management laptop and vault">
+    <svg className="fx-topo" viewBox="0 0 520 210" role="img" aria-label="Topology: protected PC, management server and vault">
       <defs>
         <marker id="fx-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
           <path d="M0 0L10 5L0 10z" className="fx-topo-arrowhead" />

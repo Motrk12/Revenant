@@ -77,4 +77,4 @@ foreach ($f in $targets) {
 
 Write-Host ""
 Write-Host "Done. The agent should now be reporting high-entropy writes to the backend."
-Write-Host "Watch the console on the laptop: a detection, then an incident, then recovery."
+Write-Host "Watch the console on the management server: a detection, then an incident, then recovery."

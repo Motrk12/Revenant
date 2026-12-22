@@ -1,0 +1,33 @@
+\subsection{RQ5: The Real Agent on a Real Folder}
+\label{sec:live}
+
+\begin{table*}[t]
+\caption{Live runs with the compiled agent, three per row and round. ``After'' counts from the first write of the workload; ``files lost by then'' were already encrypted when the server decided to respond. Orders were verified, not executed.}
+\label{tab:live}
+\centering\footnotesize
+\setlength{\tabcolsep}{4pt}
+\input{tables/live}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\input{figures/live}
+\caption{Scores of the learned model in round~1, one line per run. Left: three file sizes at eight files per second; the vertical line marks the last file encrypted. Right: ordinary work, with the writing of 200 text documents highlighted. The dashed line is the respond threshold.}
+\label{fig:live}
+\end{figure*}
+
+\textbf{Round 1: the learned model alone.} Table~\ref{tab:live} and Fig.~\ref{fig:live} show the sobering half of this paper. The model noticed \LiveOneHits{} of \LiveOneRuns{} attacks, and always after the last file had been encrypted. There are three reasons.
+\begin{enumerate}
+  \item \emph{The score follows volume.} At the same eight files per second, 4\,KB files never reached a score of 0.24, 40\,KB files stayed below 0.70, and only files of 250\,KB and more came near the threshold.
+  \item \emph{The score comes late.} The model was trained on 30~seconds of activity, so it becomes confident when the attack has filled the window, about when a short attack ends.
+  \item \emph{A fast attack leaves no sequence.} Encrypting 200~files took 0.2\,s. By the time the agent opened the first file under its old name, it had already been renamed, so there was nothing to score.
+\end{enumerate}
+At the same time, writing 200 ordinary text documents scored up to 0.97, higher than any attack in this round, and copying photographs at one per second raised an alarm in every run.
+
+\textbf{Round 2: with the encryption rule.} The rule noticed \LiveTwoHits{} of \LiveTwoRuns{} attacks, after a median of \LiveTwoMedian\,s, at every file size, at full speed, and when the original was deleted instead of overwritten. For \LiveRestoreOrders{} of the \LiveOriginals{} files under attack, the server ordered exactly the version from before the attack to be restored; no original was ordered deleted. The agent blocked \NBlocked{} of \NRenames{} renames and deletions. Every one of the \NStops{} stop orders named the simulator, and each was acknowledged \StopGapLo{} to \StopGapHi\,s after the detection, from the first attack of the session to the last. In the \NNobody{} full-speed runs the simulator had finished before the agent's next reading of the write counters, so nobody was named and only the files were restored. Because the agent only acknowledged its stop orders, the simulator went on encrypting and the same attack was detected again. Once the first incident was closed, such a detection opened a second one, which repeated the stop order and the restores: in \NModelLater{} runs the learned model crossed its threshold \ModelLaterLo{} to \ModelLaterHi\,s after the rule, and each 900-file attack was answered three times. Every repeated restore chose the same version as the first.
+
+\textbf{False alarms.} The rule stayed silent in all ordinary workloads except one, the compression of 200~documents in place. That alarm is correct by the rule's own definition: readable files do disappear into random-looking ones. Saving 60~Word documents through a temporary file, the way Word itself saves, raised no alarm from either. The model's false alarms remain, because we added the rule beside the model rather than replacing it. During a false alarm the server restores recently changed files to their previous version, which can undo minutes of work. In the alarm on saving 60~text documents it also ordered 18~deletions, all of the program's temporary files: they had been renamed into the documents before the agent could read them, and a write the agent could not read counts as suspect. Deleting a name that no longer exists does nothing, and no document was ordered deleted. Every uploaded version stays in the vault, but the console cannot yet bring back the newer one.
+
+\textbf{Restoring for real.} In the separate run in which the agent executed its orders, two attacks damaged 200~files of 40\,KB and of 250\,KB. After the operator's request, all 400~files were byte-identical to the originals on the disk, after 4.5\,s and 14.1\,s.
+
+\answer{RQ5}{With the learned model alone, the system failed on live attacks. With the encryption rule it stopped losing files after seconds, but the false alarms of the model on ordinary work remain.}

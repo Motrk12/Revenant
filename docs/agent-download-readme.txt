@@ -8,13 +8,13 @@ are granted when the PC connects, in exchange for a one-time code.
 
 2. Open RevenantAgent.exe and allow it to make changes (it installs a Windows service).
 
-3. The window finds the Revenant server on your network by itself. On the server
-   laptop, open the console -> System -> Endpoints -> "Enroll a new endpoint" and
+3. The window finds the Revenant server on your network by itself. On the management
+   server, open the console -> System -> Endpoints -> "Enroll a new endpoint" and
    type the code it shows. Pick the folder to protect and press
    "Connect and start protection".
 
 That's all. The agent now runs in the background, starts with Windows, and finds the
-server again by itself if the server laptop's address changes. Open RevenantAgent.exe
+server again by itself if the management server's address changes. Open RevenantAgent.exe
 any time to see whether this PC is protected, change the protected folders, or switch
 the response mode.
 

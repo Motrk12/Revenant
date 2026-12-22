@@ -144,11 +144,13 @@ def approve_incident(
     incident_id: int,
     session: Session = Depends(get_session),
     signer: CommandSigner | None = Depends(get_signer),
+    settings: Settings = Depends(get_settings),
+    vault=Depends(get_vault),
 ) -> Incident:
-    """Approve an incident's pending destructive actions (manual mode).
+    """Approve what an incident is holding for a human.
 
-    Releases the queued signed commands for every action awaiting approval and flips the incident to
-    ``responding``.
+    Releases the queued signed commands for every action awaiting approval, restores the damaged
+    files first if the mode held that too, and flips the incident to ``responding``.
     """
     incident = session.scalar(
         select(Incident)
@@ -157,7 +159,9 @@ def approve_incident(
     )
     if incident is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="incident not found")
-    control_unit.approve_incident(session, signer, incident)
+    control_unit.approve_incident(
+        session, signer, incident, vault=vault, window_seconds=settings.evidence_window_seconds
+    )
     return incident
 
 
@@ -247,11 +251,12 @@ def list_actions(
 @router.get("/config", response_model=ConfigOut, dependencies=[Depends(require_operator)])
 def get_config(
     request: Request,
+    session: Session = Depends(get_session),
     settings: Settings = Depends(get_settings),
     runtime: Runtime = Depends(get_runtime),
     signer: CommandSigner | None = Depends(get_signer),
 ) -> ConfigOut:
-    """What this laptop is running and the policy it is enforcing, for the console's Status and
+    """What this server is running and the policy it is enforcing, for the console's Status and
     Protection pages.
 
     Read-only by design. Making thresholds editable from the web needs a settings table and an audit
@@ -274,7 +279,7 @@ def get_config(
             database_ok=database_ok(),
         ),
         policy=PolicyOut(
-            mode=runtime.mode,
+            mode=runtime.load_mode(session),
             alert_threshold=settings.alert_threshold,
             respond_threshold=settings.respond_threshold,
             rate_limit_max_commands=settings.rate_limit_max_commands,
@@ -286,11 +291,19 @@ def get_config(
 
 
 @router.get("/mode", response_model=ModeOut, dependencies=[Depends(require_operator)])
-def get_mode(runtime: Runtime = Depends(get_runtime)) -> ModeOut:
-    return ModeOut(mode=runtime.mode)
+def get_mode(
+    session: Session = Depends(get_session), runtime: Runtime = Depends(get_runtime)
+) -> ModeOut:
+    return ModeOut(mode=runtime.load_mode(session))
 
 
 @router.post("/mode", response_model=ModeOut, dependencies=[Depends(require_operator)])
-def set_mode(payload: ModeOut, runtime: Runtime = Depends(get_runtime)) -> ModeOut:
-    runtime.set_mode(payload.mode)
+def set_mode(
+    payload: ModeOut,
+    session: Session = Depends(get_session),
+    runtime: Runtime = Depends(get_runtime),
+) -> ModeOut:
+    """Saved in the database, so the agent API (another process) applies it to its next decision."""
+    runtime.save_mode(session, payload.mode)
+    session.commit()
     return ModeOut(mode=runtime.mode)

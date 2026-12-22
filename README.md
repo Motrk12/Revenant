@@ -4,7 +4,7 @@
 Graduation project — Misr International University, Software Engineering.
 
 Revenant protects a single Windows PC. A native Windows agent watches files, processes and network
-flows and streams them over mutual TLS to a management laptop. The laptop runs machine-learning models
+flows and streams them over mutual TLS to a management server. The management server runs machine-learning models
 (malware, ransomware and network-intrusion classifiers), decides on a response, and sends
 Ed25519-signed commands back to the agent to terminate, quarantine, isolate, delete or restore.
 Before any protected file changes, the agent pushes the old version into an append-only vault that the
@@ -38,9 +38,9 @@ These are settled and must not be changed (they are what make the design defensi
    log and an approval mode for high-impact actions. Three modes — `autonomous`, `semi_auto`,
    `manual` — decided per action by one rule: everything reversible happens immediately, only
    irreversible destruction waits for a human. Critical system processes are never auto-terminated.
-3. **Two machines on one home router** — a protected Windows PC (the agent) and a management laptop
+3. **Two machines on one home router** — a protected Windows PC (the agent) and a management server
    (everything else), talking only over mutual TLS.
-4. **The laptop is the sole authority** — it runs the AI, holds the backups, and issues every
+4. **The management server is the sole authority** — it runs the AI, holds the backups, and issues every
    terminate / delete / restore command. The PC only reports and obeys, and pushes file versions it
    can never read back.
 5. **Simulators only for testing** — KnowBe4 RanSim, Atomic Red Team T1486, and a sandboxed benign
@@ -51,7 +51,7 @@ These are settled and must not be changed (they are what make the design defensi
 ## How it works (architecture)
 
 ```
-        Protected Windows PC (agent)                 Management laptop (authority)
+        Protected Windows PC (agent)                 Management server (authority)
     ┌──────────────────────────────────┐        ┌──────────────────────────────────────┐
     │  File / process / traffic monitor │        │  FastAPI backend                      │
     │           │                        │  mTLS  │   ├─ API (agent + dashboard)          │
@@ -75,7 +75,7 @@ These are settled and must not be changed (they are what make the design defensi
   attack, sends a signed restore command, and verifies the restored file's SHA-256.
 
 **Trust boundaries.** All agent↔backend traffic is mutual TLS (the agent presents a CA-signed client
-certificate). Commands are Ed25519-signed by the laptop and verified by the agent. The agent's vault
+certificate). Commands are Ed25519-signed by the management server and verified by the agent. The agent's vault
 credential is **write-only** — it can push a new version but can never list, read, overwrite or
 delete, so ransomware on the PC cannot reach the backups.
 
@@ -207,9 +207,10 @@ batches, before the agent (P1) exists. P7–P9 need the agent.
 2. **Finish real-data training**: `static` and `network` are done; `behaviour` trains as soon as
    `python -m revenant_ml.datasets.ransap_fetch fetch` completes (it is resumable, and keeps ~44 MB
    on disk out of the ~31 GB it pulls).
-3. **Verify the incident assistant against a real model.** It is built and tested (off by
-   default; set `REVENANT_LLM_ENABLED=1`), but has only been exercised against a stub Ollama, so
-   answer quality still needs a real 7-8B model on the laptop's GPU.
+3. **Verify the incident assistant's answers.** It is built and tested (off by default; set
+   `LLM_API_KEY` in `infra\.env`). It defaults to Google Gemini on Vertex AI, so incident metadata
+   leaves the management server and it needs internet; `REVENANT_LLM_PROVIDER=ollama` keeps it local for the
+   offline VM. Answer quality has still to be judged on real incidents.
 
 Contributions: work one phase at a time, run its acceptance check, keep commits small, add tests, and
 document schemas under `docs/`. Never weaken a fixed constraint to make something pass — raise it with
@@ -233,12 +234,12 @@ On Windows, if PowerShell blocks scripts: `powershell -ExecutionPolicy Bypass -F
 
 Health checks: backend `http://localhost:8000/health`, vault `http://localhost:8100/health`.
 
-**Running it for real, on two machines** — a protected Windows PC and this laptop as the admin —
+**Running it for real, on two machines** — a protected Windows PC and this server as the admin —
 is a different setup: mutual TLS instead of the development identity header, and the agent dialling
-`https://<laptop-ip>:8443`. Follow [`docs/two-machine-setup.md`](docs/two-machine-setup.md):
+`https://<server-ip>:8443`. Follow [`docs/two-machine-setup.md`](docs/two-machine-setup.md):
 
 ```bash
-make gen-certs       # with BACKEND_HOSTS naming the laptop's LAN IP
+make gen-certs       # with BACKEND_HOSTS naming the management server's LAN IP
 make run-agent-api   # the mutual-TLS listener the agent connects to
 ```
 
@@ -260,4 +261,4 @@ by `SANDBOX=1` and refuses to touch anything outside its dedicated sandbox folde
 simulators on a real machine or a real network.
 
 **Secrets.** Nothing sensitive is committed: `infra/.env`, `infra/certs/`, keys and datasets are all
-gitignored. Generated certificates and the Ed25519 signing key stay on the laptop.
+gitignored. Generated certificates and the Ed25519 signing key stay on the management server.

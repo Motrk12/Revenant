@@ -6,7 +6,7 @@ on SQLite in unit tests.
 
 from datetime import UTC, datetime
 
-from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from revenant_backend.db import Base
@@ -93,6 +93,8 @@ class Action(Base):
     kind: Mapped[str] = mapped_column(String(32))  # terminate|quarantine|isolate|delete|restore|...
     target: Mapped[str] = mapped_column(String(1024), default="")
     result: Mapped[str] = mapped_column(String(32), default="pending")  # pending|ok|failed|rejected
+    # What a held order needs when a person releases it (the program a PID stood for). Not hashed.
+    args: Mapped[dict | None] = mapped_column(JSON, default=None)
     autonomous: Mapped[bool] = mapped_column(Boolean, default=True)
     detection_id: Mapped[int | None] = mapped_column(
         ForeignKey("detections.id"), default=None
@@ -108,6 +110,13 @@ class Command(Base):
     """Signed command queued for an agent to fetch (GET /commands) and acknowledge (POST /ack)."""
 
     __tablename__ = "commands"
+    # A restore carries a whole file in its signed payload. The two lookups on every poll and every
+    # response (what is pending for a PC, and how many orders it got recently) are answered from
+    # these indexes alone, without reading past those large rows.
+    __table_args__ = (
+        Index("ix_commands_endpoint_status", "endpoint_id", "status", "id"),
+        Index("ix_commands_endpoint_issued", "endpoint_id", "issued_at", "kind"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     endpoint_id: Mapped[int] = mapped_column(ForeignKey("endpoints.id"), index=True)
@@ -138,6 +147,27 @@ class FileVersion(Base):
     sha256: Mapped[str] = mapped_column(String(64), index=True)
     size_bytes: Mapped[int] = mapped_column(Integer, default=0)
     ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True, default=_now)
+    # Share of the version's 4 KB blocks that look random, as the agent measured it.
+    high_entropy_ratio: Mapped[float | None] = mapped_column(Float, default=None)
+    # The format its first bytes showed ("zip", "pdf", ...), "" when they matched none, null when the
+    # agent did not say. Compressed formats look random too; encryption removes the format.
+    format: Mapped[str | None] = mapped_column(String(16), default=None)
+    # The file whose ordinary content this random-looking version took the place of: its own path,
+    # or the name it had before. Null for every normal save. See services/encryption_rule.py.
+    replaces: Mapped[str | None] = mapped_column(String(1024), default=None)
+
+
+class RuntimeSetting(Base):
+    """A setting the operator changes while the system runs. The console and the agent API are
+    separate processes, so it has to live where both can see it."""
+
+    __tablename__ = "runtime_settings"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[str] = mapped_column(String(255))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_now, onupdate=_now
+    )
 
 
 class RecoveryJob(Base):
@@ -189,7 +219,7 @@ class Alert(Base):
 
 class EndpointAccount(Base):
     """A sign-in for one endpoint's own status page. Only the network admin creates them, and only
-    from the laptop itself; the password is stored as a scrypt hash (security/passwords.py)."""
+    from the server itself; the password is stored as a scrypt hash (security/passwords.py)."""
 
     __tablename__ = "endpoint_accounts"
 

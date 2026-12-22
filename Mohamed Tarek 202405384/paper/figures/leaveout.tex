@@ -1,0 +1,17 @@
+\begin{tikzpicture}
+\begin{groupplot}[group style={group size=2 by 1, horizontal sep=3mm, yticklabels at=edge left}, paper,
+  width=0.56\columnwidth, height=64mm, xmin=-0.03, xmax=1.03, ymin=0.4, ymax=13.4, xtick={0,0.5,1},
+  ytick={1,2,3,4,5,7,8,9,10,11,12,13}, yticklabels={Zip,Firefox,AESCrypt,Excel,SDelete,Cerber,TeslaCrypt,WannaCry,GandCrab,Sodinokibi,Darkside,Ryuk},
+  ytick style={draw=none}, ymajorgrids=false, xlabel={Share of windows flagged}, title style={font=\footnotesize, yshift=-1mm}]
+\nextgroupplot[title={GRU (deployed)}]
+  \addplot[black!35, only marks, mark=none, line width=1pt, error bars/.cd, x dir=plus, x explicit, error mark=none, error bar style={line width=1pt}]
+    table[x=gs, y=y, x error expr=\thisrow{gu}-\thisrow{gs}] {data/leaveout.dat};
+  \addplot[only marks, mark=*, mark size=1.9pt, cGRU] table[x=gs, y=y] {data/leaveout.dat};
+  \addplot[only marks, mark=*, mark size=1.9pt, cGRU, mark options={fill=white, line width=0.9pt}] table[x=gu, y=y] {data/leaveout.dat};
+\nextgroupplot[title={LightGBM}]
+  \addplot[black!35, only marks, mark=none, line width=1pt, error bars/.cd, x dir=plus, x explicit, error mark=none, error bar style={line width=1pt}]
+    table[x=ts, y=y, x error expr=\thisrow{tu}-\thisrow{ts}] {data/leaveout.dat};
+  \addplot[only marks, mark=*, mark size=1.9pt, cTree] table[x=ts, y=y] {data/leaveout.dat};
+  \addplot[only marks, mark=*, mark size=1.9pt, cTree, mark options={fill=white, line width=0.9pt}] table[x=tu, y=y] {data/leaveout.dat};
+\end{groupplot}
+\end{tikzpicture}

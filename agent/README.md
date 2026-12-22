@@ -31,7 +31,7 @@ Deploy on the protected PC with `SandboxMode` off and the `certs/` populated fro
 (agent.pfx, ca.crt, command-signing.pub) plus the vault write-only token.
 
 **Full deployment runbook: [`docs/two-machine-setup.md`](../docs/two-machine-setup.md)** — issuing
-certificates that name the laptop's LAN address, what must never leave the laptop, firewall rules,
+certificates that name the management server's LAN address, what must never leave the management server, firewall rules,
 an ordered checklist, and the failure modes with what each one means. The backend side is started
 with `make run-agent-api` (the mutual-TLS listener on 8443); plain `run-backend` serves HTTP and the
 agent cannot authenticate against it.

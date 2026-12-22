@@ -85,7 +85,7 @@ public class EnrollmentTests
         Assert.Equal("CSRPEM", doc.RootElement.GetProperty("csr").GetString());
     }
 
-    // Stand in for the laptop's CA-signed certificate: a self-signed cert for the same key, which is
+    // Stand in for the management server's CA-signed certificate: a self-signed cert for the same key, which is
     // all WriteBundle needs to pair with the private key and export a PKCS#12.
     private static string IssueCertFor(ECDsa key)
     {

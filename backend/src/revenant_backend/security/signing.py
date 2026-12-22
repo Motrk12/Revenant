@@ -1,7 +1,7 @@
 """Ed25519 command signing.
 
 The backend (the sole authority) signs every command it issues; the agent verifies the signature
-before acting. The private key lives only on the laptop (infra/certs/signing/command-signing.key,
+before acting. The private key lives only on the server (infra/certs/signing/command-signing.key,
 gitignored); the agent ships with the matching public key.
 
 The signed message is the canonical JSON of the command with sorted keys and no insignificant

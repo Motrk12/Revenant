@@ -1,0 +1,19 @@
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Model & Macro-F1 & Recall & FPR & AUC \\
+\midrule
+Rule: share of high-entropy writes & 0.58 & 0.82 & 0.62 & 0.56 \\
+Rule: write volume & 0.60 & 0.76 & 0.45 & 0.64 \\
+Logistic regression & 0.60 & 0.70 & 0.30 & 0.73 \\
+\addlinespace
+GRU, volume only & 0.70\,{\scriptsize$\pm$\,0.02} & 0.81 & 0.23 & 0.89 \\
+GRU, entropy only & 0.77\,{\scriptsize$\pm$\,0.01} & 0.89 & 0.23 & 0.92 \\
+\textbf{GRU, deployed recipe} & 0.81\,{\scriptsize$\pm$\,0.01} & 0.89 & 0.10 & 0.96 \\
+GRU, up to 300 epochs$^\dagger$ & 0.88\,{\scriptsize$\pm$\,0.04} & 0.93 & 0.04 & 0.99 \\
+\addlinespace
+LightGBM, volume only & 0.88\,{\scriptsize$\pm$\,0.00} & 0.97 & 0.21 & 0.96 \\
+LightGBM, entropy only & 0.91\,{\scriptsize$\pm$\,0.01} & 0.99 & 0.20 & 0.98 \\
+LightGBM, order removed & 0.94\,{\scriptsize$\pm$\,0.00} & 0.98 & 0.08 & 0.99 \\
+\textbf{LightGBM, all inputs} & 0.94\,{\scriptsize$\pm$\,0.00} & 0.99 & 0.13 & 0.99 \\
+\bottomrule
+\end{tabular}

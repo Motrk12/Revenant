@@ -59,7 +59,7 @@ make e2e-guardrails            # prove the guardrails fire (backend only, no vau
 
 ### The guardrail scenario
 
-`make e2e-guardrails` (`.	asks.ps1 e2e-guardrails`) exists so the report can *show* the two
+`make e2e-guardrails` (`.\tasks.ps1 e2e-guardrails`) exists so the report can *show* the two
 guardrails working rather than only assert them:
 
 1. A detection confident enough to respond, naming a **critical Windows process**, must produce
@@ -90,7 +90,7 @@ So the report stays honest about what this proves:
   `FileSystemWatcher`.
 - **The two-machine network path.** Everything runs against localhost, not mTLS over the router.
 
-All three need the real agent on the protected PC. The scenario validates the laptop side of the
+All three need the real agent on the protected PC. The scenario validates the management server side of the
 system end to end; it does not replace a run on the real pair of machines.
 
 ### Feature fixtures

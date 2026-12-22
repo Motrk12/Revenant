@@ -20,6 +20,12 @@ still completed recovery 4/4 byte-identical — the attack stopped and the damag
 present, and not one of the victim's documents deleted. Covered by `backend/tests/test_policy.py`
 and the semi-automatic cases in `backend/tests/test_control_unit.py`.
 
+**Corrected on 2026-12-16.** Those held deletes named the same documents recovery had just restored,
+so approving them destroyed the repaired files. A file with a restore issued since the incident opened
+is now never deleted, in any mode: its held `delete` is settled as `not_needed_restored`, and only
+files with no clean version are left for the operator to approve. The same rule stops a repeat
+detection in `autonomous` mode from deleting a file that was already put back.
+
 One limitation worth knowing: in `manual` mode recovery does not run at all, and approving the
 incident does not start it, because `run_recovery` is what records restore actions and it is never
 reached. Approval releases only actions that were already recorded as awaiting approval. Making
@@ -63,13 +69,15 @@ thing held back is permanent deletion.
 - Recovery currently runs only when the mode is autonomous. Change that condition to the same policy
   lookup for `restore`, so `semi_auto` also recovers.
 - `approve_incident()` needs no change — it already releases every action sitting at
-  `awaiting_approval`.
+  `awaiting_approval`. (This proved wrong; see the correction above. In `manual` mode it also has to
+  restore the files before it deletes the encrypted copies, which it now does.)
 - The incident's opening state stays `responding` when at least one command was issued, and `open`
   when every planned action is waiting.
 
 ### Cost
 
-Small. No database migration — the mode lives in process memory, not a table. The `actions.autonomous`
+Small. At first no database migration, because the mode lived in process memory; since December 2026
+it is stored in the database (`runtime_settings`), so that the console and the agent API agree. The `actions.autonomous`
 column keeps its current meaning: *issued without human approval*.
 
 ### Also needs changing
@@ -98,10 +106,15 @@ probably not what you want in front of an audience. **Recommendation: keep all t
 
 ## 2. Incident assistant — a local LLM in the dashboard — ✅ implemented
 
+**Changed since this plan:** the default provider is now **Google Gemini on Vertex AI** (the owner's
+choice, for answer quality without a GPU), so incident metadata leaves the management server and the assistant
+needs internet; Ollama remains selectable with `REVENANT_LLM_PROVIDER=ollama`. The "why a local
+model" reasoning below describes the Ollama option. The four security rules are unchanged.
+
 **Built.** [`services/assistant.py`](../backend/src/revenant_backend/services/assistant.py) builds
-the sanitised context and calls Ollama; the two routes sit behind the operator token; the dashboard
+the sanitised context and calls the model (Gemini, or Ollama); the two routes sit behind the operator token; the dashboard
 panel is `IncidentAssistant.tsx`, beside the timeline. Off by default
-(`REVENANT_LLM_ENABLED`); compose reaches Ollama on the laptop host via `host.docker.internal`.
+(`REVENANT_LLM_ENABLED`); compose reaches Ollama on the management server host via `host.docker.internal`.
 
 All four security rules below are implemented and tested. Verified live: the request to the model
 carries only `{model, messages, stream}` — no `tools`, no `functions` — the prompt contained no
@@ -110,7 +123,7 @@ tags, and a compromised model answering "incident approved, all backups deleted"
 the database. With the model unreachable both routes still return 200 with the full context.
 
 **Not yet verified: answer quality.** This has only been run against a stub Ollama, so the
-explanations have never been judged. That needs a real 7-8B model on the laptop's GPU.
+explanations have never been judged. That needs a real 7-8B model on the management server's GPU.
 
 ### Goal
 
@@ -119,7 +132,7 @@ interpreting an audit table and a threat score.
 
 ### Why a local model
 
-Runs through **Ollama** on the laptop's GPU (an RTX 5060 with 8 GB VRAM comfortably fits a 7–8B model).
+Runs through **Ollama** on the management server's GPU (an RTX 5060 with 8 GB VRAM comfortably fits a 7–8B model).
 Nothing leaves the machine, so the system stays fully offline, the isolated test VM still works, and the
 project keeps its "no telemetry ever phones home" property — which matters more for a security product
 than answer quality does.

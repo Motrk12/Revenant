@@ -389,7 +389,7 @@ function AdminMenu({
           Sign out
         </button>
       )}
-      <p className="fx-pop-note">Endpoint accounts: System → Endpoint accounts, on the laptop itself.</p>
+      <p className="fx-pop-note">Endpoint accounts: System → Endpoint accounts, on the management server itself.</p>
     </div>
   )
 }

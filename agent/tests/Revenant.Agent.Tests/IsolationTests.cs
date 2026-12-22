@@ -9,7 +9,7 @@ public class IsolationTests
     private const string AllV6 = "::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff";
 
     [Fact]
-    public void BlocksEverythingButTheManagementLaptop()
+    public void BlocksEverythingButTheManagementServer()
     {
         var ranges = Isolation.RemoteRangesExcept([IPAddress.Parse("192.168.1.128")]);
         Assert.Equal($"0.0.0.0-192.168.1.127,192.168.1.129-255.255.255.255,{AllV6}", ranges);
@@ -32,7 +32,7 @@ public class IsolationTests
     }
 
     [Fact]
-    public void ReadsTheLaptopFromTheUrlsTheAgentDials()
+    public void ReadsTheServerFromTheUrlsTheAgentDials()
     {
         var keep = Isolation.ManagementAddresses(
             "https://192.168.1.128:8443", "http://192.168.1.128:8100", "not a url");

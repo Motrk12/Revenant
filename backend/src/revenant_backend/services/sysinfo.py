@@ -1,7 +1,7 @@
 """Resource readings for the console's System widgets (CPU, memory, disk, uptime).
 
 Standard library only, so the backend gains no dependency for a status widget: /proc on Linux (the
-Docker deployment), the Win32 API on Windows (running the backend natively on the laptop). A
+Docker deployment), the Win32 API on Windows (running the backend natively on the server). A
 platform that offers neither reports None, and the console shows "unavailable" rather than a guess.
 """
 

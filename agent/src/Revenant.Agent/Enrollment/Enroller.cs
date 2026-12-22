@@ -8,7 +8,7 @@ namespace Revenant.Agent.Enrollment;
 
 /// <summary>
 /// First-run enrollment. Instead of copying certificates on a USB stick, the agent generates its own
-/// EC P-256 key pair and a certificate signing request, sends the request to the laptop with a
+/// EC P-256 key pair and a certificate signing request, sends the request to the management server with a
 /// one-time code, and receives a CA-signed certificate plus everything else it needs. The private
 /// key never leaves this machine. The result is written exactly where normal start-up reads it:
 /// <c>certs\agent.pfx</c>, <c>certs\ca.crt</c>, <c>certs\command-signing.pub</c> and
@@ -20,7 +20,7 @@ public static class Enroller
     public static (string CsrPem, ECDsa Key) CreateRequest()
     {
         var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        // The common name here is a placeholder: the laptop sets the real identity, so the endpoint
+        // The common name here is a placeholder: the management server sets the real identity, so the endpoint
         // cannot choose to impersonate another. Only the public key is taken from this request.
         var request = new CertificateRequest("CN=revenant-agent", key, HashAlgorithmName.SHA256);
         return (request.CreateSigningRequestPem(), key);

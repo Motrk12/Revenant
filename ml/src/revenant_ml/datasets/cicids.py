@@ -1,4 +1,4 @@
-"""CIC-IDS2017, corrected version (Engelen et al.), for the network-flow classifier.
+"""CIC-IDS2017, corrected version (Liu, Engelen et al., IEEE CNS 2022), for the network-flow classifier.
 
 Input: ml/data/cicids2017/ containing CICIDS2017_improved.zip or its extracted day CSVs
 (monday.csv ... friday.csv). Each row is one flow from the fixed CICFlowMeter with 91 columns,

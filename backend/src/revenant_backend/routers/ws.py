@@ -5,6 +5,7 @@ import contextlib
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
+from revenant_backend import db
 from revenant_backend.security.operator_auth import resolve_principal
 from revenant_backend.services.runtime import Runtime
 
@@ -21,7 +22,9 @@ async def updates(websocket: WebSocket) -> None:
         return
     await websocket.accept()
     queue = runtime.hub.subscribe()
-    await websocket.send_json({"type": "hello", "mode": runtime.mode})
+    with db.session_scope() as session:
+        mode = runtime.load_mode(session)
+    await websocket.send_json({"type": "hello", "mode": mode})
     try:
         while True:
             message = await queue.get()

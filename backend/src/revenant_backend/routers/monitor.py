@@ -15,7 +15,7 @@ from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import distinct, func, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, defer, selectinload
 
 from revenant_backend.deps import get_session
 from revenant_backend.models import (
@@ -288,7 +288,10 @@ def command_log(
     Argument VALUES are withheld — a restore command carries the file's bytes, and the console has
     no business displaying the user's documents. Only the argument names are listed.
     """
-    query = select(Command).order_by(Command.id.desc()).limit(_limit(limit))
+    query = (
+        select(Command).options(defer(Command.signed_payload))  # a restore's holds a whole file
+        .order_by(Command.id.desc()).limit(_limit(limit))
+    )
     if status:
         query = query.where(Command.status == status)
     hosts = _hostnames(session)

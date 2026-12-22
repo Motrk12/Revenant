@@ -8,7 +8,7 @@ apart:
 | **Model quality** | How good are the classifiers? | Held-out test splits | `make eval` → `ml/reports/metrics.json` |
 | **Operational behaviour** | How well does the *system* behave? | Rows the backend recorded during real runs | `GET /api/v1/metrics/operational` |
 
-Keeping them apart matters: a model's F1 says nothing about whether the laptop actually contained
+Keeping them apart matters: a model's F1 says nothing about whether the management server actually contained
 the threat in time or whether recovery restored the right bytes, and vice versa.
 
 ```bash
@@ -234,7 +234,7 @@ and hash-verified in under half a second.** That is the loop the project exists 
 
 **Four caveats, and they must travel with the numbers:**
 
-1. **Both ends were the same laptop over loopback.** No switch, no real network RTT, and the
+1. **Both ends were the same computer over loopback.** No switch, no real network RTT, and the
    scenario stands in for the agent and collects commands immediately rather than waiting on
    `command_poll_seconds`. The delivery and ack figures are therefore a *floor*; the two-machine
    run over the router is the one to quote as the real result.
@@ -261,7 +261,7 @@ seconds. Negative gaps (clock skew, out-of-order rows) are discarded rather than
 
 | Metric | From → to | What it tells the reader |
 | --- | --- | --- |
-| `detection_to_command_seconds` | `detections.ts` → `commands.issued_at` | How long the laptop took to decide and sign a response. This is the autonomy claim. |
+| `detection_to_command_seconds` | `detections.ts` → `commands.issued_at` | How long the management server took to decide and sign a response. This is the autonomy claim. |
 | `command_to_delivery_seconds` | `issued_at` → `delivered_at` | How long until the agent collected it. Includes the agent's poll interval (`command_poll_seconds`, default 25s), so quote it as *delivery*, not decision latency. |
 | `command_to_ack_seconds` | `issued_at` → `acked_at` | The full round trip: decision to the endpoint confirming it acted. |
 | `incident_to_last_restore_ack_seconds` | `incidents.opened_at` → last restore ack | Time to self-heal: how long until the last damaged file was back. |
@@ -284,6 +284,10 @@ they cannot inflate it. Expected shape, which is also what the mode table predic
 the SHA-256 the agent reported back to equal the clean version's. Quote the **verified** number: a
 restore that wrote the wrong bytes is a failure, and `hash_mismatch` is tracked separately alongside
 `no_clean_version`.
+
+Verified means the chosen version arrived intact, not that the right version was chosen: a restore
+of the attacker's own output verifies just as well. An experiment that knows each file's content
+from before the attack should also compare against that (the paper's experiments do).
 
 ### Integrity
 

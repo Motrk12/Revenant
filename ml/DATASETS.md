@@ -38,7 +38,7 @@ python -m revenant_ml.datasets.ember combine         # chunks -> revenant_{train
 - The full PE data is ~46 GB of JSONL inside 21.5 GB of zips. `fetch` reads the JSONL straight out of
   each zip and keeps a reproducible random sample — 10% of training rows plus **every**
   ransomware-tagged row (a rare class), and 25% of test rows with the natural class balance — so the
-  result fits in a laptop's RAM while covering every week. Change it with `--sample-rate`.
+  result fits in an ordinary PC's RAM while covering every week. Change it with `--sample-rate`.
 - `fetch` never deletes anything. Once `status` shows an archive as `safe_to_delete_zip`, its zip
   can be removed by hand to free space; the saved chunk is all training needs.
 - Alternative if you have ~60 GB free: `download` unpacks everything via thrember, then `vectorize`.
@@ -49,7 +49,7 @@ python -m revenant_ml.datasets.ember combine         # chunks -> revenant_{train
 
 ## network — CIC-IDS2017 (corrected)
 
-Use the **corrected** version (Engelen et al. / DistriNet), not the original — the original has
+Use the **corrected** version (Liu, Engelen et al., IEEE CNS 2022 / DistriNet), not the original — the original has
 labelling and flow-construction errors.
 
 ```bash

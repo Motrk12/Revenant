@@ -1,0 +1,31 @@
+{
+  "created_at": "2026-10-05T18:28:16+00:00",
+  "kind": "behaviour",
+  "version": "20261005T182816Z",
+  "classes": [
+    "benign",
+    "ransomware"
+  ],
+  "benign_class": "benign",
+  "input_name": "input",
+  "input_shape": [
+    null,
+    30,
+    4
+  ],
+  "output_name": "probabilities",
+  "n_train": 13425,
+  "n_test": 1705,
+  "synthetic": false,
+  "dataset": "RanSAP (Hirano et al.), write-side storage access",
+  "temporal_split": "latest recording per program held out for test, then for validation",
+  "window_seconds": 1.0,
+  "sequence_length": 30,
+  "sequence_stride": 15,
+  "features": [
+    "write_ops_log",
+    "write_bytes_log",
+    "mean_write_entropy",
+    "high_entropy_write_ratio"
+  ]
+}

@@ -1,0 +1,1097 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Revenant: design patterns in chapters 5, 6, 7, 9 and 18</title>
+<style>
+  @page { size: A4; margin: 16mm 15mm 18mm 15mm;
+    @bottom-center { content: "Revenant design patterns  ·  chapters 5, 6, 7, 9, 18  ·  page " counter(page); font: 8pt "Segoe UI", sans-serif; color: #777; } }
+  :root { --ink:#1b1f24; --muted:#5b6470; --line:#d9dee5; --accent:#0b5cad; --accent-soft:#e8f1fb;
+          --warn:#8a5a00; --warn-soft:#fff6e0; --bad:#a32020; --bad-soft:#fdecec; --ok:#1f6b34; --ok-soft:#e9f6ec;
+          --code-bg:#f4f6f8; }
+  html { background:#fff; }
+  body { font: 10.2pt/1.48 "Segoe UI", system-ui, sans-serif; color: var(--ink); background:#fff; margin:0; }
+  h1, h2, h3, h4 { line-height:1.25; color:#0d2540; }
+  h1 { font-size: 20pt; margin: 0 0 3mm; padding-bottom: 2mm; border-bottom: 2px solid var(--accent); break-before: page; }
+  h1 .num { color: var(--accent); margin-right: 3mm; }
+  h2 { font-size: 13pt; margin: 6mm 0 2mm; break-after: avoid; }
+  p { margin: 1.4mm 0; }
+  ul, ol { margin: 1.2mm 0; padding-left: 6mm; }
+  li { margin: 0.6mm 0; }
+  code, .mono { font-family: "Cascadia Mono", Consolas, monospace; font-size: 8.7pt; }
+  code { background: var(--code-bg); padding: 0 1mm; border-radius: 2px; }
+  code.ref { background: var(--accent-soft); color: #08427d; border: 1px solid #c8dcf3; white-space: nowrap; }
+  td code, td code.ref { white-space: normal; overflow-wrap: anywhere; }
+  pre { font-family: "Cascadia Mono", Consolas, monospace; font-size: 8.1pt; line-height: 1.36; background: var(--code-bg);
+        border: 1px solid var(--line); border-left: 3px solid var(--accent); padding: 2mm 3mm; margin: 1.8mm 0;
+        white-space: pre-wrap; word-break: break-word; }
+  pre .c { color: #6a737d; }
+  table { border-collapse: collapse; width: 100%; margin: 2mm 0 3mm; font-size: 8.9pt; }
+  th, td { border: 1px solid var(--line); padding: 1mm 1.8mm; vertical-align: top; text-align: left; }
+  th { background: #eef2f6; font-weight: 600; }
+  tr { break-inside: avoid; }
+  .box { border: 1px solid var(--line); border-radius: 3px; padding: 2.5mm 3.5mm; margin: 3mm 0; break-inside: avoid; }
+  .box > :first-child { margin-top: 0; } .box > :last-child { margin-bottom: 0; }
+  .key { background: var(--accent-soft); border-color: #bcd6f2; }
+  .warn { background: var(--warn-soft); border-color: #ecd49a; }
+  .ok { background: var(--ok-soft); border-color: #b9dfc3; }
+  .box .label { font-weight: 700; font-size: 8.4pt; letter-spacing: .04em; text-transform: uppercase; display:block; margin-bottom: 1mm; }
+  .key .label { color: var(--accent); } .warn .label { color: var(--warn); } .ok .label { color: var(--ok); }
+  .recap { background: #f7f9fb; border-left: 3px solid var(--accent); padding: 2mm 3.5mm; margin: 2mm 0 4mm; font-size: 9.8pt; }
+
+  /* pattern cards */
+  .pat { border: 1px solid var(--line); border-radius: 4px; margin: 3.5mm 0; break-inside: avoid; overflow: hidden; }
+  .pat .head { display: flex; justify-content: space-between; align-items: baseline; gap: 3mm;
+               background: #f3f6fa; border-bottom: 1px solid var(--line); padding: 1.6mm 3.5mm; }
+  .pat .head .name { font-size: 11.6pt; font-weight: 700; color: #0d2540; }
+  .pat .head .name .n { color: var(--accent); margin-right: 2mm; }
+  .pat .body { padding: 1.4mm 3.5mm 2.2mm; }
+  .pat .row { margin: 1.3mm 0; }
+  .pat .tag { display: inline-block; min-width: 25mm; font-weight: 700; font-size: 8.3pt; letter-spacing: .03em;
+              text-transform: uppercase; color: var(--muted); }
+  .pat .serves { background: var(--ok-soft); border: 1px solid #b9dfc3; border-radius: 3px; padding: 1.4mm 2.5mm; margin-top: 1.6mm; }
+  .pat .serves .tag { color: var(--ok); display: block; margin-bottom: 0.4mm; }
+  .pat .note { font-size: 9pt; color: #5a4a10; background: var(--warn-soft); border: 1px solid #ecd49a; border-radius: 3px;
+               padding: 1mm 2.5mm; margin-top: 1.4mm; }
+
+  .pill { display:inline-block; font-size: 7.8pt; font-weight: 650; padding: 0.2mm 2mm; border-radius: 8px; white-space: nowrap; border: 1px solid; }
+  .gof   { background:#e8f1fb; color:#0b4f96; border-color:#bcd6f2; }
+  .arch  { background:#f1ecfb; color:#5b2ea6; border-color:#d6c8f1; }
+  .conc  { background:#e6f6f4; color:#106b61; border-color:#b5e1db; }
+  .msg   { background:#fff1e3; color:#9a4d00; border-color:#f1cfa6; }
+  .sec   { background:#fdecec; color:#a32020; border-color:#efc1c1; }
+  .idiom { background:#f1f2f4; color:#4b5563; border-color:#d9dde3; }
+
+  .cover { height: 255mm; display: flex; flex-direction: column; justify-content: space-between; }
+  .cover .top { border-top: 6px solid var(--accent); padding-top: 10mm; }
+  .cover .t1 { font-size: 32pt; font-weight: 800; color: #0d2540; letter-spacing: -0.5px; margin: 0; }
+  .cover .t2 { font-size: 14.5pt; color: var(--accent); margin: 2mm 0 7mm; font-weight: 600; }
+  .cover .blurb { font-size: 11pt; max-width: 155mm; color: #333; }
+  .cover .meta { font-size: 9.5pt; color: var(--muted); border-top: 1px solid var(--line); padding-top: 4mm; }
+  .chips { display: flex; flex-wrap: wrap; gap: 2mm; margin: 6mm 0 2mm; }
+  .chip { border: 1px solid #bcd6f2; background: var(--accent-soft); border-radius: 3px; padding: 1.6mm 3mm; font-size: 9.6pt; }
+  .chip b { color: var(--accent); margin-right: 1.5mm; }
+  .qa { border-left: 3px solid var(--ok); padding: 0.6mm 0 0.6mm 3mm; margin: 2.6mm 0; break-inside: avoid; }
+  .qa .q { font-weight: 650; }
+  .qa .a { margin-top: .5mm; }
+  .glance td:nth-child(1) { width: 6mm; color: var(--muted); }
+  .glance td:nth-child(3) { width: 27mm; }
+  .glance td:nth-child(4) { width: 9mm; text-align: center; }
+  .glance tr.ch td { background: #eef2f6; font-weight: 700; color: #0d2540; }
+</style>
+</head>
+<body>
+
+<!-- ============================================================ COVER -->
+<section class="cover">
+  <div class="top">
+    <p class="t1">Design patterns in my parts</p>
+    <p class="t2">Project Revenant · chapters 5, 6, 7, 9 and 18 · what each pattern is, where it is, and what it does in the code</p>
+    <p class="blurb">This booklet goes through the five chapters of the Revenant study sheet I am responsible for and names
+      every design pattern the code in them uses. For each one you get: the pattern in general terms, the exact file and line,
+      a short excerpt of our real code, and <b>what it does for Revenant</b>, meaning the problem it solves and what would break without it.</p>
+    <div class="chips">
+      <div class="chip"><b>5</b>The network sensor</div>
+      <div class="chip"><b>6</b>Reporting to the management server</div>
+      <div class="chip"><b>7</b>Verifying and executing commands</div>
+      <div class="chip"><b>9</b>Backend application and mutual-TLS listener</div>
+      <div class="chip"><b>18</b>Security and identity</div>
+    </div>
+    <div class="box key" style="max-width:160mm;margin-top:6mm">
+      <span class="label">How to read the references</span>
+      <code class="ref">agent/src/Revenant.Agent/Worker.cs:317</code> means: open that file from the repository root
+      (<code>D:\Software Project</code>) and go to line 317. A range like <code>:317-418</code> is a whole function.
+      Line numbers are from the working tree of 19&nbsp;December&nbsp;2026. Code excerpts are copied from the source; <code>…</code> marks lines left out.
+    </div>
+  </div>
+  <div class="meta">
+    Mohamed Tarek · 202405384 · Team 14<br>
+    Software Engineering course project · Misr International University<br>
+    Agent: C#/.NET&nbsp;8 · Management server: Python&nbsp;3.11, FastAPI, ONNX Runtime · Dashboard: React + TypeScript
+  </div>
+</section>
+
+<!-- ============================================================ INTRO -->
+<h1>What a design pattern is, and the families used here</h1>
+<p>A <b>design pattern</b> is a named, proven solution to a problem that keeps coming back in software design. It is not a
+library you install. It is a shape of code that other engineers recognise. Naming it lets you explain a design in one word:
+"the agent's commands follow the <i>Command</i> pattern" says a lot more than a paragraph of description.</p>
+<p>The classic catalogue is the <b>Gang of Four</b> book (Gamma, Helm, Johnson, Vlissides, 1994), with 23 patterns in three groups:
+<i>creational</i> (how objects are made), <i>structural</i> (how they are put together), <i>behavioural</i> (how they talk).
+Real systems also use patterns from other catalogues, and Revenant does too. The coloured tag on each card says which family a pattern belongs to:</p>
+<table>
+  <tr><th style="width:44mm">Tag</th><th>Family and source</th></tr>
+  <tr><td><span class="pill gof">GoF</span></td><td>Gang of Four: creational, structural and behavioural object patterns.</td></tr>
+  <tr><td><span class="pill arch">Architectural</span></td><td>How a whole application is organised: layers, pipelines, dependency injection (Fowler, <i>Patterns of Enterprise Application Architecture</i>).</td></tr>
+  <tr><td><span class="pill conc">Concurrency</span></td><td>Several threads working safely together (Schmidt et al., <i>POSA&nbsp;2</i>).</td></tr>
+  <tr><td><span class="pill msg">Messaging</span></td><td>How two programs exchange messages reliably (Hohpe &amp; Woolf, <i>Enterprise Integration Patterns</i>).</td></tr>
+  <tr><td><span class="pill sec">Security</span></td><td>Security patterns and principles (e.g. Saltzer &amp; Schroeder's <i>fail-safe defaults</i>, <i>least privilege</i>).</td></tr>
+  <tr><td><span class="pill idiom">Idiom</span></td><td>A small, language-specific convention (C# or Python), not a full design pattern. Listed so you can name it if asked.</td></tr>
+</table>
+<div class="box warn">
+  <span class="label">Say it the honest way</span>
+  Some of these are textbook GoF patterns written out in full (Command, Facade, Template Method, Null Object). Others are the
+  framework's or a library's built-in form of a pattern: the .NET DI container managing a single instance, FastAPI middleware acting as a
+  Decorator, or the <code>cryptography</code> library's <code>CertificateBuilder</code>. Each card says which, so you never claim
+  more than the code does. The last page lists the patterns these chapters do <b>not</b> use.
+</div>
+
+<!-- ============================================================ AT A GLANCE -->
+<h1>All patterns at a glance</h1>
+<table class="glance">
+  <tr><th>#</th><th>Pattern</th><th>Family</th><th>Ch.</th><th>What it does for Revenant</th></tr>
+  <tr class="ch"><td></td><td colspan="4">Chapter 5 · The network sensor</td></tr>
+  <tr><td>1</td><td>Observer (callbacks)</td><td><span class="pill gof">GoF · behavioural</span></td><td>5</td><td>Packet capture hands each packet on without knowing what happens next.</td></tr>
+  <tr><td>2</td><td>Pipes and Filters</td><td><span class="pill arch">Architectural</span></td><td>5</td><td>Capture → parse → filter → flow table → features, one job per stage.</td></tr>
+  <tr><td>3</td><td>Producer–Consumer (bounded)</td><td><span class="pill conc">Concurrency</span></td><td>5</td><td>Fast capture thread and 5-second report cycle meet at a capped queue.</td></tr>
+  <tr><td>4</td><td>Facade</td><td><span class="pill gof">GoF · structural</span></td><td>5</td><td>The whole sensor is three calls for the rest of the agent.</td></tr>
+  <tr><td>5</td><td>Value Object</td><td><span class="pill arch">Architectural</span></td><td>5</td><td>Immutable flow keys; both directions of a conversation are the same key.</td></tr>
+  <tr><td>6</td><td>Copy-on-write (immutable swap)</td><td><span class="pill conc">Concurrency</span></td><td>5</td><td>Lock-free reads of the "skip this traffic" list on every packet.</td></tr>
+  <tr><td>7</td><td>Dependency Injection + Options</td><td><span class="pill arch">Architectural</span></td><td>5</td><td>Settings and logger are given to the sensor, never created inside it.</td></tr>
+  <tr><td>8</td><td>Try-Parse and Dispose</td><td><span class="pill idiom">Idiom</span></td><td>5</td><td>Bad packets are dropped without exceptions; the socket is always released.</td></tr>
+  <tr class="ch"><td></td><td colspan="4">Chapter 6 · Reporting to the management server</td></tr>
+  <tr><td>9</td><td>Aggregator (batching)</td><td><span class="pill msg">Messaging</span></td><td>6</td><td>Everything seen in 5 s travels as one request.</td></tr>
+  <tr><td>10</td><td>Store-and-Forward</td><td><span class="pill msg">Messaging</span></td><td>6</td><td>Reports are saved to disk while the server is away, sent later.</td></tr>
+  <tr><td>11</td><td>Gateway / Remote Proxy</td><td><span class="pill gof">GoF · structural</span></td><td>6</td><td>One class hides HTTP, TLS, timeouts and errors.</td></tr>
+  <tr><td>12</td><td>Data Transfer Object</td><td><span class="pill arch">Architectural</span></td><td>6</td><td>Plain data shapes form the C# ↔ Python wire contract.</td></tr>
+  <tr><td>13</td><td>Template Method</td><td><span class="pill gof">GoF · behavioural</span></td><td>6</td><td>.NET runs the service skeleton; we fill in the main loop.</td></tr>
+  <tr><td>14</td><td>Polling Consumer (long poll)</td><td><span class="pill msg">Messaging</span></td><td>6</td><td>Near-instant commands while the PC opens every connection.</td></tr>
+  <tr><td>15</td><td>Timeout and back-off</td><td><span class="pill conc">Resilience</span></td><td>6</td><td>A missing server never stalls or hammers the agent.</td></tr>
+  <tr><td>16</td><td>Certificate pinning</td><td><span class="pill sec">Security</span></td><td>6</td><td>Only our CA's <i>server</i> certificate is believed.</td></tr>
+  <tr><td>17</td><td>Service Discovery (client)</td><td><span class="pill arch">Distributed</span></td><td>6</td><td>The agent re-finds the server after its IP address changes.</td></tr>
+  <tr><td>18</td><td>Monitor object (lock)</td><td><span class="pill conc">Concurrency</span></td><td>6</td><td>Two loops share one client safely.</td></tr>
+  <tr class="ch"><td></td><td colspan="4">Chapter 7 · Verifying and executing commands</td></tr>
+  <tr><td>19</td><td>Command</td><td><span class="pill gof">GoF · behavioural</span></td><td>7</td><td>Each order is an object: decided, signed, queued, delivered, run, acknowledged.</td></tr>
+  <tr><td>20</td><td>Chain of checks</td><td><span class="pill sec">Security</span></td><td>7</td><td>Signature → right PC → fresh → never seen; any check can stop it.</td></tr>
+  <tr><td>21</td><td>Idempotent Receiver</td><td><span class="pill msg">Messaging</span></td><td>7</td><td>A command delivered twice has no extra effect.</td></tr>
+  <tr><td>22</td><td>Null Object</td><td><span class="pill gof">GoF-family · behavioural</span></td><td>7</td><td>"No server on this PC" is an object, not a <code>null</code> to check.</td></tr>
+  <tr><td>23</td><td>Lazy initialisation</td><td><span class="pill gof">Creational</span></td><td>7</td><td>The costly process list is built only if a command really runs.</td></tr>
+  <tr><td>24</td><td>Adapter + static factory methods</td><td><span class="pill gof">GoF · structural/creational</span></td><td>7</td><td>One <code>Verify()</code> call hides the crypto library.</td></tr>
+  <tr><td>25</td><td>Result object</td><td><span class="pill idiom">Idiom</span></td><td>7</td><td>Every command ends in a report, never an unhandled crash.</td></tr>
+  <tr><td>26</td><td>Atomic write</td><td><span class="pill conc">Reliability</span></td><td>7</td><td>The replay-guard file is never left half-written.</td></tr>
+  <tr><td>27</td><td>Input validation (allow-list)</td><td><span class="pill sec">Security</span></td><td>7</td><td>Only a real IP address reaches the firewall command.</td></tr>
+  <tr class="ch"><td></td><td colspan="4">Chapter 9 · Backend application and mutual-TLS listener</td></tr>
+  <tr><td>28</td><td>Application Factory</td><td><span class="pill gof">GoF · creational</span></td><td>9</td><td>One function builds a complete app from settings.</td></tr>
+  <tr><td>29</td><td>Composition root + DI</td><td><span class="pill arch">Architectural</span></td><td>9</td><td>All services built once; routes receive them as parameters.</td></tr>
+  <tr><td>30</td><td>Application-scoped Singleton</td><td><span class="pill gof">Creational</span></td><td>9</td><td>Models, signer and session store exist once per app.</td></tr>
+  <tr><td>31</td><td>Middleware (Decorator / Intercepting Filter)</td><td><span class="pill gof">GoF · structural</span></td><td>9</td><td>Every request is tagged with the caller's certificate name.</td></tr>
+  <tr><td>32</td><td>Decorator by subclassing (Adapter)</td><td><span class="pill gof">GoF · structural</span></td><td>9</td><td>Makes uvicorn pass the verified certificate to the app.</td></tr>
+  <tr><td>33</td><td>Factory function (SSL context)</td><td><span class="pill gof">Creational</span></td><td>9</td><td>The TLS rules are defined in exactly one place.</td></tr>
+  <tr><td>34</td><td>Authenticator / enforcement point</td><td><span class="pill sec">Security</span></td><td>9</td><td>Certificate name → endpoint row, or 403.</td></tr>
+  <tr><td>35</td><td>Half-Sync / Half-Async</td><td><span class="pill conc">Concurrency</span></td><td>9</td><td>Async loop for connections, threads for blocking work.</td></tr>
+  <tr><td>36</td><td>Service Layer</td><td><span class="pill arch">Architectural</span></td><td>9</td><td>Thin routes; logic lives in <code>services/</code>.</td></tr>
+  <tr><td>37</td><td>Unit of Work</td><td><span class="pill arch">Architectural</span></td><td>9</td><td>A whole batch is saved together, or not at all.</td></tr>
+  <tr><td>38</td><td>DTO with validation</td><td><span class="pill arch">Architectural</span></td><td>9</td><td>Malformed input is rejected at the door.</td></tr>
+  <tr class="ch"><td></td><td colspan="4">Chapter 18 · Security and identity</td></tr>
+  <tr><td>39</td><td>PKI (trusted third party)</td><td><span class="pill sec">Security</span></td><td>18</td><td>One local CA vouches for every machine.</td></tr>
+  <tr><td>40</td><td>Builder</td><td><span class="pill gof">GoF · creational</span></td><td>18</td><td>Certificates assembled step by step, every field chosen by the server.</td></tr>
+  <tr><td>41</td><td>Least privilege / key separation</td><td><span class="pill sec">Security</span></td><td>18</td><td>Each key lives only where it is needed.</td></tr>
+  <tr><td>42</td><td>One-time token</td><td><span class="pill sec">Security</span></td><td>18</td><td>Enrolling a PC with a short-lived, single-use code.</td></tr>
+  <tr><td>43</td><td>Role-based access + session store</td><td><span class="pill sec">Security</span></td><td>18</td><td>Admin sees all; an endpoint account sees only its PC.</td></tr>
+  <tr><td>44</td><td>Throttling and rate limiting</td><td><span class="pill sec">Security</span></td><td>18</td><td>Slows password guessing; stops discovery being used to flood.</td></tr>
+  <tr><td>45</td><td>Constant-time comparison</td><td><span class="pill sec">Security</span></td><td>18</td><td>Secrets can't be guessed from response timing.</td></tr>
+  <tr><td>46</td><td>Salted, self-describing hash</td><td><span class="pill sec">Security</span></td><td>18</td><td>Stolen password hashes are expensive to crack.</td></tr>
+  <tr><td>47</td><td>Fail-safe defaults</td><td><span class="pill sec">Security</span></td><td>18</td><td>When in doubt, deny.</td></tr>
+  <tr><td>48</td><td>Service Discovery (responder)</td><td><span class="pill arch">Distributed</span></td><td>18</td><td>Answers "where is the server?" with a hint, never a credential.</td></tr>
+</table>
+
+<!-- ============================================================ 5 -->
+<h1><span class="num">5</span>The network sensor</h1>
+<div class="recap">The agent captures this PC's IPv4 packets with a Windows raw socket, groups them into flows (conversations),
+and turns each finished flow into 83 numbers for the network model. Files: <code>agent/src/Revenant.Agent/Monitoring/</code>
+(<code>RawSocketCapture</code>, <code>PacketParser</code>, <code>FlowTable</code>, <code>NetworkFlow</code>, <code>FlowFeatureExtractor</code>, <code>NetworkMonitor</code>).</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">1</span>Observer (callbacks)</span><span class="pill gof">GoF · behavioural</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">The pattern</span>A subject notifies whoever is interested when something happens, without knowing who they are or what they do with it. In C# the lightweight form is a delegate (<code>Action&lt;T&gt;</code>) passed in as a callback.</div>
+    <div class="row"><span class="tag">Where</span><code class="ref">Monitoring/RawSocketCapture.cs:21-26</code> (constructor), <code class="ref">:53</code> (notify), wired at <code class="ref">Monitoring/NetworkMonitor.cs:61</code></div>
+<pre>public RawSocketCapture(IPAddress address, Action&lt;ReadOnlyMemory&lt;byte&gt;&gt; onPacket, Action&lt;Exception&gt; onError)
+…
+_onPacket(new ReadOnlyMemory&lt;byte&gt;(buffer, 0, read).ToArray());     <span class="c">// every packet read</span>
+
+<span class="c">// NetworkMonitor.cs:61, one capture per network interface, all feeding the same Ingest</span>
+var capture = new RawSocketCapture(address, Ingest, OnCaptureError);</pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span>The capture class does one OS-specific job: read packets. It has no flow logic, so this thin
+      Windows-bound piece needs no unit tests (its own comment says so). All the logic it would otherwise contain (parsing, flows, features) sits in
+      pure classes that <i>are</i> unit-tested. Each network interface gets its own capture, and they all report to the same <code>Ingest</code>.</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">2</span>Pipes and Filters</span><span class="pill arch">Architectural</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">The pattern</span>Data flows through a chain of independent stages ("filters") joined by "pipes". Each stage does one transformation and passes its output to the next.</div>
+    <div class="row"><span class="tag">Where</span><code class="ref">NetworkMonitor.cs:79-100</code> (<code>Ingest</code>) → <code class="ref">PacketParser.cs:19</code> → control-channel filter <code class="ref">NetworkMonitor.cs:87</code> → <code class="ref">FlowTable.cs:21</code> (<code>Offer</code>) → <code class="ref">FlowFeatureExtractor.cs:20</code> (<code>Extract</code>)</div>
+<pre>private void Ingest(ReadOnlyMemory&lt;byte&gt; bytes)
+{
+    var ts = _clock.Elapsed.Ticks / 10; <span class="c">// 100-ns ticks -&gt; microseconds</span>
+    if (!PacketParser.TryParse(bytes.Span, ts, out var packet)) { return; }           <span class="c">// stage: parse</span>
+    if (IsControlChannel(packet.Key, _controlChannel)) { return; }                   <span class="c">// stage: filter</span>
+    lock (_gate)
+    {
+        var finished = _table.Offer(packet);                                        <span class="c">// stage: flows</span>
+        if (finished is not null &amp;&amp; _finished.Count &lt; MaxQueued) { _finished.Enqueue(finished); }
+    }
+}</pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span>Each stage can be understood, tested and changed alone. The parser is pure and
+      bounds-checked, and the feature extractor is "pure and deterministic, so it is unit-tested directly". A real example: the 18&nbsp;December fix to stop
+      ignoring this PC's own traffic changed only the <i>filter</i> stage (<code>IsControlChannel</code>). The parser, flow table and features were untouched.</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">3</span>Producer–Consumer with a bounded buffer</span><span class="pill conc">Concurrency</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">The pattern</span>One thread produces items into a shared queue and another takes them out at its own pace. A limit on the queue stops a fast producer from exhausting memory.</div>
+    <div class="row"><span class="tag">Where</span>Producer: capture thread in <code class="ref">NetworkMonitor.cs:92-99</code>. Consumer: <code>DrainCompleted</code> <code class="ref">:104-137</code>, called every 5&nbsp;s from <code class="ref">Worker.cs:399</code>. Limits: <code class="ref">NetworkMonitor.cs:42-43</code>; flow-table cap and eviction <code class="ref">FlowTable.cs:38-41</code>, <code class="ref">:80-94</code></div>
+<pre>private const int MaxPerDrain = 200;     <span class="c">// at most 200 flows sent per 5 s cycle</span>
+private const int MaxQueued = 5_000;     <span class="c">// at most 5,000 finished flows waiting</span>
+…
+lock (_gate)                             <span class="c">// consumer side, DrainCompleted</span>
+{
+    flows = _table.Expired(now);
+    while (_finished.Count &gt; 0 &amp;&amp; flows.Count &lt; MaxPerDrain) { flows.Add(_finished.Dequeue()); }
+}</pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span>Packets arrive thousands of times a second on the capture thread, but the agent reports
+      only every 5&nbsp;s. The queue separates the two speeds. The limits are <i>load shedding</i>: in a flood the excess is dropped "so the agent
+      cannot drown the backend (or its own database)". The flow table also keeps at most 20,000 live flows and evicts the oldest.</div>
+    <div class="note">Known limit: what is shed is never classified, so part of a very large flood goes unseen. Say this before you are asked.</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">4</span>Facade</span><span class="pill gof">GoF · structural</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">The pattern</span>One simple interface in front of a complicated subsystem, so clients use the subsystem without knowing its parts.</div>
+    <div class="row"><span class="tag">Where</span><code>NetworkMonitor</code>: <code>Start()</code> <code class="ref">:48</code>, <code>DrainCompleted()</code> <code class="ref">:104</code>, <code>UseServer()</code> <code class="ref">:166</code>. The worker uses only these: <code class="ref">Worker.cs:75</code>, <code class="ref">:399</code>, <code class="ref">:561</code></div>
+<pre>networkMonitor.Start();                                          <span class="c">// Worker.cs:75</span>
+foreach (var flowSample in networkMonitor.DrainCompleted())       <span class="c">// Worker.cs:399</span>
+    batch.Features.Add(flowSample);
+networkMonitor.UseServer(found.BackendUrl, found.VaultUrl);       <span class="c">// Worker.cs:561</span></pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span>Behind three calls are five classes: raw sockets, packet parsing, the flow table,
+      per-flow statistics and the 83-feature extractor. The worker knows none of them. The capture method could be replaced (for example by an Npcap or ETW
+      sensor) without touching the worker.</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">5</span>Value Object</span><span class="pill arch">Architectural (Fowler / DDD)</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">The pattern</span>A small, immutable object defined only by its values. Two value objects with the same values are equal, whoever created them.</div>
+    <div class="row"><span class="tag">Where</span><code>FlowKey</code> <code class="ref">NetworkFlow.cs:33-47</code>, <code>PacketObservation</code> <code class="ref">:15-29</code>, <code>ParsedPacket</code> <code class="ref">PacketParser.cs:8-9</code>, all <code>readonly record struct</code></div>
+<pre>public readonly record struct FlowKey(int Protocol, IPAddress A, ushort PortA, IPAddress B, ushort PortB)
+{
+    public bool Equals(FlowKey other) =&gt; Protocol == other.Protocol
+        &amp;&amp; ((A.Equals(other.A) &amp;&amp; PortA == other.PortA &amp;&amp; B.Equals(other.B) &amp;&amp; PortB == other.PortB)
+            || (A.Equals(other.B) &amp;&amp; PortA == other.PortB &amp;&amp; B.Equals(other.A) &amp;&amp; PortB == other.PortA));
+    <span class="c">// Symmetric: the hash must not depend on which endpoint is A.</span>
+    public override int GetHashCode() =&gt; … HashCode.Combine(Protocol, h1 ^ h2);
+}</pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span><code>FlowKey</code> is the dictionary key of the flow table. A packet from A to B and the
+      reply from B to A must find the <i>same</i> flow, so equality and the hash are written to be symmetric. Because these objects never change, the
+      capture thread and the 5-second drain can share them with no risk of one seeing a half-updated value.</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">6</span>Copy-on-write (immutable swap)</span><span class="pill conc">Concurrency</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">The pattern</span>Instead of editing shared data under a lock, build a new copy and swap the reference in one step. Readers always see either the old or the new version, never a mix.</div>
+    <div class="row"><span class="tag">Where</span><code class="ref">NetworkMonitor.cs:35-37</code>, <code class="ref">:166-167</code>. Same idea for the HTTP client: <code class="ref">BackendClient.cs:98-103</code> (<code>Retarget</code>)</div>
+<pre><span class="c">// Replaced whole (never changed in place) when the server moves, so the capture threads reading
+// it need no lock.</span>
+private volatile IReadOnlySet&lt;(IPAddress Address, int Port)&gt; _controlChannel = new HashSet&lt;(IPAddress, int)&gt;();
+…
+public void UseServer(string backendUrl, string vaultUrl) =&gt;
+    _controlChannel = ControlChannel(backendUrl, vaultUrl);</pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span>The set of "our own traffic to the server, skip it" is read for <i>every packet</i>
+      (thousands per second) but changes only when discovery finds the server at a new address (rare). Swapping a new read-only set makes every read
+      lock-free, so the capture thread never waits.</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">7</span>Dependency Injection + the Options pattern</span><span class="pill arch">Architectural</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">The pattern</span>An object receives what it needs (its dependencies) from outside, usually through its constructor, instead of creating them. .NET's <i>Options</i> pattern injects a typed settings object loaded from configuration.</div>
+    <div class="row"><span class="tag">Where</span><code class="ref">NetworkMonitor.cs:24</code>; registered in <code class="ref">Program.cs:25</code> and <code class="ref">:33</code></div>
+<pre>public sealed class NetworkMonitor(IOptions&lt;AgentOptions&gt; options, ILogger&lt;NetworkMonitor&gt; logger) : IDisposable
+
+<span class="c">// Program.cs</span>
+builder.Services.Configure&lt;AgentOptions&gt;(builder.Configuration.GetSection(AgentOptions.Section));
+builder.Services.AddSingleton&lt;NetworkMonitor&gt;();</pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span>Settings such as <code>CaptureNetwork</code>, <code>BackendUrl</code> and <code>VaultUrl</code>
+      come from <code>appsettings.json</code> (which the agent GUI edits), and the .NET host passes them in. Tests can give the monitor their own options and
+      logger. The container creates exactly one monitor for the agent's lifetime.</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">8</span>Two .NET idioms: Try-Parse and Dispose</span><span class="pill idiom">Idiom</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">Try-Parse</span><code class="ref">PacketParser.cs:19-43</code>: <code>static bool TryParse(…, out ParsedPacket packet)</code> returns <code>false</code> instead of throwing. Malformed or unsupported packets (not IPv4, not TCP/UDP/ICMP, too short) are normal on a network. Returning <code>false</code> is cheap and never crashes the capture thread.</div>
+    <div class="row"><span class="tag">Dispose</span><code class="ref">RawSocketCapture.cs:72-86</code>: <code>IDisposable</code> closes the raw socket and joins the capture thread (up to 2&nbsp;s), so stopping the Windows service always releases the socket.</div>
+  </div>
+</div>
+
+<!-- ============================================================ 6 -->
+<h1><span class="num">6</span>Reporting to the management server</h1>
+<div class="recap">Every 5 seconds the agent packs everything it saw into one batch and sends it over mutual TLS. If the server is
+unreachable it keeps the batch on disk, and if the server's address changes it finds it again. Files: <code>Worker.cs</code>,
+<code>Communication/BackendClient.cs</code>, <code>Communication/ServerDiscovery.cs</code>, <code>Communication/Models.cs</code>.</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">9</span>Aggregator (batching)</span><span class="pill msg">Messaging (EIP)</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">The pattern</span>Combine many small related messages into one larger message and send that.</div>
+    <div class="row"><span class="tag">Where</span><code>FlushAsync</code> <code class="ref">Worker.cs:317-418</code>, <code>NewBatch</code> <code class="ref">:420-426</code>; the 5&nbsp;s timer <code class="ref">:77</code>, <code class="ref">:83</code>; <code>BatchIntervalSeconds = 5</code> <code class="ref">Configuration/AgentOptions.cs:33</code></div>
+<pre>var batch = NewBatch();
+while (_events.TryDequeue(out var evt)) { batch.Events.Add(evt); }                  <span class="c">// vault versions</span>
+foreach (var change in changes) { batch.Events.Add(new AgentEvent { Type = "file", … }); }
+foreach (var start in processStarts) { batch.Events.Add(new AgentEvent { Type = "process", … }); }
+if (sequence is not null) { batch.Features.Add(new FeatureSample { Kind = "behaviour", … }); }
+foreach (var flowSample in networkMonitor.DrainCompleted()) { batch.Features.Add(flowSample); }
+if (batch.Events.Count == 0 &amp;&amp; batch.Features.Count == 0) { return; }                 <span class="c">// nothing to say</span>
+var sent = await backend.SendBatchAsync(batch, ct);</pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span>One TLS request every 5&nbsp;s instead of one per file change or per network flow,
+      which means far less overhead. The server also sees a whole 5-second window at once, and the DoS-versus-port-scan rule depends on that: it counts
+      flows <i>per source per batch</i>. Empty batches are never sent.</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">10</span>Store-and-Forward (guaranteed delivery)</span><span class="pill msg">Messaging (EIP)</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">The pattern</span>When the destination is unavailable, keep the message in durable storage and forward it once the destination is back.</div>
+    <div class="row"><span class="tag">Where</span><code class="ref">Worker.cs:409-417</code>, <code>Spool</code> <code class="ref">:626-638</code>, <code>ResendSpooledAsync</code> <code class="ref">:640-674</code>, <code>ResendPerCycle = 25</code> <code class="ref">:33</code></div>
+<pre>var sent = await backend.SendBatchAsync(batch, ct);
+if (!sent) { Spool(batch); }                 <span class="c">// spool\&lt;guid&gt;.json</span>
+else { await ResendSpooledAsync(ct); }       <span class="c">// server is back: send the backlog</span>
+…
+var backlog = Directory.GetFiles(_options.SpoolDirectory, "*.json")
+    .OrderBy(File.GetLastWriteTimeUtc)       <span class="c">// oldest first</span>
+    .Take(ResendPerCycle);                   <span class="c">// a slice per cycle</span></pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span>Evidence is not lost when the management server restarts or the Wi-Fi drops. On
+      19&nbsp;December, 9 batches waited in the spool while the server was down for 45&nbsp;s, then arrived. Sending 25 per cycle, oldest first, keeps a long
+      backlog from delaying the agent's command fetching. The server side completes the pattern safely: a replayed batch older than the 35&nbsp;s evidence window is
+      <i>recorded but never acted on</i> (<code class="ref">services/ingest.py:122-134</code>, <code class="ref">:226</code>), because the process it names may be long gone.</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">11</span>Gateway / Remote Proxy</span><span class="pill gof">GoF · structural (Proxy) / Fowler (Gateway)</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">The pattern</span>A local object that stands in for a remote service. Callers call ordinary methods, and the object handles the communication.</div>
+    <div class="row"><span class="tag">Where</span><code>BackendClient</code>: <code>SendBatchAsync</code> <code class="ref">BackendClient.cs:108</code>, <code>GetCommandsAsync</code> <code class="ref">:162</code>, <code>AckAsync</code> <code class="ref">:184</code> (<code>VaultClient</code> does the same for the vault)</div>
+<pre>public async Task&lt;bool&gt; SendBatchAsync(EventBatch batch, CancellationToken ct)
+{
+    …
+    var resp = await _http.PostAsJsonAsync("/api/v1/events", batch, timeout.Token);
+    if (!resp.IsSuccessStatusCode) { Answered($"the server refused a report (…)"); return false; }
+    …
+    catch (Exception ex) when (Unreachable(ex, ct)) { return false; }
+}</pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span>The worker just calls <code>SendBatchAsync</code> and gets <code>true</code> or <code>false</code>.
+      HTTP, JSON, the client certificate, the 15&nbsp;s timeout, counting failures and the "last error" text shown in the agent GUI all sit inside one class.
+      Because it returns a result instead of throwing, the worker's loop stays short.</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">12</span>Data Transfer Object (DTO)</span><span class="pill arch">Architectural (Fowler)</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">The pattern</span>A plain object that only carries data across a process or network boundary. It has no behaviour.</div>
+    <div class="row"><span class="tag">Where</span>Agent: <code class="ref">Communication/Models.cs</code>: <code>FeatureSample</code> <code>:6</code>, <code>SuspectProcessDto</code> <code>:19</code>, <code>AgentEvent</code> <code>:28</code>, <code>EventBatch</code> <code>:35</code>, <code>CommandAck</code> <code>:63</code>. Server mirror: <code class="ref">backend/…/schemas.py</code>: <code>FeatureSampleIn</code> <code>:41</code>, <code>EventBatchIn</code> <code>:54</code>, <code>CommandAckIn</code> <code>:85</code></div>
+    <div class="serves"><span class="tag">What it does for Revenant</span>These classes are the <i>wire contract</i> between the C# agent and the Python server.
+      The JSON shapes are defined once on each side, so either side can change its internals freely. The server side also validates them (pattern 38), and a
+      malformed batch is rejected before any logic runs.</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">13</span>Template Method</span><span class="pill gof">GoF · behavioural</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">The pattern</span>A base class defines the skeleton of an algorithm and leaves some steps for subclasses to fill in.</div>
+    <div class="row"><span class="tag">Where</span><code class="ref">Worker.cs:18-27</code> (<code>Worker : BackgroundService</code>), the overridden step <code class="ref">:60</code>; registered as <code>AddHostedService&lt;Worker&gt;()</code> <code class="ref">Program.cs:54</code></div>
+<pre>public sealed class Worker(…) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)   <span class="c">// our step</span>
+    {
+        …
+        using var timer = new PeriodicTimer(interval);
+        while (await timer.WaitForNextTickAsync(stoppingToken)) { await FlushAsync(processMonitor, stoppingToken); … }
+    }
+}</pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span>.NET's <code>BackgroundService</code> owns the skeleton: starting, stopping,
+      cancellation and running as the Windows service <code>RevenantAgent</code>. We write only the step that matters, the loop that reports every 5&nbsp;s.</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">14</span>Polling Consumer (long polling)</span><span class="pill msg">Messaging (EIP)</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">The pattern</span>The receiver asks for messages instead of having them pushed. With <i>long</i> polling, the request is held open until there is something to return.</div>
+    <div class="row"><span class="tag">Where</span>Agent: <code class="ref">BackendClient.cs:162-182</code> (40&nbsp;s limit <code class="ref">:27</code>), own loop <code class="ref">Worker.cs:433-461</code>. Server: <code class="ref">backend/…/routers/agent.py:78-105</code> (checks every 0.5&nbsp;s, up to 25&nbsp;s)</div>
+<pre>var resp = await _http.GetAsync(wait ? "/api/v1/commands?wait=true" : "/api/v1/commands", timeout.Token);
+
+<span class="c"># server, routers/agent.py</span>
+deadline = asyncio.get_event_loop().time() + settings.command_poll_seconds   <span class="c"># 25 s</span>
+while True:
+    last = not wait or asyncio.get_event_loop().time() &gt;= deadline
+    reply = await run_in_threadpool(check, last)
+    if reply is not None:
+        return reply
+    await asyncio.sleep(0.5)</pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span>A command reaches the PC within about half a second of being issued, yet <i>the PC
+      opens every connection</i>. The server never connects into the protected PC, so the PC needs no open inbound port and the mutual-TLS client
+      identity covers every exchange. Commands have their own loop, so a slow batch upload never delays an order to stop an attacker.</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">15</span>Timeout and back-off</span><span class="pill conc">Resilience</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">The pattern</span>Never wait forever for a remote call (timeout), and after a failure wait before trying again (back-off), so a dead service is neither waited on nor hammered.</div>
+    <div class="row"><span class="tag">Where</span><code class="ref">BackendClient.cs:23</code> (15&nbsp;s), <code class="ref">:27</code> (40&nbsp;s long poll), <code>Deadline</code> <code class="ref">:203-208</code>; back-off <code class="ref">Worker.cs:439-442</code>; log throttling <code class="ref">BackendClient.cs:250-254</code></div>
+<pre><span class="c">// A server that stopped answering must not stall the agent's cycle for Windows' ~21 s TCP
+// connect timeout on every call; long enough for a large batch on a slow link.</span>
+private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(15);
+…
+if (!await ProcessCommandsAsync(ct)) { await Task.Delay(backoff, ct); }      <span class="c">// Worker: wait one cycle</span></pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span>When the server is down, each call gives up after 15&nbsp;s instead of Windows'
+      ~21&nbsp;s connect timeout, and the command loop waits one cycle instead of spinning. The log gets one line when the server is lost and then one a minute,
+      not a stack trace every 5&nbsp;s.</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">16</span>Certificate pinning</span><span class="pill sec">Security</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">The pattern</span>Trust a specific certificate authority (or key) chosen in advance, instead of any authority the operating system trusts.</div>
+    <div class="row"><span class="tag">Where</span><code class="ref">BackendClient.cs:67-69</code>, <code>IsTrustedServer</code> <code class="ref">:80-95</code></div>
+<pre>chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;   <span class="c">// only our CA</span>
+chain.ChainPolicy.CustomTrustStore.Add(ca);
+chain.ChainPolicy.ApplicationPolicy.Add(new Oid(ServerAuthOid));     <span class="c">// issued *for a server*</span>
+if (!chain.Build(cert)) { return false; }
+…
+return forServers &amp;&amp; cert.GetNameInfo(X509NameType.SimpleName, forIssuer: false) == ServerCommonName;  <span class="c">// "revenant-backend"</span></pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span>The agent believes only a certificate signed by <i>our</i> local CA, not Windows'
+      public CAs. It must also carry the <code>serverAuth</code> usage and the name <code>revenant-backend</code>, so another agent's certificate (same CA,
+      but <code>clientAuth</code> only) cannot pretend to be the server. The IP address is deliberately <i>not</i> checked, because the router changes it.</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">17</span>Service Discovery (client side)</span><span class="pill arch">Distributed</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">The pattern</span>A client finds a service's current location at run time instead of relying on a fixed address.</div>
+    <div class="row"><span class="tag">Where</span><code>FindServerIfLostAsync</code> <code class="ref">Worker.cs:529-571</code>; broadcast <code class="ref">Communication/ServerDiscovery.cs:87-89</code> (UDP <code>8444</code>, <code>:32</code>); fingerprint check <code class="ref">:68</code></div>
+<pre>if (backend.UnreachableInARow &lt; 2 || DateTimeOffset.UtcNow - _lastSearch &lt; SearchInterval) { return; }
+…
+var found = await ServerDiscovery.FindAsync(_caFingerprint, TimeSpan.FromSeconds(3), ct);
+…
+backend.Retarget(found.BackendUrl);
+vault.Retarget(found.VaultUrl);
+networkMonitor.UseServer(found.BackendUrl, found.VaultUrl);
+AgentSettingsFile.SetServer(_settingsPath, found.BackendUrl, found.VaultUrl);   <span class="c">// remembered</span></pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span>A home router gives the management server a new IP address from time to time.
+      After two failed calls (at most one search every 30&nbsp;s), the agent broadcasts a question. It accepts only an answer carrying its <i>own</i> CA's SHA-256
+      fingerprint. Then it re-points the backend client, the vault client and the network sensor's filter, and saves the new address. Nobody edits JSON by hand.</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">18</span>Monitor object (lock)</span><span class="pill conc">Concurrency</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">The pattern</span>An object guards its shared state with a lock, so only one thread changes it at a time.</div>
+    <div class="row"><span class="tag">Where</span><code class="ref">BackendClient.cs:29-31</code>, <code>Answered</code> <code class="ref">:211-229</code>, <code>Unreachable</code> <code class="ref">:244-255</code></div>
+<pre><span class="c">// The batch loop and the command loop share this client, so its health fields change from two
+// tasks at once.</span>
+private readonly object _state = new();
+…
+lock (_state) { LastContact = DateTimeOffset.UtcNow; UnreachableInARow = 0; … LastError = error; }</pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span>One <code>BackendClient</code> serves two loops running at the same time (batches and
+      commands). The lock keeps "last contact", "failures in a row" and "last error" consistent. Those fields drive the agent GUI's status and the decision to search for the server.</div>
+  </div>
+</div>
+
+<!-- ============================================================ 7 -->
+<h1><span class="num">7</span>Verifying and executing commands</h1>
+<div class="recap">The agent collects signed orders from the server, checks each one, carries it out and reports the result. It
+"observes and obeys; it never decides". Files: <code>Worker.cs</code>, <code>Security/SignedCommandVerifier.cs</code>,
+<code>Security/CommandGuard.cs</code>, <code>Execution/CommandExecutor.cs</code>, <code>Execution/ManagementServer.cs</code>; server side <code>services/commands.py</code>.</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">19</span>Command</span><span class="pill gof">GoF · behavioural</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">The pattern</span>Turn a request into an object. The object can then be queued, logged, delayed, sent elsewhere and executed later by a different party than the one that created it.</div>
+    <div class="row"><span class="tag">Where</span>Created: <code>issue_command</code> <code class="ref">backend/…/services/commands.py:17-47</code> (body from <code class="ref">security/signing.py:87-98</code>). Delivered: <code class="ref">routers/agent.py:78-105</code>. Executed: <code class="ref">Execution/CommandExecutor.cs:23-50</code>. Acknowledged: <code class="ref">commands.py:77-93</code></div>
+<pre><span class="c"># server: the order becomes a signed row in the commands table (status "pending")</span>
+body = build_command_body(endpoint_id=endpoint_id, kind=kind, target=target, args=args, nonce=secrets.token_hex(16))
+signed_payload, signature = signer.sign(body)
+
+<span class="c">// agent: the receiver runs it</span>
+return command.Kind switch
+{
+    "terminate" =&gt; Terminate(command.Target, command.Args, server),
+    "quarantine" =&gt; Quarantine(command.Target, server),
+    "isolate" =&gt; Isolate(),
+    "delete" =&gt; Delete(command.Target),
+    "restore" =&gt; Restore(command.Target, command.Args),
+    "block_ip" =&gt; BlockIp(command.Target),
+    _ =&gt; new ExecutionResult(false, $"unknown command kind: {command.Kind}"),
+};</pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span>The decider (the control unit on the server) and the executor (the agent) are separated
+      in time and place. An order can wait for an operator's approval in manual mode, sit in the queue while the PC is offline, be signed, be linked to its
+      audit entry (<code>action_id</code>), and be acknowledged. Its life is <code>pending → sent → acked</code>. This is the pattern's classic "queue and log
+      requests" use.</div>
+    <div class="note">The agent picks the action with a <code>switch</code> on the kind, a <b>simplified</b> Command: the command object is data, not a class with
+      its own <code>Execute()</code>. With six kinds this is simpler. A larger system would have one handler class per kind.</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">20</span>Chain of checks (guard clauses)</span><span class="pill sec">Security · validation chain</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">The pattern</span>A request passes through a series of checks in order, and any of them can stop it. Similar in spirit to GoF <i>Chain of Responsibility</i>, but written as sequential guard clauses rather than linked handler objects.</div>
+    <div class="row"><span class="tag">Where</span><code class="ref">Worker.cs:487-505</code>; <code>CommandGuard.Admit</code> <code class="ref">Security/CommandGuard.cs:43-86</code></div>
+<pre>if (verifier is null) { … Result = "no verifier" … continue; }                  <span class="c">// 0. key installed?</span>
+var verified = verifier.Verify(command.SignedPayload, command.Signature);       <span class="c">// 1. genuine signature</span>
+var refusal = guard.Admit(verified, backend.AssignedEndpointId, DateTimeOffset.UtcNow);
+if (refusal is not null) { … continue; }                                         <span class="c">// 2-4 below</span>
+var result = executor.Execute(verified, server);                                <span class="c">// only now</span>
+
+<span class="c">// CommandGuard.Admit: 2. for this PC?  3. issued within ±15 minutes?  4. nonce never seen before?</span></pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span>Each check closes a different attack. A forged or altered command fails the
+      Ed25519 signature. A real command meant for <i>another</i> PC fails the endpoint check. An old captured command fails the time window. A replayed copy fails
+      the nonce check. Any failure is acknowledged as "refused: …" and nothing runs, so the agent <i>fails closed</i>.</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">21</span>Idempotent Receiver</span><span class="pill msg">Messaging (EIP)</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">The pattern</span>A receiver that can safely get the same message twice. The second copy has no additional effect.</div>
+    <div class="row"><span class="tag">Where</span>Nonce memory <code class="ref">CommandGuard.cs:73-83</code> (saved to <code>seen-commands.json</code>, <code class="ref">Program.cs:52</code>); replace-not-stack firewall rules <code class="ref">CommandExecutor.cs:129-131</code> (isolate), <code class="ref">:175-177</code> (block_ip)</div>
+<pre>if (_seen.ContainsKey(command.Nonce)) { return "refused: this command was already delivered once (replayed nonce)"; }
+_seen[command.Nonce] = now; Save();
+
+Netsh($"advfirewall firewall delete rule name={name}");                          <span class="c">// remove old copy first</span>
+var ok = Netsh($"advfirewall firewall add rule name={name} dir=in action=block remoteip={ip}") &amp; …</pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span>A duplicate delivery, whether from a network retry or an attacker replaying a
+      captured message, never runs twice. Nonces are kept for 30&nbsp;minutes and survive an agent restart. Re-isolating or re-blocking <i>replaces</i> the
+      firewall rule, so repeated orders don't pile up duplicate rules.</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">22</span>Null Object</span><span class="pill gof">GoF-family · behavioural</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">The pattern</span>Instead of <code>null</code>, pass an object whose behaviour is "do nothing", so callers never need to check for null. (Described by Bobby Woolf and usually taught alongside the GoF patterns.)</div>
+    <div class="row"><span class="tag">Where</span><code>ManagementServer.None</code> <code class="ref">Execution/ManagementServer.cs:20-21</code>; returned at <code class="ref">:36</code> and <code class="ref">Worker.cs:594</code>; defaulted at <code class="ref">CommandExecutor.cs:25</code></div>
+<pre><span class="c">/// The server runs on another machine: nothing on this PC is protected for its sake.</span>
+public static ManagementServer None { get; } =
+    new(new HashSet&lt;int&gt;(), new HashSet&lt;string&gt;(StringComparer.OrdinalIgnoreCase));
+…
+server ??= ManagementServer.None;          <span class="c">// Execute(): never null from here on</span></pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span><code>terminate</code> and <code>quarantine</code> always ask "is this the management
+      server's own process or program?" (<code>server.Owns(pid)</code>, <code>server.RunsFrom(path)</code>). When the server runs elsewhere, or its processes
+      can't be listed, the answer is simply "no" from the empty object, with no null checks scattered around. Background: on 18&nbsp;December an agent named the
+      vault as the attacker and stopped it. This object is how the agent protects the server when both run on one PC.</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">23</span>Lazy initialisation</span><span class="pill gof">Creational</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">The pattern</span>Delay creating something expensive until the moment it is first needed, and create it only once.</div>
+    <div class="row"><span class="tag">Where</span><code class="ref">Worker.cs:484</code> and <code class="ref">:507</code></div>
+<pre>ManagementServer? server = null; <span class="c">// listed once per batch, when the first command is carried out</span>
+…
+server ??= ManagementServerHere();</pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span>Listing the server's processes, their parent processes and program files takes real
+      time. Most long-polls return no commands, and a refused command never needs the list, so it is built only when a command actually reaches execution, and once per batch.</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">24</span>Adapter + static factory methods</span><span class="pill gof">GoF · structural / creational</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">The pattern</span>An <b>Adapter</b> wraps an existing interface in the one your code wants. A <b>static factory method</b> is a named method that creates an object (and can validate the input) instead of a bare constructor.</div>
+    <div class="row"><span class="tag">Where</span><code class="ref">Security/SignedCommandVerifier.cs:21-34</code> (<code>FromPemFile</code>, <code>FromPem</code>), <code class="ref">:37-59</code> (<code>Verify</code>); created in <code class="ref">Program.cs:36-48</code></div>
+<pre>public static SignedCommandVerifier FromPem(string pem)
+{
+    var key = new PemReader(reader).ReadObject() as Ed25519PublicKeyParameters;
+    return new SignedCommandVerifier(key ?? throw new ArgumentException("not an Ed25519 public key", nameof(pem)));
+}
+public VerifiedCommand Verify(string signedPayloadBase64, string signatureBase64)
+{
+    var verifier = new Ed25519Signer();                           <span class="c">// BouncyCastle's API ...</span>
+    verifier.Init(false, _publicKey);
+    verifier.BlockUpdate(payload, 0, payload.Length);
+    if (!verifier.VerifySignature(signature)) { throw new SignatureVerificationException(…); }
+    return Decode(payload);                                       <span class="c">// ... becomes one call</span>
+}</pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span>The rest of the agent never touches BouncyCastle. It calls <code>Verify()</code> and gets a
+      typed <code>VerifiedCommand</code> or an exception, so switching crypto library would change one class. The factory methods reject a key that isn't Ed25519 at
+      start-up. If the key file is missing, <code>Program.cs</code> installs no verifier and every command is rejected (fail closed, pattern&nbsp;47).</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">25</span>Result object</span><span class="pill idiom">Idiom</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">The pattern</span>Return success plus a message as a value instead of signalling failure only with exceptions.</div>
+    <div class="row"><span class="tag">Where</span><code>ExecutionResult</code> <code class="ref">CommandExecutor.cs:11</code>; exceptions turned into results <code class="ref">:45-49</code>; reported as <code>CommandAck</code> <code class="ref">Worker.cs:509-511</code></div>
+<pre>public sealed record ExecutionResult(bool Success, string Detail);
+…
+catch (Exception ex) { logger.LogError(ex, …); return new ExecutionResult(false, ex.Message); }</pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span>Every command ends with a report the server stores and the dashboard shows, such as
+      "blocked 192.168.1.50 (in and out)" or the error text. One failing command never crashes the command loop or stops the commands after it.</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">26</span>Atomic write (write, then rename)</span><span class="pill conc">Reliability</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">Where</span><code>CommandGuard.Save</code> <code class="ref">CommandGuard.cs:117-134</code></div>
+<pre>var temp = _statePath + ".tmp";
+File.WriteAllText(temp, JsonSerializer.Serialize(_seen));
+File.Move(temp, _statePath, overwrite: true);</pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span>The seen-nonces file is written to a temporary file and then renamed over the old one.
+      A crash or power cut mid-write leaves either the old file or the new one, never a half-written file that would erase the replay memory.</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">27</span>Input validation (allow-list)</span><span class="pill sec">Security</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">Where</span><code>BlockIp</code> <code class="ref">CommandExecutor.cs:165-169</code></div>
+<pre><span class="c">// Only a literal IP address reaches netsh: anything else is refused, never passed through.</span>
+if (!IPAddress.TryParse(target, out var address)) { return new ExecutionResult(false, $"refused: '{target}' is not an IP address"); }</pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span>The target is placed on a <code>netsh</code> command line. Accepting only something
+      that parses as an IP address means no text can be injected into that command, even though commands are already signed. This is <i>defence in depth</i>: one
+      broken layer is not enough.</div>
+  </div>
+</div>
+
+<!-- ============================================================ 9 -->
+<h1><span class="num">9</span>Backend application and the mutual-TLS listener</h1>
+<div class="recap">The management server's FastAPI application is built by a factory and served by uvicorn on port 8443 with mutual
+TLS. The verified client certificate becomes the caller's identity. Files: <code>backend/src/revenant_backend/</code>
+<code>main.py</code>, <code>serve.py</code>, <code>deps.py</code>, <code>security/mtls.py</code>, <code>security/uvicorn_tls.py</code>, <code>routers/agent.py</code>.</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">28</span>Application Factory (Factory Method)</span><span class="pill gof">GoF · creational</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">The pattern</span>A function whose job is to create and fully configure an object. Here the object is the whole web application, built from a settings object instead of at import time.</div>
+    <div class="row"><span class="tag">Where</span><code>create_app</code> <code class="ref">main.py:40-67</code>; used by <code class="ref">serve.py:97</code></div>
+<pre>def create_app(settings: Settings | None = None) -&gt; FastAPI:
+    settings = settings or get_settings()
+    app = FastAPI(title="Revenant backend", version="0.1.0")
+    app.state.settings = settings
+    …
+    app.add_middleware(AgentIdentityMiddleware, settings=settings)
+    app.include_router(agent.router)
+    …</pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span>The same factory builds both servers the launcher runs: the console on port 8000 and the
+      mutual-TLS agent API on 8443. The tests build apps with test settings and a throw-away signing key. Since there is no global app object, two apps with
+      different settings never interfere.</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">29</span>Composition root + Dependency Injection</span><span class="pill arch">Architectural</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">The pattern</span>All objects are wired together in one place (the composition root), and each part receives its dependencies instead of finding or creating them.</div>
+    <div class="row"><span class="tag">Where</span>Root: <code class="ref">main.py:46-59</code>. Providers: <code class="ref">deps.py:17-36</code>. Consumers: <code>Depends(...)</code> in <code class="ref">routers/agent.py:39-49</code></div>
+<pre>@router.post("/events", response_model=EventBatchResult)
+async def post_events(
+    request: Request,
+    batch: EventBatchIn,
+    endpoint: Endpoint = Depends(require_agent),
+    session: Session = Depends(get_session),
+    host: InferenceHost = Depends(get_inference_host),
+    settings: Settings = Depends(get_settings),
+    runtime: Runtime = Depends(get_runtime),
+    signer: CommandSigner | None = Depends(get_signer),
+    vault=Depends(get_vault),
+) -&gt; EventBatchResult:</pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span>A route says <i>what</i> it needs (an authenticated endpoint, a database session, the
+      models, the signer, the vault) and FastAPI supplies it. Tests can replace any dependency. How the system is wired is visible in one file, not spread around.</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">30</span>Application-scoped Singleton</span><span class="pill gof">Creational (container-managed)</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">The pattern</span>Exactly one instance of something for the whole application. Here the framework's container or <code>app.state</code> guarantees it, not the classic GoF class with a private constructor and static <code>Instance</code>.</div>
+    <div class="row"><span class="tag">Where</span><code class="ref">main.py:47-59</code> (<code>Runtime</code>, <code>InferenceHost</code>, signer, <code>SessionStore</code>, <code>LoginThrottle</code>, <code>EnrollmentCodes</code>, vault client, static scanner). Agent side: <code class="ref">Program.cs:29-33</code> (<code>AddSingleton</code>)</div>
+<pre>app.state.inference_host = InferenceHost(settings.artifacts_dir)   <span class="c"># loads the three ONNX models once</span>
+app.state.signer = _load_signer(settings)                            <span class="c"># reads the Ed25519 private key once</span>
+app.state.sessions = SessionStore(settings.session_hours * 3600)     <span class="c"># one shared session table</span></pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span>Loading three ONNX models on every request would be very slow, the signing key is read
+      from disk once, and the in-memory session and enrollment-code stores <i>must</i> be one shared instance or sign-ins would vanish. Because the instance belongs
+      to the app rather than a global, each test app gets its own, which avoids the usual "Singleton is untestable" problem.</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">31</span>Middleware = Decorator / Intercepting Filter</span><span class="pill gof">GoF · structural</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">The pattern</span>A <b>Decorator</b> wraps an object with another that has the same interface and adds behaviour before or after delegating. Web <i>middleware</i> is that idea applied to every request: the J2EE catalogue calls it <i>Intercepting Filter</i>.</div>
+    <div class="row"><span class="tag">Where</span><code>AgentIdentityMiddleware</code> <code class="ref">security/mtls.py:50-71</code>; installed at <code class="ref">main.py:61</code></div>
+<pre>class AgentIdentityMiddleware:
+    def __init__(self, app: ASGIApp, settings: Settings):
+        self.app = app                                  <span class="c"># the wrapped application</span>
+    async def __call__(self, scope, receive, send):      <span class="c"># same interface as the app</span>
+        …
+        tls = scope.get("extensions", {}).get("tls") if scope.get("extensions") else None
+        if tls:
+            cn = tls.get("client_cert_name") or common_name(tls.get("client_cert_chain"))
+        …
+        scope.setdefault("state", {})["agent_cn"] = cn  <span class="c"># added behaviour</span>
+        await self.app(scope, receive, send)            <span class="c"># delegate</span></pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span>Before any route runs, every request carries <code>agent_cn</code>, the name from the
+      client certificate that TLS already verified. No route has to change for that to happen. A development header can stand in for the certificate, but only when
+      <code>dev_trust_cn_header</code> is explicitly switched on, never in deployment.</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">32</span>Decorator by subclassing (and Adapter)</span><span class="pill gof">GoF · structural</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">The pattern</span>Extend an existing class's behaviour by wrapping it in a subclass that intercepts selected methods and then calls the original. Because it makes uvicorn fit what our middleware expects, it also acts as an <b>Adapter</b>.</div>
+    <div class="row"><span class="tag">Where</span><code>with_client_certificate</code> <code class="ref">security/uvicorn_tls.py:41-69</code>, <code>protocol_class</code> <code class="ref">:72-77</code>; used at <code class="ref">serve.py:104</code></div>
+<pre>def with_client_certificate(base_protocol_class: type) -&gt; type:
+    class _ClientCertificateProtocol(base_protocol_class):
+        def connection_made(self, transport) -&gt; None:
+            ssl_object = transport.get_extra_info("ssl_object")
+            self._peer_cert = ssl_object.getpeercert() if ssl_object is not None else None
+            super().connection_made(transport)                 <span class="c"># original behaviour</span>
+        @scope.setter
+        def scope(self, value) -&gt; None:
+            tls = _tls_extension(getattr(self, "_peer_cert", None))
+            if tls is not None:
+                value.setdefault("extensions", {})["tls"] = tls  <span class="c"># added behaviour</span>
+            self.__dict__["_scope"] = value
+    return _ClientCertificateProtocol</pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span>uvicorn does not implement the ASGI TLS extension. Without this, the mutual-TLS
+      handshake succeeds and then <i>every</i> agent route answers 403, because nothing carries the verified identity into the app. The wrapper reads the peer
+      certificate once per connection and attaches it to every request. It wraps whichever HTTP implementation uvicorn would have chosen, without copying uvicorn's internals.</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">33</span>Factory function for the SSL context</span><span class="pill gof">Creational</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">Where</span><code>build_server_ssl_context</code> <code class="ref">security/mtls.py:27-38</code>; handed to uvicorn <code class="ref">serve.py:101</code></div>
+<pre>context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+context.minimum_version = ssl.TLSVersion.TLSv1_2
+context.load_cert_chain(certfile=str(settings.tls_cert_path), keyfile=str(settings.tls_key_path))
+context.load_verify_locations(cafile=str(settings.ca_cert_path))
+context.verify_mode = ssl.CERT_REQUIRED  <span class="c"># reject any client without a CA-signed certificate</span>
+…
+ssl_context_factory=lambda _config, _default: context,      <span class="c"># serve.py</span></pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span>The three rules that make the listener mutual TLS (client certificate required, only our
+      CA, TLS 1.2 or newer) are defined in exactly one place. Handing uvicorn the finished context keeps it from building its own, and the code comment notes that
+      a setting applied afterwards would be overwritten. A missing certificate file stops start-up with an error naming the file.</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">34</span>Authenticator / Policy Enforcement Point</span><span class="pill sec">Security</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">Where</span><code>require_agent</code> <code class="ref">deps.py:39-61</code>, a dependency of every agent route</div>
+<pre>agent_cn = getattr(request.state, "agent_cn", None)
+if not agent_cn:
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="no client certificate identity (mutual TLS required)")
+endpoint = session.scalar(select(Endpoint).where(Endpoint.client_cn == agent_cn))
+if endpoint is None:                                   <span class="c"># first contact: register the PC</span>
+    endpoint = Endpoint(hostname=agent_cn, client_cn=agent_cn, status="healthy")
+    …
+endpoint.last_seen = datetime.now(UTC)</pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span>One function turns "this connection holds a certificate our CA signed" into "this is
+      endpoint 11". Since every agent route depends on it, no route can forget to authenticate, and each connection maps to exactly one PC row.</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">35</span>Half-Sync / Half-Async</span><span class="pill conc">Concurrency (POSA 2)</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">The pattern</span>An asynchronous layer handles many connections cheaply. Blocking work is handed to a synchronous layer of worker threads, and the two meet at a queue.</div>
+    <div class="row"><span class="tag">Where</span><code class="ref">routers/agent.py:53-56</code> (ingest), <code class="ref">:96-105</code> (command long-poll)</div>
+<pre><span class="c"># Ingest runs on a worker thread: classifying, and above all parsing a backed-up executable for
+# the static model (up to a few seconds for a large DLL), must not stall the event loop ...</span>
+result, notifications = await run_in_threadpool(
+    ingest_batch, session, host, settings, runtime, signer, endpoint, batch, vault=vault, …)</pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span>The async event loop holds every agent's 25&nbsp;s long-poll open at almost no cost. The
+      slow, blocking work (database writes, ONNX inference, parsing an executable) runs on threads, so one heavy batch never freezes the other agents or the
+      command channel. The comment at <code>:96-98</code> also explains how this avoids a SQLite deadlock.</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">36</span>Service Layer</span><span class="pill arch">Architectural (Fowler)</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">The pattern</span>Keep the HTTP layer thin and put the application's logic in a separate layer of services that any entry point can call.</div>
+    <div class="row"><span class="tag">Where</span><code>routers/agent.py</code> only parses, authenticates and delegates to <code>services/ingest.py</code> (<code>ingest_batch</code>), <code>services/commands.py</code> and <code>services/recovery.py</code></div>
+    <div class="serves"><span class="tag">What it does for Revenant</span>The detection and response logic is tested directly, without HTTP. The same control unit
+      serves both the agent API (a detection arrives) and the dashboard's <i>Approve</i> button, so there is one implementation of "what to do" and many ways to trigger it.</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">37</span>Unit of Work</span><span class="pill arch">Architectural (Fowler)</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">The pattern</span>Track every change made during one business operation and save them together in a single transaction.</div>
+    <div class="row"><span class="tag">Where</span>The SQLAlchemy <code>Session</code> from <code>get_session</code>; commits at <code class="ref">routers/agent.py:89</code>, <code class="ref">:93</code>; the stop order committed early at <code class="ref">services/control_unit.py:391-392</code></div>
+    <div class="serves"><span class="tag">What it does for Revenant</span>A batch's events, detections, incident, audit actions and commands are saved together or
+      not at all, so the database never shows an incident without its actions. The audit chain's lock lasts until that commit (<code class="ref">services/audit.py:44-53</code>), which is why
+      two batches can never link to the same previous entry.</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">38</span>DTO with validation</span><span class="pill arch">Architectural (Fowler)</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">Where</span><code class="ref">schemas.py</code>: <code>EventBatchIn</code> <code>:54</code>, <code>EventBatchResult</code> <code>:77</code>, <code>CommandAckIn</code> <code>:85</code>, <code>CommandOut</code> <code>:97</code> (Pydantic models)</div>
+    <div class="serves"><span class="tag">What it does for Revenant</span>Every request body is checked for types and required fields at the boundary. A malformed
+      batch is answered with 422 and never reaches the detection logic. <code>response_model</code> also fixes exactly what each reply contains.</div>
+  </div>
+</div>
+
+<!-- ============================================================ 18 -->
+<h1><span class="num">18</span>Security and identity</h1>
+<div class="recap">Who holds which key, how a new PC gets its certificate, how operators sign in, and how agents find the server.
+Files: <code>infra/gen-certs/gen-certs.sh</code>, <code>backend/…/security/</code> (<code>ca.py</code>, <code>enrollment.py</code>,
+<code>operator_auth.py</code>, <code>passwords.py</code>, <code>signing.py</code>), <code>backend/…/discovery.py</code>.</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">39</span>PKI (trusted third party)</span><span class="pill sec">Security</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">The pattern</span>Parties that don't know each other trust a common authority. The authority signs each party's certificate, and anyone can check a certificate against it.</div>
+    <div class="row"><span class="tag">Where</span><code class="ref">infra/gen-certs/gen-certs.sh:29-30</code> (CA), <code>:39-43</code> (leaf certificates), <code>:49</code> (server: <code>serverAuth</code>), <code>:53</code> (agent: <code>clientAuth</code>), <code>:65</code> (Ed25519 command key); enrollment-time signing <code class="ref">security/ca.py:34-74</code></div>
+<pre>openssl req -x509 -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+  -keyout "$OUT/ca/ca.key" -out "$OUT/ca/ca.crt" -days 3650 …                       <span class="c"># the local CA</span>
+"basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\n…"
+"basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=clientAuth"
+openssl genpkey -algorithm ed25519 -out "$OUT/signing/command-signing.key"          <span class="c"># separate purpose</span></pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span>One local CA lets the agent and the server prove who they are to each other with no
+      shared password: every agent has its own identity, and the server has a certificate only it holds. The <i>usage</i> fields matter: a certificate issued for a
+      client cannot act as the server. Command signing uses its own Ed25519 key, separate from the TLS keys, so each key has one job.</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">40</span>Builder</span><span class="pill gof">GoF · creational (from the library)</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">The pattern</span>Build a complex object step by step through a fluent interface, then produce the finished object in one final call.</div>
+    <div class="row"><span class="tag">Where</span><code class="ref">security/ca.py:52-73</code> (<code>x509.CertificateBuilder</code> from the <code>cryptography</code> library)</div>
+<pre>certificate = (
+    x509.CertificateBuilder()
+    .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, common_name)]))   <span class="c"># the server picks it</span>
+    .issuer_name(ca_cert.subject)
+    .public_key(csr.public_key())                                                    <span class="c"># only this comes from the PC</span>
+    .serial_number(x509.random_serial_number())
+    .not_valid_before(now - datetime.timedelta(minutes=5))
+    .not_valid_after(now + datetime.timedelta(days=LEAF_DAYS))                       <span class="c"># 397 days</span>
+    .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+    .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.CLIENT_AUTH]), critical=False)
+    …
+    .sign(ca_key, hashes.SHA256())
+)</pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span>A certificate has many optional parts. The builder makes each one explicit and readable,
+      and reviewing it shows that the <i>server</i> sets every field except the public key. We use the library's builder rather than writing our own, so say so.</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">41</span>Least privilege and key separation</span><span class="pill sec">Security principle</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">The principle</span>Give each part only the access it needs, and keep each secret only where it is used (Saltzer &amp; Schroeder, 1975).</div>
+    <div class="row"><span class="tag">Where</span><code class="ref">security/ca.py:1-8</code> (the agent sends only a CSR; the server sets the name); <code class="ref">security/signing.py:4-5</code> (the private signing key lives only on the server)</div>
+<pre><span class="c">"""The agent generates its own EC P-256 key pair and a CSR (the private key never leaves the endpoint).
+... Only the public key is taken from the CSR; the common name (the endpoint's identity) is set by the server,
+so an endpoint cannot choose to impersonate another."""</span></pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span>The CA key and the command-signing key exist only on the management server. An attacker
+      who takes over the protected PC gets at most that PC's own client key. With it they cannot issue certificates, sign commands, or claim another PC's identity.
+      The PC also has write-only access to the vault, the same principle applied to the backups.</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">42</span>One-time token</span><span class="pill sec">Security</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">The pattern</span>A secret that is valid once and only for a short time, used to bootstrap trust.</div>
+    <div class="row"><span class="tag">Where</span><code>EnrollmentCodes</code> <code class="ref">security/enrollment.py:34-85</code> (create <code>:42-51</code>, redeem <code>:53-67</code>)</div>
+<pre>code = "-".join(secrets.token_hex(2) for _ in range(3))            <span class="c"># e.g. a1b2-c3d4-e5f6, 6 random bytes</span>
+entry = EnrollmentCode(…, common_name=common_name, …, expires_at=time.monotonic() + self.ttl_seconds)
+…
+with self._lock:
+    self._prune(now)
+    for entry in self._codes.values():
+        if entry.used_at is None and secrets.compare_digest(_normalise(entry.code), typed):
+            entry.used_at = now                                       <span class="c"># single use</span>
+            return entry</pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span>A new PC gets its own certificate by typing a code shown on the admin's dashboard, with no
+      keys copied on a USB stick. The code is tied to the name the admin chose, expires after a few minutes, works once, is compared in constant time, and is kept
+      only in memory, so a server restart cancels any pending codes.</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">43</span>Role-based access control + server-side sessions</span><span class="pill sec">Security</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">The pattern</span>Permissions follow a role rather than an individual. A signed-in user is identified by a random session ID that the server looks up.</div>
+    <div class="row"><span class="tag">Where</span><code>Principal</code> <code class="ref">security/operator_auth.py:26-33</code>, <code>SessionStore</code> <code class="ref">:36-70</code>, <code>resolve_principal</code> <code class="ref">:110-117</code>, <code>require_operator</code> <code class="ref">:131-140</code></div>
+<pre>class Principal:
+    role: Literal["admin", "endpoint"]
+…
+session_id = secrets.token_urlsafe(32)                       <span class="c"># 32 random bytes, sent as an HttpOnly cookie</span>
+…
+def require_operator(request: Request) -&gt; Principal:
+    principal = resolve_principal(request)
+    if principal is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="sign in required")
+    if principal.role != "admin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="network admin only")</pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span>The network admin sees and approves everything, and an endpoint account (tarek, tarekgig)
+      sees only its own PC. Sessions live on the server, so signing out or removing an account takes effect immediately. The cookie is HttpOnly, so page scripts
+      cannot read it. The answers are standard: 401 "who are you?" versus 403 "you may not".</div>
+    <div class="note">With <b>no</b> operator token configured, the dashboard is open (<code class="ref">operator_auth.py:113-114</code>). A token must be set in <code>infra\.env</code>, and in your setup it is.</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">44</span>Throttling and rate limiting</span><span class="pill sec">Security</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">Where</span><code>LoginThrottle</code> <code class="ref">security/operator_auth.py:73-99</code> (5 failures, then 60&nbsp;s locked out, per address); discovery <code>RateLimit</code> <code class="ref">discovery.py:58-71</code> (20 answers per 10&nbsp;s)</div>
+<pre>count += 1
+until = time.monotonic() + self._lockout if count &gt;= self._limit else 0.0   <span class="c"># LoginThrottle.failed</span>
+
+self._sent = [t for t in self._sent if now - t &lt; self._window]             <span class="c"># RateLimit.allow: sliding window</span>
+if len(self._sent) &gt;= self._limit: return False</pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span>Guessing a password or token from one address is slowed to 5 tries a minute. The discovery
+      responder answers at most 20 times per 10&nbsp;s, "too few for the responder to be useful for flooding someone else". That stops a spoofed question from turning
+      our server into a traffic reflector.</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">45</span>Constant-time comparison</span><span class="pill sec">Security</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">Where</span><code>token_matches</code> <code class="ref">security/operator_auth.py:102-103</code>; passwords <code class="ref">passwords.py:38</code>; enrollment codes <code class="ref">enrollment.py:64</code></div>
+<pre>return bool(expected) and bool(given) and hmac.compare_digest(given.encode(), expected.encode())</pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span>A normal <code>==</code> stops at the first wrong character, so an attacker who measures
+      response times can learn how much of a guess was right and find the secret one character at a time. <code>compare_digest</code> always takes the same time.</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">46</span>Salted, self-describing password hash</span><span class="pill sec">Security</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">Where</span><code class="ref">security/passwords.py:12-23</code> (hash), <code class="ref">:26-38</code> (verify)</div>
+<pre>_N, _R, _P = 2**14, 8, 1  <span class="c"># ~16 MB and a few tens of ms per attempt</span>
+salt = secrets.token_bytes(16)
+digest = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=_N, r=_R, p=_P, dklen=_DKLEN)
+return f"scrypt${_N}${_R}${_P}${_b64(salt)}${_b64(digest)}"</pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span>scrypt is deliberately slow and memory-hungry, so cracking stolen hashes on graphics
+      cards is expensive. The random salt means the same password never gives the same hash and pre-computed tables are useless. Storing the parameters with
+      the hash lets the cost be raised later without breaking existing accounts.</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">47</span>Fail-safe defaults</span><span class="pill sec">Security principle</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">The principle</span>When something is missing, unknown or broken, deny rather than allow (Saltzer &amp; Schroeder).</div>
+    <div class="row"><span class="tag">Where</span>Sessions and enrollment codes in memory (<code class="ref">operator_auth.py:37</code>, <code class="ref">enrollment.py:4-5</code>); no command key means every command is rejected (<code class="ref">Program.cs:45-47</code>, <code class="ref">Worker.cs:487-491</code>); an unknown response mode is treated as <code>manual</code> (<code class="ref">services/policy.py:28-38</code>)</div>
+<pre>"""Signed-in sessions, in memory: a restart signs everyone out, which is the safe direction."""
+logger.LogWarning("command public key not found at {Path}; commands will be rejected", …);
+return True  <span class="c"># manual, and anything unrecognised   (policy.requires_approval)</span></pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span>Every doubtful case ends in the cautious outcome. A restart logs people out instead of
+      keeping stale sessions. An agent missing its key obeys nothing instead of everything. A misspelt mode waits for a human instead of deleting files. The
+      project's rules require exactly this ("an unrecognised mode must fail to the most cautious behaviour").</div>
+  </div>
+</div>
+
+<div class="pat">
+  <div class="head"><span class="name"><span class="n">48</span>Service Discovery (responder side)</span><span class="pill arch">Distributed</span></div>
+  <div class="body">
+    <div class="row"><span class="tag">Where</span><code>DiscoveryResponder</code> <code class="ref">discovery.py:74-116</code>; <code>answer</code> <code class="ref">:41-55</code>; <code>ca_fingerprint</code> <code class="ref">:35-38</code>; started at <code class="ref">serve.py:86-91</code></div>
+<pre>if question.strip() != QUESTION:            <span class="c"># b"revenant-discover/1"</span>
+    return None
+return json.dumps({"service": "revenant", "version": 1,
+                   "agent_api_port": …, "vault_port": …, "console_port": …,
+                   "ca_sha256": fingerprint}, …).encode()      <span class="c"># SHA-256 of the CA certificate</span></pre>
+    <div class="serves"><span class="tag">What it does for Revenant</span>This is the other half of pattern 17. A background thread answers on UDP 8444 with the
+      ports and the CA fingerprint. In the code's own words, the answer is "a hint, never a credential". Anyone could forge an answer, but the agent still
+      authenticates the server with mutual TLS and still verifies every command's signature. A forged answer can at most point the agent at a server it then refuses.</div>
+  </div>
+</div>
+
+<!-- ============================================================ CAREFUL + QA -->
+<h1>Don't claim these · likely questions</h1>
+<div class="box warn">
+  <span class="label">Patterns these chapters do NOT use</span>
+  <ul>
+    <li><b>Strategy</b> for commands: the agent uses a <code>switch</code> on the kind (<code class="ref">CommandExecutor.cs:34</code>), not interchangeable strategy objects. Call it a simplified Command dispatch.</li>
+    <li><b>The GoF Singleton class</b> (private constructor, static <code>Instance</code>): single instances come from the DI container (<code>AddSingleton</code>) and <code>app.state</code>.</li>
+    <li><b>Repository</b> in these chapters: the backend's services query the database with SQLAlchemy directly, with no repository class per table. The project's Repository is the vault's <code>VersionStore</code> (<code class="ref">vault/src/revenant_vault/store.py:47</code>, chapter&nbsp;17), as the SDD says. That is not one of your chapters.</li>
+    <li><b>A full Chain of Responsibility</b>: the command checks are sequential guard clauses, not linked handler objects. Say "a chain of checks, in the spirit of Chain of Responsibility".</li>
+  </ul>
+</div>
+
+<h2>How this lines up with the SDD's six patterns</h2>
+<p>The Software Design Document (section 2) names six patterns for the whole system. This is where each one touches your chapters:</p>
+<table>
+  <tr><th style="width:30mm">SDD pattern</th><th style="width:22mm">Your chapters?</th><th>Where it is in your part</th></tr>
+  <tr><td><b>Command</b></td><td>Yes · 7</td><td>The agent side: <code>CommandExecutor</code> runs the command the server created and signed (card 19). The server's signing side is chapter 15.</td></tr>
+  <tr><td><b>Observer (publish–subscribe)</b></td><td>Partly · 9</td><td>The SDD means <code>UpdateHub</code>: the agent API route publishes each batch's alerts and incidents (<code class="ref">routers/agent.py:57-58</code>), and dashboards subscribe through <code>/ws/updates</code> (<code class="ref">routers/ws.py:24</code>, chapter 21). Card 1 is a second, smaller Observer inside the sensor.</td></tr>
+  <tr><td><b>Proxy (remote)</b></td><td>Yes · 6</td><td><code>BackendClient</code> (card 11). <code>VaultClient</code> is chapters 3 and 17.</td></tr>
+  <tr><td><b>Repository</b></td><td>No</td><td>The vault's <code>VersionStore</code>, chapter 17.</td></tr>
+  <tr><td><b>Model–View–Controller</b></td><td>Partly · 9</td><td>The controllers: FastAPI routers such as <code>routers/agent.py</code> (cards 29, 36). The models (SQLAlchemy) and views (React) belong to other chapters.</td></tr>
+  <tr><td><b>Dependency injection</b></td><td>Yes · 5, 9</td><td><code>Depends(get_session / get_signer / get_vault …)</code> (card 29), and the .NET host building <code>NetworkMonitor</code> (card 7).</td></tr>
+</table>
+
+<div class="qa"><div class="q">Q: What is the difference between Observer and Producer–Consumer in your sensor?</div>
+<div class="a">The Observer callback is synchronous: the capture thread calls <code>Ingest</code> directly for each packet. Producer–Consumer adds a
+<i>queue between two threads running at different speeds</i>: the capture thread fills it, and the 5-second report cycle empties it. The queue is also where the flood limits sit.</div></div>
+
+<div class="qa"><div class="q">Q: Where exactly is the Command pattern, and why "simplified"?</div>
+<div class="a">The server turns each decision into a command object (kind, target, args, nonce, time), signs it and queues it in the <code>commands</code> table. The
+agent fetches it later and executes it. That separation of who decides from who acts, with queueing and an audit trail, is the pattern. It is simplified because
+the agent dispatches with a <code>switch</code> instead of one class per command, which is the right trade-off for six kinds.</div></div>
+
+<div class="qa"><div class="q">Q: Isn't Singleton an anti-pattern?</div>
+<div class="a">The classic static-instance form is, because it hides global state and is hard to test. We keep one instance per <i>application</i>, managed by the
+DI container or <code>app.state</code>. Each test creates its own app with its own instances, so we get the benefit (models loaded once, one session store) without the problem.</div></div>
+
+<div class="qa"><div class="q">Q: Why long polling instead of the server pushing commands to the PC?</div>
+<div class="a">The PC opens every connection, so it needs no open inbound port, works behind any router, and every exchange is authenticated by the agent's client
+certificate. Commands still arrive within about half a second, because the server answers the held request as soon as one exists.</div></div>
+
+<div class="qa"><div class="q">Q: How is middleware a Decorator?</div>
+<div class="a">It wraps the application with an object that has the <i>same interface</i> (<code>__call__(scope, receive, send)</code>), adds behaviour (here, the
+caller's certificate name), and then delegates to the wrapped app. Middlewares can be stacked like decorators.</div></div>
+
+<div class="qa"><div class="q">Q: If batches are stored and forwarded, why aren't late batches acted on?</div>
+<div class="a">The history is kept as evidence, but acting on data older than the 35-second window could hit the wrong target: Windows reuses process IDs, and
+the attack is long over. So late batches are recorded and never trigger a response.</div></div>
+
+<div class="qa"><div class="q">Q: What stops someone replaying a captured command?</div>
+<div class="a">Three fields inside the signed bytes: the endpoint id (it must be this PC), <code>issued_at</code> (within ±15 minutes), and a random nonce the
+agent remembers for 30 minutes on disk (Idempotent Receiver). Changing any field breaks the Ed25519 signature.</div></div>
+
+<div class="qa"><div class="q">Q: Why copy-on-write instead of a lock for the skip list?</div>
+<div class="a">It is read on every packet, thousands of times a second, and written only when the server's address changes. Swapping in a new read-only set
+gives lock-free reads, and the rare writer pays the small cost of building a copy.</div></div>
+
+<div class="qa"><div class="q">Q: Which pattern protects the management server when it runs on the same PC?</div>
+<div class="a">The Null Object together with the process list: <code>ManagementServer.OnThisPc</code> lists the server's processes, or returns
+<code>ManagementServer.None</code> when the server is elsewhere. Terminate and quarantine refuse to touch anything it owns. This came from the 18&nbsp;December fault in which the vault was stopped.</div></div>
+
+</body>
+</html>

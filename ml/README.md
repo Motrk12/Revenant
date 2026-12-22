@@ -1,6 +1,6 @@
 # ml
 
-Model training and evaluation (Python 3.11). Runs on the **management laptop**; the backend only
+Model training and evaluation (Python 3.11). Runs on the **management server**; the backend only
 consumes the exported ONNX files via `revenant_ml.inference`.
 
 ## Models

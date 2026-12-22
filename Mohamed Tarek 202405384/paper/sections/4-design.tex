@@ -1,0 +1,108 @@
+\section{Proposed System and Architecture}
+\label{sec:design}
+
+\begin{figure*}[t]
+\centering
+\resizebox{0.94\textwidth}{!}{\input{figures/architecture}}
+\caption{Software architecture. The protected PC reports, uploads, and obeys; the management server classifies, decides, signs, and stores. The agent's upload token cannot read or delete what it stored, and the agent has no way to issue a command.}
+\label{fig:arch}
+\end{figure*}
+
+\subsection{Overview}
+
+Revenant consists of two machines on one local network (Fig.~\ref{fig:arch}). The \emph{agent} on the protected PC has three sensors (files, processes, network flows), a backup client, and an executor. The \emph{management server} runs the agent-facing API, the inference host, the control unit, the recovery service, the version store (the \emph{vault}), and the operator's web console. Three channels connect them. Events and features flow up over mutually authenticated TLS. File versions flow up over TLS with a token that allows nothing but adding a version. Signed commands flow down through a request that the agent keeps open (a \emph{long poll}), so the PC needs no listening port and commands arrive within about half a second.
+
+\subsection{Detection}
+\label{sec:detect}
+
+Three learned models and one rule answer four different questions. The rule was added after our first live experiment (Section~\ref{sec:live}); everything else was part of the original design.
+
+\emph{Behavior: is something encrypting files right now?} The agent divides each changed file into 4\,KB blocks. For the set $B_t$ of blocks of the files found changed in second $t$, with $H(b)\in[0,1]$ the byte entropy of block $b$ (how unpredictable its bytes are) divided by its maximum of 8~bits,
+\begin{equation}
+x_t = \Bigl(\ln(1+|B_t|),\; \ln(1+4096\,|B_t|),\; \overline{H}_t,\; \rho_t\Bigr),
+\label{eq:features}
+\end{equation}
+where $\overline{H}_t$ is the mean of $H$ over $B_t$ and $\rho_t$ the share of blocks with $H(b)\ge 0.9$; an idle second is all zeros. These are the write-side quantities that the RanSAP traces also provide. Every 5\,s the agent sends the last 30 vectors, $X=(x_{t-29},\dots,x_t)$, and a recurrent neural network with gated units (GRU)~\cite{gru} returns a threat score. Very quiet sequences are not sent, because the model's scores for them are unreliable; about 4\% of the test sequences would be held back by this rule.
+
+\emph{Static: is this executable malicious?} When a Windows executable (recognized by its extension, up to 50\,MB) appears in a protected folder, the server takes the backed-up copy from the vault, extracts the 2,568 EMBER2024 features~\cite{ember2024} without running it, and classifies it with gradient-boosted trees~\cite{lightgbm}.
+
+\emph{Network: is this traffic an intrusion?} The agent assembles the PC's own packets into bidirectional flows and computes the 83 CICFlowMeter-style features of the corrected CIC-IDS2017 data~\cite{cicids,liu2022}; a second tree model assigns one of eight classes.
+
+\emph{Encryption rule: is content being replaced by random bytes?} Compressed and encrypted files look equally random, so randomness alone cannot tell a copied photo album from an attack. What sets encryption apart is that something recognizable \emph{disappears}. The server can see this, because it keeps a record of every uploaded version: its share of high-entropy blocks, and the file format that its first bytes show. A file has \emph{turned} if at least 90\% of the blocks of its new version are high-entropy and what was there before is gone. For readable files this means that fewer than half of the previous version's blocks were high-entropy. Office documents, PDFs, and photographs are compressed and always look random; for them it means that the previous version began like a known format and the new one begins like none, the signal that CryptoDrop calls a file-type change~\cite{cryptodrop}. The rule follows a file through three common ways of replacing it: overwriting in place, overwriting and renaming, and writing an encrypted copy (the old name with an added extension) before deleting the original. If $k=5$ files of one PC turn within 30\,s, the rule responds.
+
+Every model reports $s = 1 - P(\text{benign})$, so one scale serves all three; the rule is either met ($s=1$) or not.
+
+\subsection{Decision and Response Policy}
+\label{sec:policy}
+
+A score below 0.5 is only logged. From 0.5 the control unit raises an alert and marks the PC as suspicious. From $\theta = 0.85$ it opens an incident and responds according to the model that raised the alarm:
+\begin{itemize}
+  \item \emph{Behavior or encryption rule}: terminate the process that the agent names as the writer and quarantine its program file, unless that is installed under Windows or Program Files; write back the damaged files that have a clean version, which after an alarm of the rule are the files that turned and after an alarm of the model all files changed in the last $W=35$\,s; then delete the attacker's output.
+  \item \emph{Static}: quarantine that one file.
+  \item \emph{Network}: isolate the PC, so that it can reach only the management server, and block the remote address if it opened the connection. No process is stopped.
+\end{itemize}
+The stop order is sent before recovery is prepared, so a large recovery cannot delay it. A further detection joins the PC's incident while that incident is open and less than $W$ old. Once it is closed, a new detection opens a new incident, so that an attack that starts right after a recovery is answered again (Table~\ref{tab:guards}); the price is that a second detection of the same attack repeats the response (Section~\ref{sec:live}).
+
+\begin{table}[t]
+\caption{The response policy. ``Ask'' means the action is prepared and waits for an operator's approval.}
+\label{tab:policy}
+\centering\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Action & Undo? & Autonomous & Semi-auto & Manual \\
+\midrule
+Terminate process & yes & now & now & ask \\
+Quarantine file & yes & now & now & ask \\
+Isolate PC, block address & yes & now & now & ask \\
+Restore files & yes & now & now & ask \\
+Delete file & \textbf{no} & now & \textbf{ask} & ask \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+What may happen without a human is written down in exactly one place, a table of actions and modes (Table~\ref{tab:policy}). Semi-automatic mode follows one sentence: \emph{everything reversible happens at once; only irreversible destruction waits for a person.} Autonomous mode removes the wait, and manual mode makes every action wait. An unknown mode behaves like \emph{manual}, so a configuration error cannot authorize destruction. Three further guardrails apply in every mode. Processes on a fixed list, such as \texttt{lsass.exe} and \texttt{csrss.exe}, are never terminated automatically. Automatic commands other than restores stop once 25 have been issued to one PC within 60\,s, and deletions already stop at 20, so that an order to stop a process can still follow. After a large attack, most encrypted copies therefore stay on the disk beside the restored files. And a file is deleted only if its newest content looks random, has no known format, and a restore of its original was ordered: any other encrypted copy is kept, because it may be the only thing left to decrypt.
+
+\subsection{Recovery, and the Deadline It Sets}
+\label{sec:recovery}
+
+The agent uploads \emph{every} change it can read, so the vault also contains the attacker's output, and that output is the newest version. Recovery therefore has to choose. Let an incident be opened at time $d$. Algorithm~\ref{alg:clean} prefers the newest version that is older than the evidence window, and falls back to content for files that are younger than it. Content also overrules age: the vault dates a version when the PC sends it, the server when the PC's report arrives, so a copy the server saw as random-looking inside the window is never chosen, whatever date the vault gave it.
+
+\begin{algorithm}[t]
+\caption{Choosing the version to restore}
+\label{alg:clean}
+\small
+\KwIn{versions $V_f$ of file $f$, each with time $t$ and hash $h$; incident time $d$; window $W$; hashes $S$ of versions reported in the window as random-looking ($\ge 90\%$ high-entropy blocks, no known format); hash $e$ of the empty file}
+$C \leftarrow \{v \in V_f : t_v \le d,\ h_v \notin S\}$\;
+$O \leftarrow \{v \in C : t_v \le d - W\}$\;
+\lIf{$O \neq \emptyset$}{\Return newest version in $O$}
+$C \leftarrow \{v \in C : h_v \neq e\}$\;
+\lIf{$C \neq \emptyset$}{\Return newest version in $C$}
+\Return \textsc{none} \tcp*{no clean version}
+\end{algorithm}
+
+The list of files to restore has the same reach: it goes back $W$ seconds from $d$, and an encrypted copy on it stands for its original. Let $a$ be the time of the first malicious write. For files with a version older than $d-W$, two cases follow directly from the algorithm (Fig.~\ref{fig:timeline}):
+\begin{itemize}
+  \item If $d \le a + W$, every file attacked so far is on the list, and every version older than $d-W$ predates the attack. The restored content is clean, and of the user's own work, at most the saves of the last $W$ seconds are undone.
+  \item If $d > a + W$, files that were attacked only before $d-W$ are not on the list. They stay encrypted, although their clean versions are still in the vault. A file rewritten both before and after $d-W$ is worse off: the version chosen for it is the attacker's.
+\end{itemize}
+So $W$ is not merely a tuning parameter: \emph{automatic recovery is complete only if the system responds within $W$ seconds of the first malicious write}. This is a deadline for \emph{recovery}; the process should be stopped much earlier, since every second costs more files. Section~\ref{sec:results} measures both.
+
+\begin{figure}[t]
+\centering
+\input{figures/timeline}
+\caption{Why the evidence window is a deadline. $a$ is the first malicious write, $d$ the moment of the response, and each cross one file being encrypted.}
+\label{fig:timeline}
+\end{figure}
+
+The server takes the chosen version from the vault, which checks its SHA-256 hash on every read, and places the bytes inside a signed restore command. The agent writes the file, reads it back from the disk, and reports its hash, and only a matching hash marks the file as restored (G3). A restored file is never deleted afterwards within the same incident, in any mode.
+
+\subsection{Commands an Attacker Cannot Forge}
+\label{sec:commands}
+
+A command is the canonical JSON form of its type, target, arguments, endpoint number, issue time, and a nonce (a 128-bit random number used only once), signed with Ed25519~\cite{rfc8032}. The private key exists only on the server. Before acting, the agent checks the signature, that the command names this PC, that it was issued within 15~minutes of the local clock, and that the nonce is new. Seen nonces are kept on disk for 30~minutes, the longest time a command could still pass the age check. A terminate command also carries the program name and start time of its target, so a process number that Windows has reused is refused.
+
+\subsection{A Record That Shows Tampering}
+\label{sec:audit}
+
+Every response step, including an operator's approval, is appended to a log (a recovery is one entry with its number of files; changes of the response mode are not entries yet). In this log, entry $i$ stores $h_i = \mathrm{SHA256}(h_{i-1} \,\|\, c_i)$, where $\|$ joins two texts and $c_i$ covers the incident, action, target, whether the mode allowed it without a human, the time, and the detection behind it. This is a simple form of linked time-stamping~\cite{haber}. Changing or removing an entry breaks every later link. Without a secret key or an outside witness, as in stronger schemes~\cite{schneier}, it cannot reveal that the newest entries were cut off or that the whole chain was rebuilt (Section~\ref{sec:limits}).

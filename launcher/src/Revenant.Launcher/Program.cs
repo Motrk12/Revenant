@@ -3,12 +3,13 @@ using System.Globalization;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 
 namespace Revenant.Launcher;
 
 /// <summary>
-/// Revenant.exe: run the laptop side on this machine and open the console.
+/// Revenant.exe: run the management server side on this machine and open the console.
 ///
 /// It starts the vault and the backend natively from the project's own Python environment (no
 /// Docker needed), keeps the database (SQLite) and the vault's versions under %LOCALAPPDATA%\Revenant,
@@ -148,24 +149,44 @@ public static class Program
 
         // ---- 4. start the services
         using var job = new JobObject();
-        var bindHost = o.WithAgentApi ? "0.0.0.0" : "127.0.0.1";
 
+        // What the agent pushes to the vault is the protected files' contents, so the vault is only
+        // reachable from another machine over TLS, with the management server's certificate (which
+        // the agent pins exactly as it pins the agent API). Without certificates it stays on this
+        // machine; revenant_vault.serve refuses a network address without them anyway.
+        var certs = Path.Combine(repo, "infra", "certs");
+        var serverCert = Path.Combine(certs, "backend", "backend.crt");
+        var serverKey = Path.Combine(certs, "backend", "backend.key");
+        var caCert = Path.Combine(certs, "ca", "ca.crt");
+        var haveCerts = File.Exists(serverCert) && File.Exists(serverKey) && File.Exists(caCert);
+        var vaultTls = o.WithAgentApi && haveCerts;
+        var vaultHost = vaultTls ? "0.0.0.0" : "127.0.0.1";
+        var vaultScheme = vaultTls ? "https" : "http";
+
+        var vaultEnv = new Dictionary<string, string>
+        {
+            ["PYTHONUNBUFFERED"] = "1",
+            ["REVENANT_VAULT_DATA_DIR"] = vaultDir,
+            ["REVENANT_VAULT_AGENT_TOKEN"] = agentToken,
+            ["REVENANT_VAULT_BACKEND_TOKEN"] = backendToken,
+        };
+        if (vaultTls)
+        {
+            vaultEnv["REVENANT_VAULT_TLS_CERT"] = serverCert;
+            vaultEnv["REVENANT_VAULT_TLS_KEY"] = serverKey;
+        }
         var vault = Service.Start("vault", python,
-            $"-m uvicorn revenant_vault.main:app --host {bindHost} --port {o.VaultPort}",
-            cwd: data,
-            env: new()
-            {
-                ["PYTHONUNBUFFERED"] = "1",
-                ["REVENANT_VAULT_DATA_DIR"] = vaultDir,
-                ["REVENANT_VAULT_AGENT_TOKEN"] = agentToken,
-                ["REVENANT_VAULT_BACKEND_TOKEN"] = backendToken,
-            },
+            $"-m revenant_vault.serve --host {vaultHost} --port {o.VaultPort}",
+            cwd: data, env: vaultEnv,
             logPath: Path.Combine(logs, "vault.log"), job: job);
         Services.Add(vault);
 
         var backendEnv = new Dictionary<string, string>(common)
         {
-            ["REVENANT_VAULT_URL"] = $"http://127.0.0.1:{o.VaultPort}",
+            // The backend checks an HTTPS vault against the project CA (its certificate lists
+            // 127.0.0.1); it reaches the vault on this machine either way.
+            ["REVENANT_VAULT_URL"] = $"{vaultScheme}://127.0.0.1:{o.VaultPort}",
+            ["REVENANT_CA_CERT_PATH"] = caCert,
             ["REVENANT_VAULT_BACKEND_TOKEN"] = backendToken,
             // Never on: the header lets a caller claim any endpoint identity.
             ["REVENANT_DEV_TRUST_CN_HEADER"] = "false",
@@ -204,20 +225,22 @@ public static class Program
         Services.Add(backend);
 
         Step("starting  vault and backend (loading the models takes a few seconds)");
-        await WaitHealthyAsync(vault, $"http://127.0.0.1:{o.VaultPort}/health", "vault");
+        await WaitHealthyAsync(vault, $"{vaultScheme}://127.0.0.1:{o.VaultPort}/health", "vault",
+            vaultTls ? HealthClientTrusting(caCert) : null);
         await WaitHealthyAsync(backend, $"http://127.0.0.1:{o.BackendPort}/health", "backend");
 
         if (o.WithAgentApi)
         {
-            if (!File.Exists(Path.Combine(repo, "infra", "certs", "backend", "backend.crt")))
+            if (!haveCerts)
             {
-                Warn("--with-agent-api: no certificates in infra\\certs — run gen-certs first (docs/single-laptop-vm-guide.md, B3). Skipping it.");
+                Warn("--with-agent-api: no certificates in infra\\certs — run gen-certs first (docs/single-laptop-vm-guide.md, B3). Skipping it, and the vault stays on this machine.");
             }
             else
             {
                 Services.Add(Service.Start("agent-api", python, "-m revenant_backend.serve",
                     cwd: data, env: backendEnv, logPath: Path.Combine(logs, "agent-api.log"), job: job));
                 Step($"agent API https://0.0.0.0:{AgentApiPort} (mutual TLS, client certificate required)");
+                Step($"vault     https://0.0.0.0:{o.VaultPort} (TLS; agents may only add versions)");
                 Warn("the vault is listening on all interfaces so the agent can reach it — keep the firewall rules scoped to the agent's network");
             }
         }
@@ -236,7 +259,7 @@ public static class Program
         if (o.WithAgentApi)
         {
             Console.WriteLine("  protected PCs: open RevenantAgent.exe on the PC; it finds this server by itself,");
-            Console.WriteLine("    also after this laptop's address changes");
+            Console.WriteLine("    also after this server's address changes");
         }
         Console.WriteLine($"  sign in as network admin with the operator token: {operatorToken}");
         Console.WriteLine("    (kept in infra\\.env as OPERATOR_TOKEN; endpoint accounts are made under System)");
@@ -283,7 +306,7 @@ public static class Program
         }
     }
 
-    private static async Task WaitHealthyAsync(Service service, string url, string expected)
+    private static async Task WaitHealthyAsync(Service service, string url, string expected, HttpClient? http = null)
     {
         var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(120);
         while (DateTime.UtcNow < deadline)
@@ -292,7 +315,7 @@ public static class Program
             {
                 throw new LaunchException($"{service.Name} failed to start. Last lines of its log:\n{service.Tail()}");
             }
-            if (await IsHealthyAsync(url, expected))
+            if (await IsHealthyAsync(url, expected, http))
             {
                 Step($"healthy   {service.Name}");
                 return;
@@ -304,11 +327,33 @@ public static class Program
 
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(2) };
 
-    private static async Task<bool> IsHealthyAsync(string url, string service)
+    /// <summary>A client for health checks against a service using the project's own CA.</summary>
+    private static HttpClient HealthClientTrusting(string caPath)
+    {
+        var ca = new X509Certificate2(caPath);
+        var handler = new HttpClientHandler
+        {
+            ServerCertificateCustomValidationCallback = (_, cert, _, _) =>
+            {
+                if (cert is null)
+                {
+                    return false;
+                }
+                using var chain = new X509Chain();
+                chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
+                chain.ChainPolicy.CustomTrustStore.Add(ca);
+                chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+                return chain.Build(cert);
+            },
+        };
+        return new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(2) };
+    }
+
+    private static async Task<bool> IsHealthyAsync(string url, string service, HttpClient? http = null)
     {
         try
         {
-            var body = await Http.GetStringAsync(url);
+            var body = await (http ?? Http).GetStringAsync(url);
             return body.Contains($"\"{service}\"", StringComparison.Ordinal);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
@@ -317,7 +362,7 @@ public static class Program
         }
     }
 
-    /// <summary>This laptop's IPv4 addresses on its up, non-loopback interfaces.</summary>
+    /// <summary>This server's IPv4 addresses on its up, non-loopback interfaces.</summary>
     private static IEnumerable<string> LanAddresses() =>
         NetworkInterface.GetAllNetworkInterfaces()
             .Where(n => n.OperationalStatus == OperationalStatus.Up
@@ -408,7 +453,7 @@ public static class Program
     private static void Banner()
     {
         Console.ForegroundColor = ConsoleColor.Green;
-        Console.WriteLine("REVENANT  ·  intrusion detection & self-healing  ·  laptop launcher");
+        Console.WriteLine("REVENANT  ·  intrusion detection & self-healing  ·  management server launcher");
         Console.ResetColor();
         Console.WriteLine(new string('─', 68));
     }

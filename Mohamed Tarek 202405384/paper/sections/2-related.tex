@@ -1,0 +1,28 @@
+\section{Background and Related Work}
+\label{sec:related}
+
+\begin{table*}[t]
+\caption{Where related systems look for ransomware, where they recover from, and what must stay trustworthy for them to work.}
+\label{tab:related}
+\centering\small
+\setlength{\tabcolsep}{5pt}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\begin{tabular}{@{}L{0.155\textwidth}L{0.285\textwidth}L{0.25\textwidth}L{0.235\textwidth}@{}}
+\toprule
+System & Detection signal & Recovery source & Must stay trustworthy \\
+\midrule
+CryptoDrop~\cite{cryptodrop} & File-type change, similarity loss, entropy & None (stops the process early) & Endpoint kernel driver \\
+ShieldFS~\cite{shieldfs} & Learned file-system profiles, cipher traces in memory & Copy-on-write shadows on the PC & Endpoint kernel driver \\
+Redemption~\cite{redemption} & File-access behavior score & Redirected writes on the PC & Endpoint kernel driver \\
+PayBreak~\cite{paybreak} & None (escrows session keys) & Decryption with escrowed keys & Hooks in the endpoint's crypto libraries \\
+FlashGuard~\cite{flashguard} & Read-then-overwrite pattern in the drive & Old flash pages kept by the drive & SSD firmware \\
+\textbf{Revenant (this work)} & Learned sequence model; readable or recognizable content replaced by random bytes & Write-once versions on another machine & A separate management server \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\textbf{Ransomware detection and recovery.} Kharraz \emph{et al.} analyzed early ransomware families and argued that their file-system activity gives them away~\cite{gordian}; UNVEIL turned this into an automated analysis system~\cite{unveil}. CryptoDrop watches for files that change type, lose similarity to their earlier content, and gain entropy, and reports a median loss of ten files before it stops a sample~\cite{cryptodrop}. ShieldFS combines learned file-system profiles with copy-on-write shadowing and rolls back what a malicious process did~\cite{shieldfs}. Redemption redirects every write to a user file into a protected area and commits or discards it later~\cite{redemption}, PayBreak escrows session keys~\cite{paybreak}, and FlashGuard uses the fact that flash memory does not overwrite data in place~\cite{flashguard}. Oz \emph{et al.} survey the field~\cite{ozsurvey}. Table~\ref{tab:related} compares these designs by the component an attacker has to defeat. Revenant gives up the strong position of a kernel driver, which sees every write and can block it, in exchange for a trust boundary outside the endpoint: versions that have been stored stay safe no matter what happens on the PC. Keeping old versions where a compromised client cannot reach them goes back to self-securing storage~\cite{strunk}, and commercial products today pair endpoint agents with immutable backups. What we add is the connection between the two: the same server that holds the versions also decides, so it can use them to \emph{detect} an attack and choose per file which version predates it. Never granting trust because of where a component sits is also the idea of zero-trust architecture~\cite{zerotrust}.
+
+\textbf{Learning from storage traces.} RanSAP recorded the disk accesses of seven ransomware families and five benign programs beneath the operating system~\cite{ransap}; RanSMAP added memory accesses~\cite{ransmap}. We train on RanSAP because its write side is something an agent can also observe. Reategui \emph{et al.} study whether such detectors carry over to other file systems and volume states, and build theirs from decision trees~\cite{reategui}. They also report many false alarms on benign applications that were missing from the training data. Our results confirm both points on a different feature set, and add a gap they do not cover: the one between a trace of the whole disk and an agent that watches one folder.
+
+\textbf{Evaluating security classifiers.} Sommer and Paxson explain why learned intrusion detectors that look excellent in the lab rarely reach operation~\cite{sommer}. Arp \emph{et al.} catalog the recurring mistakes, among them sampling bias, spurious correlations, and laboratory-only evaluation~\cite{dosdonts}; TESSERACT shows how much time-inconsistent splits inflate results~\cite{tesseract}; and Axelsson shows that, because attacks are rare, even a small false-alarm rate can swamp an operator~\cite{axelsson}. We take these warnings into account in our splits and metrics, and our live experiment exists because of them.

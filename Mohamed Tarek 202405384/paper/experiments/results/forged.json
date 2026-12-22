@@ -1,0 +1,42 @@
+[
+ {
+  "case": "genuine command",
+  "carried_out": true,
+  "answer": "sandbox:terminate"
+ },
+ {
+  "case": "the same command delivered again",
+  "carried_out": false,
+  "answer": "refused: this command was already delivered once (replayed nonce)"
+ },
+ {
+  "case": "one field altered",
+  "carried_out": false,
+  "answer": "signature rejected"
+ },
+ {
+  "case": "signed with another key",
+  "carried_out": false,
+  "answer": "signature rejected"
+ },
+ {
+  "case": "meant for another PC",
+  "carried_out": false,
+  "answer": "refused: the command is for endpoint 2, this is endpoint 1"
+ },
+ {
+  "case": "issued 20 minutes ago",
+  "carried_out": false,
+  "answer": "refused: issued at 2026-12-17 19:45:35Z, outside the 15-minute window (an old or replayed command, or the two clocks disagree)"
+ },
+ {
+  "case": "issued 20 minutes in the future",
+  "carried_out": false,
+  "answer": "refused: issued at 2026-12-17 20:25:35Z, outside the 15-minute window (an old or replayed command, or the two clocks disagree)"
+ },
+ {
+  "case": "without a nonce",
+  "carried_out": false,
+  "answer": "refused: the command has no nonce"
+ }
+]

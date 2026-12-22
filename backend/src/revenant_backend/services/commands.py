@@ -1,5 +1,6 @@
 """Issuing, delivering and acknowledging signed agent commands."""
 
+import base64
 import secrets
 from datetime import UTC, datetime
 
@@ -36,7 +37,7 @@ def issue_command(
         action_id=action.id if action else None,
         kind=kind,
         target=target,
-        args=args,
+        args=stored_args(args),
         signed_payload=signed_payload,
         signature=signature,
         status="pending",
@@ -44,6 +45,16 @@ def issue_command(
     session.add(command)
     session.flush()
     return command
+
+
+def stored_args(args: dict) -> dict:
+    """The arguments as kept beside the signed command. A restore's file content is only in the
+    signed payload, which is what the agent executes: a second copy here doubled the database and
+    every delivery, and the rows grew so large that finding the pending commands slowed down."""
+    if "content_base64" not in args:
+        return args
+    kept = {k: v for k, v in args.items() if k != "content_base64"}
+    return kept | {"content_bytes": len(base64.b64decode(args["content_base64"]))}
 
 
 def pending_for_endpoint(session: Session, endpoint_id: int) -> list[Command]:
@@ -64,10 +75,12 @@ def mark_delivered(session: Session, commands: list[Command]) -> None:
 
 
 def acknowledge(
-    session: Session, command_id: int, success: bool, result: str | None
+    session: Session, endpoint_id: int, command_id: int, success: bool, result: str | None
 ) -> Command | None:
+    """Record what the agent did. None when the command is unknown or belongs to another PC, which
+    must not be able to mark an order as carried out that it was never given."""
     command = session.get(Command, command_id)
-    if command is None:
+    if command is None or command.endpoint_id != endpoint_id:
         return None
     command.status = "acked"
     command.success = success

@@ -6,8 +6,9 @@ Decision by threat score (settings.alert_threshold / respond_threshold):
   at/above respond       -> open an incident and respond
 
 Responding, in order: terminate + quarantine the offending process, isolate the PC for a network
-intrusion, delete identified malicious files, then start recovery for damaged files. Every step
-is appended to the hash-chained audit log.
+intrusion, start recovery for damaged files, then delete what the attack left behind. Every step
+is appended to the hash-chained audit log. The containment commands are committed before recovery
+begins, so the order to stop an attacker never waits for a large restore to be prepared.
 
 Whether each step is issued now or held for a human is **not** decided here: the control unit asks
 services/policy.py per action, which holds the one mode/action table. In ``autonomous`` nothing
@@ -15,11 +16,18 @@ waits; in ``manual`` everything does; in ``semi_auto`` only irreversible deletio
 attack is stopped and the damage repaired with nobody present. Held actions are recorded as
 ``awaiting_approval`` and issue no command until the incident is approved from the dashboard.
 
-Guardrails: critical Windows processes are never auto-terminated (quarantined/alerted instead); a
-rate limit caps commands per endpoint per window; the alert band is a "suspicious but not confirmed"
-state that raises monitoring instead of acting.
+Deleting must never lose data, in any mode. A file recovery has put back is not deleted
+(``not_needed_restored``), and neither is the only copy of something: a damaged file with no clean
+version, or a file under a new name whose original has not been restored (``kept_only_copy``).
+
+Guardrails: critical Windows processes are never auto-terminated (alerted instead); an interpreter
+such as python.exe is never quarantined, because a script attacker's program file is the interpreter
+every other script needs (the process is still stopped); a rate limit caps commands per endpoint per
+window; the alert band is a "suspicious but not confirmed" state that raises monitoring instead of
+acting.
 """
 
+import ntpath
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
@@ -27,16 +35,34 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from revenant_backend.config import Settings
-from revenant_backend.models import Alert, Command, Detection, Endpoint, Incident, RecoveryJob
+from revenant_backend.models import (
+    Action,
+    Alert,
+    Command,
+    Detection,
+    Endpoint,
+    FileVersion,
+    Incident,
+    RecoveryFile,
+    RecoveryJob,
+)
 from revenant_backend.security.signing import CommandSigner
-from revenant_backend.services import audit, policy
+from revenant_backend.services import audit, encryption_rule, network_rule, policy
 from revenant_backend.services import commands as command_service
 from revenant_backend.services.runtime import Runtime
 
 # Audit-only step kinds (not agent commands).
 STEP_ALERT_CRITICAL = "skip_terminate_critical"
+STEP_KEEP_SCRIPT_HOST = "skip_quarantine_interpreter"
 STEP_START_RECOVERY = "start_recovery"
 STEP_OPERATOR_RESTORE = "operator_restore"
+
+# Result of a held delete whose file recovery put back: there is nothing left to approve.
+RESULT_NOT_NEEDED = "not_needed_restored"
+# Result of a delete that would have destroyed the only copy of a file's content.
+RESULT_ONLY_COPY = "kept_only_copy"
+# Deletes that were decided against: nothing was issued and nothing waits for a human.
+RESULTS_WITHDRAWN = frozenset({RESULT_NOT_NEEDED, RESULT_ONLY_COPY})
 
 
 @dataclass
@@ -64,12 +90,27 @@ def _severity(score: float, settings: Settings) -> str:
     return "low"
 
 
+def _is_script_host(program: str, image: str, settings: Settings) -> bool:
+    """Whether the offending process runs an interpreter (python.exe, powershell.exe, ...), by
+    the program file's name or the image name. The path is a Windows one, whatever the server's OS.
+    """
+    return (
+        ntpath.basename(program).lower() in settings.script_hosts
+        or image.lower() in settings.script_hosts
+    )
+
+
 def _rate_budget(session: Session, settings: Settings, endpoint_id: int) -> int:
-    """How many more commands may be issued to this endpoint within the rolling window."""
+    """How many more commands may be issued to this endpoint within the rolling window.
+
+    Restores are not limited and do not count: repairing a large attack must not use up the budget
+    that stopping a second one needs.
+    """
     since = datetime.now(UTC) - timedelta(seconds=settings.rate_limit_window_seconds)
     used = session.scalar(
         select(func.count(Command.id)).where(
-            Command.endpoint_id == endpoint_id, Command.issued_at >= since
+            Command.endpoint_id == endpoint_id, Command.issued_at >= since,
+            Command.kind != "restore",
         )
     )
     return max(0, settings.rate_limit_max_commands - int(used or 0))
@@ -89,6 +130,112 @@ def _recent_incident(session: Session, endpoint_id: int, *, since: datetime) -> 
     )
 
 
+def _put_back(session: Session, incident: Incident) -> set[str]:
+    """Files a restore was issued for on this PC since the incident opened, lower-cased because
+    Windows paths ignore case. Any incident's restore counts: an operator's opens its own."""
+    session.flush()  # sessions here do not autoflush
+    paths = session.scalars(
+        select(RecoveryFile.path)
+        .join(Command, Command.id == RecoveryFile.command_id)
+        .where(
+            Command.endpoint_id == incident.endpoint_id,
+            Command.issued_at >= incident.opened_at,
+        )
+    )
+    return {path.lower() for path in paths}
+
+
+class _Deletions:
+    """Decides, per file, whether deleting it could lose data. Built after recovery was planned.
+
+    While a human still has to approve the recovery itself (`recovery_held`), what can be restored
+    is not known yet: the deletes are held as well and decided when the incident is approved.
+    """
+
+    def __init__(
+        self, session: Session, incident: Incident, origins: dict[str, str],
+        *, recovery_held: bool = False,
+    ):
+        self._recovery_held = recovery_held
+        self.put_back = _put_back(session, incident)
+        self._origins = {new.lower(): old.lower() for new, old in origins.items()}
+        self._lost = {
+            path.lower()
+            for path in session.scalars(
+                select(RecoveryFile.path)
+                .join(RecoveryJob, RecoveryJob.id == RecoveryFile.job_id)
+                .where(
+                    RecoveryJob.incident_id == incident.id,
+                    RecoveryFile.status.in_(("no_clean_version", "failed")),
+                )
+            )
+        }
+
+    def was_renamed(self, path: str) -> bool:
+        return path.lower() in self._origins
+
+    def reason_to_keep(self, path: str) -> str | None:
+        path = path.lower()
+        if path in self.put_back:
+            return RESULT_NOT_NEEDED
+        if self._recovery_held:
+            return None
+        origin = self._origins.get(path)
+        if origin is None and encryption_rule.origin_by_name(path) in self.put_back:
+            return None  # an agent that does not report renames: "a.docx.locked" beside "a.docx"
+        if origin is not None:
+            return None if origin in self.put_back else RESULT_ONLY_COPY
+        return RESULT_ONLY_COPY if path in self._lost else None
+
+
+def _origins(session: Session, incident: Incident, window: timedelta) -> dict[str, str]:
+    from revenant_backend.services import recovery  # local import avoids an import cycle
+
+    return recovery.origins_since(session, incident.endpoint_id, incident.opened_at - window)
+
+
+def _attackers_output(
+    session: Session, endpoint_id: int, paths: list[str], deletions: _Deletions
+) -> list[str]:
+    """The paths that may be something the attacker left behind. A file whose newest backed-up
+    content looks ordinary or is of a known format is not, whatever raised the alarm; and neither is
+    one that was only given this name, as long as nobody has seen what it holds."""
+    from revenant_backend.services.recovery import looks_encrypted  # avoids an import cycle
+
+    suspicious: dict[str, bool] = {}
+    for at in range(0, len(paths), 500):
+        for path, ratio, kind in session.execute(
+            select(FileVersion.path, FileVersion.high_entropy_ratio, FileVersion.format)
+            .where(
+                FileVersion.endpoint_id == endpoint_id,
+                FileVersion.path.in_(paths[at:at + 500]),
+            )
+            .order_by(FileVersion.id)
+        ):
+            suspicious[path] = ratio is None or looks_encrypted(ratio, kind)
+    return [
+        p for p in paths
+        if (suspicious[p] if p in suspicious else not deletions.was_renamed(p))
+    ]
+
+
+def _withdraw_needless_deletes(
+    session: Session, incident: Incident, deletions: _Deletions
+) -> None:
+    """Withdraw the incident's held deletes that would lose data. The agent runs commands in order,
+    so a delete released after a restore would destroy the repaired file."""
+    held = session.scalars(
+        select(Action).where(
+            Action.incident_id == incident.id,
+            Action.kind == "delete",
+            Action.result == "awaiting_approval",
+        )
+    )
+    for action in held:
+        action.result = deletions.reason_to_keep(action.target) or action.result
+    session.flush()  # sessions here do not autoflush, and the caller queries what is still held
+
+
 def handle_detection(
     session: Session,
     runtime: Runtime,
@@ -104,12 +251,16 @@ def handle_detection(
     notify=None,
     damaged_files: list[str] | None = None,
     suspect_hashes: frozenset[str] = frozenset(),
+    quarantine_files: list[str] | None = None,
+    recover: bool = True,
 ) -> ControlOutcome:
     """Apply the control-unit policy to one detection. `notify` is an optional callback(dict).
 
     `damaged_files` are the files to restore when they differ from `target_files` (the batch's own
     files, which are also what `delete` acts on); a behaviour detection judges 30 s of writes.
     `suspect_hashes` are vault versions the agent reported as high-entropy writes in that span.
+    `quarantine_files` are files to move aside (a static verdict names the file itself), and
+    `recover=False` skips recovery for a detection that damaged nothing.
     """
     level = decide(detection.score, settings)
     if level == "log":
@@ -128,7 +279,7 @@ def handle_detection(
 
     # ---- respond ----
     endpoint.status = "infected"
-    mode = runtime.mode
+    mode = runtime.load_mode(session)
     window = timedelta(seconds=settings.evidence_window_seconds)
     # One attack, one incident. The agent re-sends the last 30 s every batch, so an attack is
     # detected several times in a row. Containment still runs for each detection; only the first
@@ -147,35 +298,57 @@ def handle_detection(
 
     outcome = ControlOutcome(level="respond", incident_id=incident.id)
     budget = [_rate_budget(session, settings, endpoint.id)]
-    awaiting = [0]  # how many actions are held for a human
+    # The same attack is detected several times, by the rule and the model in one batch and again in
+    # later ones. An order still under way, or already waiting for a human, is not given twice.
+    # "The same" includes the process's name and start time: Windows reuses PIDs, and an order for
+    # the program that has the number now must not be mistaken for one already carried out.
+    under_way: set[tuple] = set()
+    moved_aside: set[str] = set()  # programs the agent has already quarantined
+    for kind, target, result, args in session.execute(
+        select(Action.kind, Action.target, Action.result, Action.args)
+        .where(Action.incident_id == incident.id)
+    ):
+        if result in ("pending", "awaiting_approval") or (kind == "terminate" and result == "ok"):
+            under_way.add((kind, target.lower(), *sorted((args or {}).items())))
+        elif kind == "quarantine" and result == "ok":
+            moved_aside.add(target.lower())
 
-    def act(action_kind: str, command_kind: str | None, target: str, args: dict | None = None) -> None:
-        """Record an audit action and, unless this mode holds it for a human, issue its command."""
+    def act(
+        action_kind: str, command_kind: str | None, target: str, args: dict | None = None
+    ) -> bool:
+        """Record an audit action and, unless this mode holds it for a human, issue its command.
+        False when this very order was already given."""
+        order = (action_kind, target.lower(), *sorted((args or {}).items()))
+        if command_kind is not None and order in under_way:
+            return False
         needs_approval = policy.requires_approval(mode, action_kind)
         entry = audit.append_action(
             session, incident_id=incident.id, kind=action_kind, target=target,
             autonomous=not needs_approval, detection_id=detection.id,
         )
+        entry.args = args  # a person may release the order later; it must still name the program
         outcome.steps.append(action_kind)
         if command_kind is None:
             entry.result = "recorded"
-            return
+            return True
         if needs_approval:
             entry.result = "awaiting_approval"
-            awaiting[0] += 1
-            return
+            return True
         if signer is None:
             entry.result = "no_signing_key"
-            return
-        if budget[0] <= 0:
+            return True
+        # Cleaning up must not use the last commands: the order to stop the attacker may follow.
+        reserved = settings.rate_limit_max_commands // 5 if action_kind == "delete" else 0
+        if budget[0] <= reserved:
             entry.result = "rate_limited"
-            return
+            return True
         command_service.issue_command(
             session, signer, endpoint_id=endpoint.id, kind=command_kind, target=target, args=args,
             action=entry,
         )
         budget[0] -= 1
         outcome.commands_issued += 1
+        return True
 
     # 1) offending process: terminate + quarantine, unless it is a critical system process.
     if target_process:
@@ -187,23 +360,93 @@ def handle_detection(
             # Signed with the command, so the agent can refuse to kill a PID that now belongs to
             # another program (Windows reuses PIDs).
             guard = {k: target_process[k] for k in ("image", "started_at") if target_process.get(k)}
-            act("terminate", "terminate", f"pid:{pid}" if pid is not None else image, guard or None)
-            act("quarantine", "quarantine", str(target_process.get("path") or image))
+            program = str(target_process.get("path") or image)
+            first = act(
+                "terminate", "terminate", f"pid:{pid}" if pid is not None else image, guard or None
+            )
+            if _is_script_host(program, image, settings):
+                # The attacker is a script: stopping it is enough. Its "program" is the shared
+                # interpreter, which every other script on the PC needs.
+                if first:
+                    act(STEP_KEEP_SCRIPT_HOST, None, program)
+            elif first or program.lower() not in moved_aside:
+                act("quarantine", "quarantine", program)
 
-    # 2) network intrusion: block the offending source IP, then isolate the PC.
-    if detection.model_kind == "network":
+    # 1b) a file judged malicious in itself (static model): move it aside. Reversible, so it is not
+    #     held in semi_auto the way deleting it would be.
+    for path in quarantine_files or []:
+        act("quarantine", "quarantine", path)
+
+    # 2) network intrusion, from the network model or the rule that tells a DoS from a port scan:
+    #    block the offending source IP, then isolate the PC.
+    if detection.model_kind in ("network", network_rule.MODEL_KIND):
         if source_ip:
             act("block_ip", "block_ip", source_ip)
         act("isolate", "isolate", endpoint.hostname)
 
-    # 3) delete identified malicious files (the dropper), if any.
-    for path in target_files or []:
-        act("delete", "delete", path)
-
-    # 4) start recovery for damaged files, and (autonomous, vault available) drive the restores.
+    # 3) start recovery for damaged files, and (mode permitting, vault available) drive restores.
     #    The agent backs up every write, so the attacker's output is in the vault too, and newest:
     #    versions from before the incident's evidence window are preferred as clean.
-    damaged = damaged_files if damaged_files is not None else (target_files or [])
+    if recover:
+        if outcome.commands_issued:
+            session.commit()  # the stop order goes out now, not after the last restore is prepared
+        _start_recovery(
+            session, signer, incident, vault, act, mode, joined=joined, endpoint_id=endpoint.id,
+            damaged=damaged_files if damaged_files is not None else (target_files or []),
+            evidence_from=incident.opened_at - window, suspect_hashes=suspect_hashes,
+        )
+
+    # 4) delete what the attack left behind (the encrypted copies, a dropped file), now that it is
+    #    known which files are back. A repeat detection names the same files again, and the agent
+    #    reports its own restores as changes: what is already settled is not recorded twice.
+    if target_files:
+        deletions = _Deletions(
+            session, incident, _origins(session, incident, window),
+            recovery_held=policy.requires_approval(mode, "restore"),
+        )
+        decided = {
+            target.lower()
+            for target in session.scalars(
+                select(Action.target).where(
+                    Action.incident_id == incident.id, Action.kind == "delete"
+                )
+            )
+        }
+        for path in _attackers_output(session, endpoint.id, target_files, deletions):
+            reason = deletions.reason_to_keep(path)
+            if reason is None:
+                act("delete", "delete", path)
+            elif path.lower() not in decided:
+                audit.append_action(
+                    session, incident_id=incident.id, kind="delete", target=path,
+                    autonomous=not policy.requires_approval(mode, "delete"),
+                    detection_id=detection.id, result=reason,
+                )
+                outcome.steps.append("delete")
+        _withdraw_needless_deletes(session, incident, deletions)
+
+    # Responding once anything was actually issued; still open while a human is the blocker.
+    session.flush()
+    outcome.approval_required = session.scalar(
+        select(Action.id)
+        .where(Action.incident_id == incident.id, Action.result == "awaiting_approval")
+        .limit(1)
+    ) is not None
+    if outcome.commands_issued > 0 or not outcome.approval_required:
+        incident.state = "responding"
+
+    _notify(notify, {"type": "incident", "incident_id": incident.id, "endpoint_id": endpoint.id,
+                     "state": incident.state, "steps": outcome.steps,
+                     "commands_issued": outcome.commands_issued})
+    return outcome
+
+
+def _start_recovery(
+    session: Session, signer, incident: Incident, vault, act, mode, *, joined: bool,
+    endpoint_id: int, damaged: list[str], evidence_from: datetime, suspect_hashes: frozenset[str],
+) -> None:
+    """Step 4 of a response: plan recovery for damaged files and, when the mode allows restoring
+    and a vault is configured, drive the restores now."""
     job = next(iter(incident.recovery_jobs), None)
     if job is None:
         job = RecoveryJob(status="pending", total_files=len(damaged))
@@ -215,49 +458,97 @@ def handle_detection(
         pending = [p for p in damaged if p not in planned]
     if pending or not joined:
         act(STEP_START_RECOVERY, None, f"{len(pending)} file(s)")
-    if not policy.requires_approval(mode, "restore") and vault is not None and pending:
+    if policy.requires_approval(mode, "restore"):
+        # Listed, so approving the incident knows which files to put back.
+        job.files.extend(RecoveryFile(path=path, status="pending") for path in pending)
+        job.total_files = len(job.files)
+        session.flush()
+    elif vault is not None and pending:
         from revenant_backend.services import recovery  # local import avoids an import cycle
 
         recovery.run_recovery(
             session, signer, incident, vault,
-            damaged_files=pending, endpoint_id=endpoint.id,
-            evidence_from=incident.opened_at - window, suspect_hashes=suspect_hashes,
+            damaged_files=pending, endpoint_id=endpoint_id,
+            evidence_from=evidence_from, suspect_hashes=suspect_hashes,
         )
-
-    # Responding once anything was actually issued; still open while a human is the blocker.
-    outcome.approval_required = awaiting[0] > 0
-    if outcome.commands_issued > 0 or awaiting[0] == 0:
-        incident.state = "responding"
-
-    _notify(notify, {"type": "incident", "incident_id": incident.id, "endpoint_id": endpoint.id,
-                     "state": incident.state, "steps": outcome.steps,
-                     "commands_issued": outcome.commands_issued})
-    return outcome
 
 
 def approve_incident(
     session: Session,
     signer: CommandSigner | None,
     incident: Incident,
+    *,
+    vault=None,
+    window_seconds: float = 35.0,
 ) -> int:
-    """Issue the signed commands for an incident's pending destructive actions (manual mode)."""
+    """Issue the signed commands for the actions an incident still holds for a human, in the order
+    an automatic response uses: contain, put the files back, then delete.
+
+    A held delete is withdrawn instead of issued when it would lose data (see ``_Deletions``).
+    Returns how many held actions were issued; the restores are counted by the recovery job.
+    """
     if signer is None:
         raise RuntimeError("no signing key available to approve destructive actions")
-    endpoint_id = incident.endpoint_id
+    window = timedelta(seconds=window_seconds)
     issued = 0
-    command_kinds = set(command_service.COMMAND_KINDS)
-    for action in incident.actions:
-        if action.result != "awaiting_approval" or action.kind not in command_kinds:
-            continue
-        action.autonomous = False
-        command_service.issue_command(
-            session, signer, endpoint_id=endpoint_id, kind=action.kind, target=action.target,
-            action=action,
-        )
-        action.result = "pending"
-        issued += 1
+
+    def release(*, deletes: bool) -> None:
+        nonlocal issued
+        held = session.scalars(
+            select(Action)
+            .where(Action.incident_id == incident.id, Action.result == "awaiting_approval")
+            .order_by(Action.id)
+        ).all()
+        for action in held:
+            if (action.kind == "delete") != deletes:
+                continue
+            action.autonomous = False
+            command_service.issue_command(
+                session, signer, endpoint_id=incident.endpoint_id, kind=action.kind,
+                target=action.target, args=action.args, action=action,
+            )
+            action.result = "pending"
+            issued += 1
+
+    # The decision itself is part of the record: the released orders keep their own entries.
+    audit.append_action(
+        session, incident_id=incident.id, kind="approve", target=f"incident {incident.id}",
+        autonomous=False, result="ok",
+    )
+    release(deletes=False)
+    if vault is not None:
+        _release_recovery(session, signer, incident, vault, window)
+    _withdraw_needless_deletes(
+        session, incident, _Deletions(session, incident, _origins(session, incident, window))
+    )
+    release(deletes=True)
     incident.state = "responding"
     return issued
+
+
+def _release_recovery(
+    session: Session, signer: CommandSigner, incident: Incident, vault, window: timedelta
+) -> None:
+    """Start the recovery a mode held for approval. Files an operator already put back are left as
+    they are: they may have been edited since."""
+    job = next(iter(incident.recovery_jobs), None)
+    listed = [f for f in job.files if f.status == "pending"] if job is not None else []
+    if not listed:
+        return
+    from revenant_backend.services import recovery  # local import avoids an import cycle
+
+    put_back = _put_back(session, incident)
+    for record in listed:
+        if record.path.lower() in put_back:
+            job.files.remove(record)
+            session.delete(record)
+    since = incident.opened_at - window
+    _, suspect = recovery.changed_since(session, incident.endpoint_id, since)
+    recovery.run_recovery(
+        session, signer, incident, vault,
+        damaged_files=[f.path for f in job.files if f.status == "pending"],
+        evidence_from=since, suspect_hashes=suspect,
+    )
 
 
 def _notify(notify, message: dict) -> None:

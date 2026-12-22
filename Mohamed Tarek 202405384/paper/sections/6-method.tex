@@ -1,0 +1,51 @@
+\section{Experimental Method}
+\label{sec:method}
+
+We ask five questions.
+\begin{description}
+  \item[RQ1] How well do the three models classify held-out data?
+  \item[RQ2] What did the behavior model learn, and does it carry over to programs it has never seen?
+  \item[RQ3] Once an attack is detected, how quickly and completely does the system respond and recover?
+  \item[RQ4] Do the security mechanisms hold against someone who controls the PC?
+  \item[RQ5] What happens end to end, with the real agent watching a real folder?
+\end{description}
+
+\subsection{Data}
+
+\begin{table}[t]
+\caption{Datasets. Training counts exclude the validation part used for early stopping.}
+\label{tab:data}
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Dataset (model) & Inputs & Classes & Train & Test \\
+\midrule
+RanSAP~\cite{ransap} (behavior) & $30\times4$ & 2 & 13,425 & 1,705 \\
+EMBER2024~\cite{ember2024} (static) & 2,568 & 3 & 418,140 & 270,537 \\
+CIC-IDS2017~\cite{cicids,liu2022} (network) & 83 & 8 & 1,508,578 & 313,200 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:data} lists the data. All splits follow time, but only EMBER2024 allows the strict form that Pendlebury \emph{et al.}~\cite{tesseract} ask for, in which all training data precedes all test data: training on the first 52~weeks and testing on the last~12. From its Windows executables we train on all ransomware and 10\% of the other files, and test on 25\% of the test files. For CIC-IDS2017 we hold out the latest 15\% of every class, because each attack was recorded on a single day. We use the version corrected by Liu \emph{et al.}~\cite{liu2022}, since the original has known labeling and flow-construction errors~\cite{engelen}, and drop the flows they label as merely attempted. RanSAP contains 1,495~recordings of seven ransomware families (Cerber, Darkside, GandCrab, Ryuk, Sodinokibi, TeslaCrypt, WannaCry) and five benign programs (AESCrypt, Excel, Firefox, SDelete, Zip). For each program variant and machine configuration, the newest recording is the test set and the one before it the validation set. No recording is split between sets.
+
+\subsection{Metrics and Statistics}
+
+Classes are imbalanced, so our headline is the macro-averaged F1: the harmonic mean of precision and recall, computed per class and averaged with equal weight for every class. Accuracy is reported only beside it. The false-positive rate (FPR) is the share of benign samples given any other class, or, where we state a threshold, a score above it. The area under the ROC curve (AUC) uses the score $s$ on which the control unit acts. Consecutive windows of one recording are not independent. The 95\% confidence intervals for the behavior model therefore come from 2,000 bootstrap samples (random draws with replacement) of \emph{whole recordings}; those for the other two resample test rows. Recordings of one program on one machine may still resemble each other, so even these intervals are on the narrow side. Networks and trees are trained with five seeds where a spread is given, or three where stated.
+
+\subsection{System Experiments (RQ3, RQ4)}
+
+The server, the vault, and the agent's protocol run over real TLS connections with a throwaway certificate authority. Each run uses a new PC identity with its own certificate, so the rate limit stays at its normal value. A test client takes the agent's place. It uploads the original files, waits until those versions are older than the evidence window, encrypts the files with our simulator, uploads the encrypted output as the real agent would, and reports a write pattern recorded from a real Sodinokibi infection in RanSAP. It then collects commands, verifies every signature and nonce, and executes restore and delete commands inside its sandbox folder. Terminate and quarantine commands are verified and acknowledged but have no real target. Time is measured from the report of the attack, which follows a random pause, so that it meets the server's 500\,ms polling cycle at any point. The encryption rule is switched on, as by default, so from five files up it is the rule that starts the response, and below that the behavior model. Only for the experiment on late detection we switch it off, because it would detect the attack at the fifth file. These runs measure response and recovery \emph{given} a detection. They say nothing about detection quality.
+
+\subsection{Live Experiment (RQ5)}
+
+Here nothing is replaced. The compiled agent watches a folder on an NTFS disk while a separate process works in it, and the server judges what the agent sends under the default settings. The simulated attack encrypts text documents one after another, overwriting each with random bytes and renaming it. We vary the file size (4\,KB to 1\,MB), the pace (about eight files per second, or as fast as the disk allows), the length (200 files, or 900 files in two minutes), the order of steps (writing an encrypted copy and then deleting the original), and the kind of file (Word documents, which are ZIP packages and look random even before the attack). If another program has a file open, the simulator retries, as real ransomware would. The harmless workloads are ordinary: editing a document, unpacking an archive, copying photographs (random bytes behind a JPEG header), producing build output, writing 200~new text documents at the attack's own pace with 250\,KB each, saving text or Word documents through a temporary file as office programs do, and compressing 200~documents.
+
+Every workload ran three times in each of two rounds. \emph{Round~1} measured the system as we had first built it, with the learned models only. Its failures led to the encryption rule and to the corrections of Section~\ref{sec:faults}. \emph{Round~2} measured the corrected system. Some workloads were added for round~2; we then ran them on the first version as well, so every row of the comparison has both. The rule was therefore designed by us, with this simulator's behavior in view, so round~2 shows that the failures were repaired, not how the rule would fare against an attacker who knows it.
+
+In both rounds the agent ran in its dry-run mode, in which it verifies and acknowledges commands but does not execute them, so a wrong decision could harm nothing on the test PC. A separate run let the agent carry out restore commands for real: the server was in manual mode, two attacks damaged 200~files each, an operator requested the rollback, and we compared the disk with its earlier state byte by byte. Network capture was off in all live runs.
+
+\subsection{Environment and Safety}
+
+All runs used one computer (AMD Ryzen~7 260, 16\,GB of memory, Windows~11). Agent and management server were separate processes on it, so the timings contain encryption and protocol overhead but no network delay. Timed and live runs were made while no other heavy program ran; one series of live runs that overlapped with a computer game was discarded and repeated. \textbf{No malware was used at any point.} The simulator only runs when an environment variable permits it and refuses to touch any path outside its own sandbox folder.

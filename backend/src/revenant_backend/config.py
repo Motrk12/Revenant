@@ -28,7 +28,7 @@ class Settings(BaseSettings):
     artifacts_dir: Path = REPO_ROOT / "ml" / "artifacts"
 
     # Built operator dashboard. When present, the backend serves it at "/" so the console opens by
-    # typing the laptop's IP in a browser (http://<laptop-ip>:8000/). Missing in dev, where the Vite
+    # typing the server's IP in a browser (http://<server-ip>:8000/). Missing in dev, where the Vite
     # dev server serves it and proxies the API.
     dashboard_dist: Path = REPO_ROOT / "dashboard" / "dist"
 
@@ -39,12 +39,12 @@ class Settings(BaseSettings):
     tls_cert_path: Path = DEFAULT_CERTS / "backend" / "backend.crt"
     tls_key_path: Path = DEFAULT_CERTS / "backend" / "backend.key"
     ca_cert_path: Path = DEFAULT_CERTS / "ca" / "ca.crt"
-    # The CA private key. Present only on the laptop; it is what lets enrollment sign an endpoint's
+    # The CA private key. Present only on the server; it is what lets enrollment sign an endpoint's
     # certificate. Never deployed anywhere else.
     ca_key_path: Path = DEFAULT_CERTS / "ca" / "ca.key"
 
     # Ports the enrolled agent dials back on (the mutual-TLS API and the vault). Fixed by the
-    # launcher and gen-certs; enrollment puts them in the agent's config with the laptop's address.
+    # launcher and gen-certs; enrollment puts them in the agent's config with the server's address.
     agent_api_port: int = 8443
     vault_port: int = 8100
     # The console's port, told to agents that rediscover the server (for their "open console" link).
@@ -62,6 +62,11 @@ class Settings(BaseSettings):
     # window are clean.
     evidence_window_seconds: float = 35.0
 
+    # The encryption rule (services/encryption_rule.py): respond once this many backed-up files on
+    # one endpoint turned from ordinary to random-looking content within the window. 0: off.
+    turned_files_to_respond: int = 5
+    turned_files_window_seconds: float = 30.0
+
     # Guardrails. Critical Windows processes are never auto-terminated (quarantined instead).
     # A rate limit caps how many commands one endpoint can be issued within a rolling window, so a
     # storm of detections cannot issue thousands of commands.
@@ -76,6 +81,34 @@ class Settings(BaseSettings):
             "lsass.exe",
             "svchost.exe",
             "explorer.exe",
+        }
+    )
+    # Programs that run other programs' code. A process running one of them is stopped, but its
+    # program file is never quarantined: a script such as the ransomware simulator runs as
+    # python.exe, and moving the interpreter aside breaks every Python program on the PC, the
+    # management server too when it shares the machine (which happened on 18 December 2026). Keep
+    # in step with ProcessIdentity.ScriptHosts in the agent, which refuses the same files.
+    script_hosts: frozenset[str] = frozenset(
+        {
+            "python.exe",
+            "pythonw.exe",
+            "py.exe",
+            "pyw.exe",
+            "node.exe",
+            "powershell.exe",
+            "pwsh.exe",
+            "cmd.exe",
+            "wscript.exe",
+            "cscript.exe",
+            "mshta.exe",
+            "java.exe",
+            "javaw.exe",
+            "dotnet.exe",
+            "ruby.exe",
+            "perl.exe",
+            "php.exe",
+            "bash.exe",
+            "wsl.exe",
         }
     )
     rate_limit_max_commands: int = 25
@@ -99,7 +132,7 @@ class Settings(BaseSettings):
 
     # Incident assistant (optional, off by default). Explains an incident in plain English for a
     # non-technical reader. It runs on Google Gemini through Vertex AI (the owner's choice, replacing
-    # local Ollama), so incident metadata leaves the laptop; file contents and secrets never do.
+    # local Ollama), so incident metadata leaves the server; file contents and secrets never do.
     # The assistant can only ever produce text: it has no tools, and its output never gates a
     # decision. See services/assistant.py for the rules that are not optional.
     llm_enabled: bool = False

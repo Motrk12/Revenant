@@ -22,6 +22,14 @@ public sealed class BackendClient : IDisposable
     // connect timeout on every call; long enough for a large batch on a slow link.
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(15);
 
+    // The server holds a long-poll open for up to 25 s (command_poll_seconds); allow for that plus a
+    // slow link before calling the server unreachable.
+    private static readonly TimeSpan LongPollTimeout = TimeSpan.FromSeconds(40);
+
+    // The batch loop and the command loop share this client, so its health fields change from two
+    // tasks at once.
+    private readonly object _state = new();
+
     private readonly HttpClientHandler _handler;
     private readonly ILogger<BackendClient> _logger;
     private HttpClient _http;
@@ -66,7 +74,7 @@ public sealed class BackendClient : IDisposable
     /// <summary>
     /// The management server is whoever holds a certificate our CA issued <i>for a server</i>: it
     /// must chain to the pinned CA, carry the serverAuth usage and the backend's name. The address
-    /// is deliberately not checked, because the laptop's address changes; the usage check is what
+    /// is deliberately not checked, because the management server's address changes; the usage check is what
     /// stops another agent's certificate (same CA, clientAuth only) from posing as the server.
     /// </summary>
     public static bool IsTrustedServer(X509Certificate2 cert, X509Certificate2 ca)
@@ -145,16 +153,22 @@ public sealed class BackendClient : IDisposable
         }
     }
 
-    public async Task<IReadOnlyList<AgentCommand>> GetCommandsAsync(CancellationToken ct)
+    /// <summary>
+    /// The server's pending commands for this agent, or null when the check failed (unreachable or
+    /// refused), so a caller looping on it knows to back off. With <paramref name="wait"/> the server
+    /// holds the request open until a command is issued (up to its long-poll limit), so commands are
+    /// collected the moment they exist rather than on the next cycle.
+    /// </summary>
+    public async Task<IReadOnlyList<AgentCommand>?> GetCommandsAsync(bool wait, CancellationToken ct)
     {
         try
         {
-            using var timeout = Deadline(ct);
-            var resp = await _http.GetAsync("/api/v1/commands", timeout.Token);
+            using var timeout = Deadline(ct, wait ? LongPollTimeout : RequestTimeout);
+            var resp = await _http.GetAsync(wait ? "/api/v1/commands?wait=true" : "/api/v1/commands", timeout.Token);
             if (!resp.IsSuccessStatusCode)
             {
                 Answered($"the server refused the command check ({(int)resp.StatusCode} {resp.ReasonPhrase})");
-                return [];
+                return null;
             }
 
             Answered(null);
@@ -163,7 +177,7 @@ public sealed class BackendClient : IDisposable
         }
         catch (Exception ex) when (Unreachable(ex, ct) || ex is JsonException)
         {
-            return [];
+            return null;
         }
     }
 
@@ -186,29 +200,32 @@ public sealed class BackendClient : IDisposable
         _handler.Dispose();
     }
 
-    private static CancellationTokenSource Deadline(CancellationToken ct)
+    private static CancellationTokenSource Deadline(CancellationToken ct, TimeSpan? limit = null)
     {
         var source = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        source.CancelAfter(RequestTimeout);
+        source.CancelAfter(limit ?? RequestTimeout);
         return source;
     }
 
     /// <summary>The server answered (an HTTP error still means it is there).</summary>
     private void Answered(string? error)
     {
-        if (UnreachableInARow > 0)
+        lock (_state)
         {
-            _logger.LogInformation("reconnected to the server at {Url}", BaseUrl);
-        }
+            if (UnreachableInARow > 0)
+            {
+                _logger.LogInformation("reconnected to the server at {Url}", BaseUrl);
+            }
 
-        LastContact = DateTimeOffset.UtcNow;
-        UnreachableInARow = 0;
-        if (error is not null && error != LastError)
-        {
-            _logger.LogWarning("{Error}", error);
-        }
+            LastContact = DateTimeOffset.UtcNow;
+            UnreachableInARow = 0;
+            if (error is not null && error != LastError)
+            {
+                _logger.LogWarning("{Error}", error);
+            }
 
-        LastError = error;
+            LastError = error;
+        }
     }
 
     /// <summary>Records a failure to reach the server; false for an exception that is not one (it propagates).</summary>
@@ -224,14 +241,17 @@ public sealed class BackendClient : IDisposable
             return false;
         }
 
-        LastError = ex is OperationCanceledException
-            ? $"the server at {BaseUrl} did not answer within {RequestTimeout.TotalSeconds:0} s"
-            : $"cannot reach the server at {BaseUrl}: {Innermost(ex).Message}";
-        UnreachableInARow++;
-        // One line when the server is lost, then one a minute, instead of a stack trace every 5 s.
-        if (UnreachableInARow == 1 || UnreachableInARow % 12 == 0)
+        lock (_state)
         {
-            _logger.LogWarning("{Error}; reports are kept on disk and sent once it is back", LastError);
+            LastError = ex is OperationCanceledException
+                ? $"the server at {BaseUrl} did not answer in time"
+                : $"cannot reach the server at {BaseUrl}: {Innermost(ex).Message}";
+            UnreachableInARow++;
+            // One line when the server is lost, then one a minute, instead of a stack trace every 5 s.
+            if (UnreachableInARow == 1 || UnreachableInARow % 12 == 0)
+            {
+                _logger.LogWarning("{Error}; reports are kept on disk and sent once it is back", LastError);
+            }
         }
 
         return true;

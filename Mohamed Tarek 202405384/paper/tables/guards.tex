@@ -1,0 +1,17 @@
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.60\columnwidth}l@{}}
+\toprule
+Goal & Attempt & Outcome \\
+\midrule
+G1 & List, read, or delete stored versions with the agent's token & refused \\
+G1 & Store bytes under a false hash & refused \\
+G1 & Store a version under another PC's number & \textbf{accepted} \\
+G2 & Contact the agent API without a certificate, or with one from another authority of the same name & refused \\
+G2 & Change one field of a genuine command, or sign it with another key & agent refuses \\
+G2 & Deliver a command twice, to another PC, 20 minutes early or late, or without a nonce & agent refuses \\
+G4 & Edit or remove one audit entry & chain breaks \\
+G4 & Remove the last five audit entries & \textbf{not noticed} \\
+G5 & Report \texttt{lsass.exe} as the attacker & not stopped \\
+G5 & Provoke 80 stop and quarantine orders at once & 25 issued \\
+G5 & Second attack right after a 32-file recovery & stopped \\
+\bottomrule
+\end{tabular}

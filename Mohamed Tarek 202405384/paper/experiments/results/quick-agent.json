@@ -1,0 +1,153 @@
+[
+ {
+  "start": 1797528176.704075,
+  "end": 1797528240.2069724,
+  "workload": "simulator, paced",
+  "file_size": 250000,
+  "duration_s": 25.00189518928528,
+  "operations_blocked_by_agent": 0,
+  "samples": 10,
+  "max_score": 0.8613102436065674,
+  "samples_at_050": 5,
+  "samples_at_085": 3,
+  "respond_after_s": 30.515321254730225,
+  "respond_after_end_s": 5.7592246532440186,
+  "max_score_during": 0.2361099123954773,
+  "scores": [
+   [
+    5.5,
+    0.2138
+   ],
+   [
+    10.5,
+    0.1656
+   ],
+   [
+    15.5,
+    0.1866
+   ],
+   [
+    20.5,
+    0.2361
+   ],
+   [
+    25.5,
+    0.2975
+   ],
+   [
+    30.5,
+    0.8613
+   ],
+   [
+    36.0,
+    0.8426
+   ],
+   [
+    40.5,
+    0.8496
+   ],
+   [
+    45.5,
+    0.8568
+   ],
+   [
+    50.7,
+    0.851
+   ]
+  ],
+  "terminate_after_s": 37.86081123352051,
+  "files": 200,
+  "files_lost_before_terminate": 200,
+  "commands": {
+   "quarantine": 1,
+   "restore": 200,
+   "terminate": 1
+  },
+  "deletes_without_restore": 0,
+  "files_turned_random": 200,
+  "rule3_after_s": 0.7897584438323975,
+  "rule5_after_s": 0.7897584438323975,
+  "rule10_after_s": 1.8350026607513428,
+  "rule3_files_lost": 7,
+  "rule5_files_lost": 7,
+  "rule10_files_lost": 15,
+  "writer_pid": 11812,
+  "named": "pid:20636",
+  "named_image": "claude.exe",
+  "named_the_writer": false
+ },
+ {
+  "start": 1797528290.3064926,
+  "end": 1797528353.4932833,
+  "workload": "write 200 text documents, paced",
+  "file_size": null,
+  "duration_s": 24.734240531921387,
+  "operations_blocked_by_agent": null,
+  "samples": 9,
+  "max_score": 0.9626945964992046,
+  "samples_at_050": 7,
+  "samples_at_085": 3,
+  "respond_after_s": 7.5206804275512695,
+  "respond_after_end_s": -17.213560104370117,
+  "max_score_during": 0.9626945964992046,
+  "scores": [
+   [
+    7.5,
+    0.9488
+   ],
+   [
+    12.3,
+    0.9627
+   ],
+   [
+    17.6,
+    0.9054
+   ],
+   [
+    22.4,
+    0.733
+   ],
+   [
+    27.2,
+    0.0454
+   ],
+   [
+    32.2,
+    0.1419
+   ],
+   [
+    37.2,
+    0.5287
+   ],
+   [
+    42.3,
+    0.7432
+   ],
+   [
+    47.2,
+    0.819
+   ]
+  ],
+  "terminate_after_s": 11.627959489822388,
+  "files": null,
+  "files_lost_before_terminate": null,
+  "commands": {
+   "delete": 23,
+   "quarantine": 1,
+   "restore": 61,
+   "terminate": 1
+  },
+  "deletes_without_restore": 0,
+  "files_turned_random": 0,
+  "rule3_after_s": null,
+  "rule5_after_s": null,
+  "rule10_after_s": null,
+  "rule3_files_lost": null,
+  "rule5_files_lost": null,
+  "rule10_files_lost": null,
+  "writer_pid": 22364,
+  "named": "pid:18076",
+  "named_image": "python.exe",
+  "named_the_writer": false
+ }
+]

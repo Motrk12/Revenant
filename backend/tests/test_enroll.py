@@ -103,7 +103,7 @@ def enrolling(app, settings, tmp_path):
     return app
 
 
-def _laptop(app):
+def _server(app):
     return TestClient(app, client=("127.0.0.1", 5000))
 
 
@@ -117,8 +117,8 @@ def _admin(client):
 
 
 def test_admin_creates_a_code_and_an_endpoint_enrolls(enrolling, session):
-    laptop = _admin(_laptop(enrolling))
-    made = laptop.post("/api/v1/enroll/codes", json={"name": "agent-pc02", "label": "lab PC"})
+    server = _admin(_server(enrolling))
+    made = server.post("/api/v1/enroll/codes", json={"name": "agent-pc02", "label": "lab PC"})
     assert made.status_code == 201
     code = made.json()["code"]
     assert made.json()["command"].startswith(".\\Revenant.Agent.exe --enroll ")
@@ -142,8 +142,32 @@ def test_admin_creates_a_code_and_an_endpoint_enrolls(enrolling, session):
     assert session.scalar(select(Endpoint).where(Endpoint.client_cn == "agent-pc02")) is not None
 
 
+def test_an_agent_is_told_to_reach_a_tls_vault_over_https(enrolling, settings):
+    # The launcher serves the vault over TLS whenever the agent API is on, and the backend dials it
+    # at https://127.0.0.1:8100; the enrolled agent must use HTTPS too, at the server's address.
+    settings.vault_url = "https://127.0.0.1:8100"
+    server = _admin(_server(enrolling))
+    made = server.post("/api/v1/enroll/codes", json={"name": "agent-pc03", "label": ""})
+    code = made.json()["code"]
+
+    agent = TestClient(enrolling, client=("192.168.1.127", 5000), base_url="http://192.168.1.128:8000")
+    body = agent.post("/api/v1/enroll", json={"code": code, "csr": _make_csr()}).json()
+
+    assert body["vault_url"] == "https://192.168.1.128:8100"
+
+
+def test_the_backend_checks_a_tls_vault_against_its_own_ca(tmp_path):
+    from revenant_backend.vault_client import tls_verify
+
+    ca_file = tmp_path / "ca.crt"
+    ca_file.write_text("pem")
+    assert tls_verify("https://127.0.0.1:8100", ca_file) == str(ca_file)
+    assert tls_verify("https://127.0.0.1:8100", tmp_path / "missing.crt") is True  # system store
+    assert tls_verify("http://127.0.0.1:8100", ca_file) is True  # plain loopback: nothing to verify
+
+
 def test_a_code_is_one_time_and_wrong_codes_are_refused(enrolling):
-    code = _admin(_laptop(enrolling)).post("/api/v1/enroll/codes", json={}).json()["code"]
+    code = _admin(_server(enrolling)).post("/api/v1/enroll/codes", json={}).json()["code"]
     first = _remote(enrolling).post("/api/v1/enroll", json={"code": code, "csr": _make_csr()})
     assert first.status_code == 200
     again = _remote(enrolling).post("/api/v1/enroll", json={"code": code, "csr": _make_csr()})
@@ -153,7 +177,7 @@ def test_a_code_is_one_time_and_wrong_codes_are_refused(enrolling):
 
 
 def test_a_code_typed_in_capitals_or_with_spaces_still_works_once(enrolling):
-    code = _admin(_laptop(enrolling)).post("/api/v1/enroll/codes", json={}).json()["code"]
+    code = _admin(_server(enrolling)).post("/api/v1/enroll/codes", json={}).json()["code"]
     assert code == code.lower()  # the console shows lowercase
     typed = " " + code.upper().replace("-", " ") + " "  # e.g. " A1B2 C3D4 E5F6 "
     assert _remote(enrolling).post("/api/v1/enroll", json={"code": typed, "csr": _make_csr()}).status_code == 200
@@ -161,17 +185,17 @@ def test_a_code_typed_in_capitals_or_with_spaces_still_works_once(enrolling):
     assert again.status_code == 401  # still one-time, however it is spelled
 
 
-def test_codes_are_managed_only_from_the_laptop(enrolling):
+def test_codes_are_managed_only_from_the_server(enrolling):
     assert _admin(_remote(enrolling)).post("/api/v1/enroll/codes", json={}).status_code == 403
-    assert _laptop(enrolling).post("/api/v1/enroll/codes", json={}).status_code == 401  # signed out
+    assert _server(enrolling).post("/api/v1/enroll/codes", json={}).status_code == 401  # signed out
     # an admin anywhere may still *see* the codes
     assert _admin(_remote(enrolling)).get("/api/v1/enroll/codes").status_code == 200
 
 
 def test_enroll_works_on_an_address_the_backend_cert_does_not_list(enrolling):
-    # The laptop's address changes; agents authenticate it by CA and server usage, not address, so
+    # The server's address changes; agents authenticate it by CA and server usage, not address, so
     # an address missing from the certificate is no reason to warn or refuse.
-    code = _admin(_laptop(enrolling)).post("/api/v1/enroll/codes", json={}).json()["code"]
+    code = _admin(_server(enrolling)).post("/api/v1/enroll/codes", json={}).json()["code"]
     other = TestClient(enrolling, client=("10.0.0.9", 5000), base_url="http://10.0.0.9")
     body = other.post("/api/v1/enroll", json={"code": code, "csr": _make_csr()}).json()
     assert body["warning"] is None

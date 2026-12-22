@@ -15,6 +15,9 @@ public sealed record SuspectProcess(int Pid, string Image, string? Path, DateTim
 /// </summary>
 public sealed class WriteAttribution(TimeSpan window, int selfPid)
 {
+    /// <summary>How far the heaviest writer must be ahead of the next to be named.</summary>
+    private const double ClearLead = 1.5;
+
     private readonly List<(DateTimeOffset At, Dictionary<int, ProcessWriteSample> ByPid)> _snapshots = [];
 
     public void Add(DateTimeOffset at, IEnumerable<ProcessWriteSample> samples)
@@ -36,20 +39,45 @@ public sealed class WriteAttribution(TimeSpan window, int selfPid)
         }
     }
 
-    /// <summary>The heaviest writer between the window's start and the latest snapshot, or null.</summary>
-    public SuspectProcess? Suspect()
+    /// <summary>
+    /// The heaviest writer between <paramref name="since"/> (the window's start by default) and the
+    /// latest snapshot, or null. Counting from the moment the files began to change leaves out what
+    /// other programs wrote before. A process that wrote less than half of
+    /// <paramref name="bytesInFolders"/>, the bytes that landed in the protected folders, cannot be the
+    /// one that wrote them: the real writer has then already exited, and nobody is named rather than
+    /// the wrong program. The same holds while two programs are about equally likely; the next cycle
+    /// has more evidence. A process that has exited since is still a candidate, with what it was last
+    /// seen to have written: leaving it out would put the blame on whoever is still running.
+    ///
+    /// Programs that write all the time, such as a browser or an editor, are told apart by their usual
+    /// rate: what counts first is how much a process wrote beyond it. Only when that points at nobody
+    /// is the total used, because an attacker may have been encrypting other folders at the same pace
+    /// before it reached the protected ones.
+    /// </summary>
+    public SuspectProcess? Suspect(DateTimeOffset? since = null, long bytesInFolders = 0)
     {
         if (_snapshots.Count < 2)
         {
             return null;
         }
 
-        var baseline = _snapshots[0].ByPid;
-        var latest = _snapshots[^1].ByPid;
-        ProcessWriteSample? best = null;
-        ulong bestDelta = 0;
-        foreach (var (pid, now) in latest)
+        var start = since is { } from ? _snapshots.FindLastIndex(s => s.At <= from) : 0;
+        start = Math.Clamp(start, 0, _snapshots.Count - 2);
+        var (baselineAt, baseline) = _snapshots[start];
+        var latestAt = _snapshots[^1].At;
+        var (oldestAt, oldest) = _snapshots[0];
+        var history = (baselineAt - oldestAt).TotalSeconds;
+        var elapsed = (latestAt - baselineAt).TotalSeconds;
+        List<(ProcessWriteSample Process, ulong Total, ulong Unusual)> writers = [];
+        Dictionary<(int, DateTimeOffset?, string), ProcessWriteSample> lastSeen = [];
+        foreach (var s in _snapshots.Skip(start + 1).SelectMany(s => s.ByPid.Values))
         {
+            lastSeen[(s.Pid, s.StartedAt, s.Image)] = s;
+        }
+
+        foreach (var now in lastSeen.Values)
+        {
+            var pid = now.Pid;
             if (pid == selfPid || pid <= 4)
             {
                 continue; // the agent itself; System Idle / System
@@ -63,15 +91,35 @@ public sealed class WriteAttribution(TimeSpan window, int selfPid)
                 continue;
             }
 
-            var delta = now.WriteBytes - before;
-            if (delta > bestDelta)
+            var total = now.WriteBytes - before;
+            var usual = 0.0;
+            if (history > 0 && then is not null && before > 0 && oldest.TryGetValue(pid, out var first)
+                && SameProcess(first, now) && then.WriteBytes > first.WriteBytes)
             {
-                bestDelta = delta;
-                best = now;
+                usual = (then.WriteBytes - first.WriteBytes) / history * elapsed;
             }
+
+            writers.Add((now, total, usual >= total ? 0 : total - (ulong)usual));
         }
 
-        return best is null ? null : new SuspectProcess(best.Pid, best.Image, best.Path, best.StartedAt, bestDelta);
+        var enough = (ulong)Math.Max(1, bytesInFolders / 2);
+        return Leader(writers, w => w.Unusual, enough) ?? Leader(writers, w => w.Total, enough);
+    }
+
+    /// <summary>The process that leads by <paramref name="amount"/>, if it wrote enough and is clearly
+    /// ahead of the next one.</summary>
+    private static SuspectProcess? Leader(
+        List<(ProcessWriteSample Process, ulong Total, ulong Unusual)> writers,
+        Func<(ProcessWriteSample Process, ulong Total, ulong Unusual), ulong> amount, ulong enough)
+    {
+        var ranked = writers.Where(w => amount(w) >= enough).OrderByDescending(amount).Take(2).ToList();
+        if (ranked.Count == 0 || (ranked.Count == 2 && amount(ranked[0]) < ClearLead * amount(ranked[1])))
+        {
+            return null;
+        }
+
+        var (p, total, _) = ranked[0];
+        return new SuspectProcess(p.Pid, p.Image, p.Path, p.StartedAt, total);
     }
 
     private static bool SameProcess(ProcessWriteSample a, ProcessWriteSample b) =>

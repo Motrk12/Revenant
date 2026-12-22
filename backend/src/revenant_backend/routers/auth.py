@@ -2,7 +2,7 @@
 
 The network admin signs in with the operator token and sees everything. An endpoint account signs
 in with its username and password and sees one endpoint. Accounts are created and removed by the
-admin, and only from the laptop itself (security/operator_auth.py).
+admin, and only from the management server itself (security/operator_auth.py).
 """
 
 import math

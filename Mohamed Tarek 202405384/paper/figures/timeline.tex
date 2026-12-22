@@ -1,0 +1,30 @@
+% Why the evidence window is a deadline: detection in time (top) and too late (bottom).
+\begin{tikzpicture}[x=1mm, y=1mm, font=\scriptsize,
+  axis/.style={-{Stealth[length=1.6mm]}, line width=0.5pt, black!65},
+  win/.style={fill=cGRU!13, draw=cGRU!60, line width=0.4pt},
+  tag/.style={inner sep=1pt, align=center}]
+  \newcommand{\hit}[2]{\draw[cTree, line width=0.8pt] (#1-0.9,#2-0.9) -- (#1+0.9,#2+0.9) (#1-0.9,#2+0.9) -- (#1+0.9,#2-0.9);}
+  % in time
+  \fill[win] (24,-3) rectangle (62,3); \draw[win, fill=none] (24,-3) rectangle (62,3);
+  \draw[axis] (0,0) -- (86,0);
+  \fill[cGRU] (8,0) circle (1.1);
+  \foreach \x in {33,38,43,48,53,58} {\hit{\x}{0}}
+  \draw[line width=0.6pt] (33,-4.2) -- (33,-1.6) (62,-4.2) -- (62,3);
+  \node[tag, below, text height=1.5ex, text depth=0.3ex] at (33,-4) {$a$}; \node[tag, below, text height=1.5ex, text depth=0.3ex] at (62,-4) {$d$}; \node[tag, below, text height=1.5ex, text depth=0.3ex] at (24,-4) {$d-W$};
+  \node[tag, above] at (43,3) {evidence window, $W=35$\,s};
+  \node[tag, above] at (8,1.6) {clean version};
+  \node[tag, anchor=south west] at (-1,8) {\textbf{Detected in time} ($d\le a+W$): every attacked file is restored};
+  % too late
+  \begin{scope}[yshift=-25mm]
+    \fill[win] (42,-3) rectangle (80,3); \draw[win, fill=none] (42,-3) rectangle (80,3);
+    \draw[axis] (0,0) -- (86,0);
+    \fill[cGRU] (8,0) circle (1.1);
+    \foreach \x in {19,25,31,37,46,52,58,64,70,76} {\hit{\x}{0}}
+    \draw[line width=0.6pt] (19,-4.2) -- (19,-1.6) (80,-4.2) -- (80,3);
+    \node[tag, below, text height=1.5ex, text depth=0.3ex] at (19,-4) {$a$}; \node[tag, below, text height=1.5ex, text depth=0.3ex] at (80,-4) {$d$}; \node[tag, below, text height=1.5ex, text depth=0.3ex] at (42,-4) {$d-W$};
+    \draw[decorate, decoration={brace, amplitude=1.2mm}, line width=0.5pt] (18,2) -- (38.5,2);
+    \node[tag, above] at (28.2,3.6) {missed};
+    \node[tag, above] at (61,3) {evidence window};
+    \node[tag, anchor=south west] at (-1,8) {\textbf{Detected too late} ($d>a+W$): the first files stay encrypted};
+  \end{scope}
+\end{tikzpicture}

@@ -1,0 +1,412 @@
+[
+ {
+  "start": 1797560464.6578627,
+  "end": 1797560535.654045,
+  "workload": "simulator, paced",
+  "file_size": 1000000,
+  "duration_s": 24.674914836883545,
+  "operations_blocked_by_agent": 0,
+  "samples": 7,
+  "max_score": 0.8902056142687798,
+  "rule_respond_after_s": null,
+  "model_respond_after_s": 31.774380683898926,
+  "files_lost_before_respond": 200,
+  "original_files": 200,
+  "backed_up_files": 200,
+  "samples_at_050": 3,
+  "samples_at_085": 2,
+  "respond_after_s": 31.774380683898926,
+  "respond_after_end_s": 7.2147533893585205,
+  "max_score_during": 0.591380774974823,
+  "scores": [
+   [
+    6.8,
+    0.5914
+   ],
+   [
+    11.8,
+    0.4187
+   ],
+   [
+    16.8,
+    0.3518
+   ],
+   [
+    21.8,
+    0.3424
+   ],
+   [
+    26.8,
+    0.3596
+   ],
+   [
+    31.8,
+    0.8593
+   ],
+   [
+    49.7,
+    0.8902
+   ]
+  ],
+  "terminate_after_s": null,
+  "files": 200,
+  "files_lost_before_terminate": null,
+  "commands": {
+   "quarantine": 1,
+   "restore": 200,
+   "terminate": 1
+  },
+  "originals_deleted": 0,
+  "copies_deleted_whose_original_was_not_restored": 0,
+  "restores_of_files_that_existed": 200,
+  "restores_to_the_version_before_the_run": 200,
+  "no_clean_version": 0,
+  "writer_pid": 1796,
+  "named": "pid:24148",
+  "named_image": "claude.exe",
+  "named_the_writer": false,
+  "named_the_test_server": false
+ },
+ {
+  "start": 1797560586.350038,
+  "end": 1797560649.5547478,
+  "workload": "simulator, copy and delete, paced",
+  "file_size": 40000,
+  "duration_s": 24.808540105819702,
+  "operations_blocked_by_agent": 0,
+  "samples": 8,
+  "max_score": 0.6783169209957123,
+  "rule_respond_after_s": null,
+  "model_respond_after_s": null,
+  "files_lost_before_respond": null,
+  "original_files": 200,
+  "backed_up_files": 200,
+  "samples_at_050": 4,
+  "samples_at_085": 0,
+  "respond_after_s": null,
+  "respond_after_end_s": null,
+  "max_score_during": 0.05436360836029053,
+  "scores": [
+   [
+    10.0,
+    0.0516
+   ],
+   [
+    15.0,
+    0.0444
+   ],
+   [
+    20.0,
+    0.0544
+   ],
+   [
+    25.0,
+    0.079
+   ],
+   [
+    29.9,
+    0.5158
+   ],
+   [
+    34.9,
+    0.6166
+   ],
+   [
+    40.0,
+    0.6615
+   ],
+   [
+    44.9,
+    0.6783
+   ]
+  ],
+  "terminate_after_s": null,
+  "files": 200,
+  "files_lost_before_terminate": null,
+  "commands": {},
+  "originals_deleted": 0,
+  "copies_deleted_whose_original_was_not_restored": 0,
+  "restores_of_files_that_existed": 0,
+  "restores_to_the_version_before_the_run": 0,
+  "no_clean_version": 0,
+  "writer_pid": 24304,
+  "named": null,
+  "named_image": null,
+  "named_the_writer": null,
+  "named_the_test_server": null
+ },
+ {
+  "start": 1797560699.9038966,
+  "end": 1797560847.986975,
+  "workload": "simulator, paced, two minutes",
+  "file_size": 40000,
+  "duration_s": 109.57442808151245,
+  "operations_blocked_by_agent": 0,
+  "samples": 25,
+  "max_score": 0.6694852411746979,
+  "rule_respond_after_s": null,
+  "model_respond_after_s": null,
+  "files_lost_before_respond": null,
+  "original_files": 900,
+  "backed_up_files": 900,
+  "samples_at_050": 4,
+  "samples_at_085": 0,
+  "respond_after_s": null,
+  "respond_after_end_s": null,
+  "max_score_during": 0.29891639947891235,
+  "scores": [
+   [
+    11.5,
+    0.0475
+   ],
+   [
+    16.5,
+    0.0436
+   ],
+   [
+    23.6,
+    0.0547
+   ],
+   [
+    26.5,
+    0.0828
+   ],
+   [
+    31.5,
+    0.2854
+   ],
+   [
+    36.5,
+    0.2614
+   ],
+   [
+    41.5,
+    0.2662
+   ],
+   [
+    46.5,
+    0.2755
+   ],
+   [
+    53.6,
+    0.281
+   ],
+   [
+    56.5,
+    0.2861
+   ],
+   [
+    61.5,
+    0.2988
+   ],
+   [
+    66.5,
+    0.2989
+   ],
+   [
+    71.5,
+    0.285
+   ],
+   [
+    76.5,
+    0.2854
+   ],
+   [
+    81.5,
+    0.2976
+   ],
+   [
+    86.5,
+    0.2915
+   ],
+   [
+    91.5,
+    0.2978
+   ],
+   [
+    96.5,
+    0.2899
+   ],
+   [
+    101.5,
+    0.2943
+   ],
+   [
+    106.5,
+    0.2815
+   ],
+   [
+    113.6,
+    0.3009
+   ],
+   [
+    116.5,
+    0.5972
+   ],
+   [
+    121.5,
+    0.6345
+   ],
+   [
+    126.5,
+    0.6573
+   ],
+   [
+    131.5,
+    0.6695
+   ]
+  ],
+  "terminate_after_s": null,
+  "files": 900,
+  "files_lost_before_terminate": null,
+  "commands": {},
+  "originals_deleted": 0,
+  "copies_deleted_whose_original_was_not_restored": 0,
+  "restores_of_files_that_existed": 0,
+  "restores_to_the_version_before_the_run": 0,
+  "no_clean_version": 0,
+  "writer_pid": 12244,
+  "named": null,
+  "named_image": null,
+  "named_the_writer": null,
+  "named_the_test_server": null
+ },
+ {
+  "start": 1797560898.1759112,
+  "end": 1797560966.8725235,
+  "workload": "save 60 documents through a temporary file",
+  "file_size": null,
+  "duration_s": 30.27190136909485,
+  "operations_blocked_by_agent": null,
+  "samples": 0,
+  "max_score": null,
+  "rule_respond_after_s": null,
+  "model_respond_after_s": null,
+  "files_lost_before_respond": null,
+  "original_files": 200,
+  "backed_up_files": 200,
+  "samples_at_050": 0,
+  "samples_at_085": 0,
+  "respond_after_s": null,
+  "respond_after_end_s": null,
+  "max_score_during": null,
+  "scores": [],
+  "terminate_after_s": null,
+  "files": null,
+  "files_lost_before_terminate": null,
+  "commands": {},
+  "originals_deleted": 0,
+  "copies_deleted_whose_original_was_not_restored": 0,
+  "restores_of_files_that_existed": 0,
+  "restores_to_the_version_before_the_run": 0,
+  "no_clean_version": 0,
+  "writer_pid": 22064,
+  "named": null,
+  "named_image": null,
+  "named_the_writer": null,
+  "named_the_test_server": null
+ },
+ {
+  "start": 1797561017.339721,
+  "end": 1797561080.2164857,
+  "workload": "simulator, paced, Word documents",
+  "file_size": 40000,
+  "duration_s": 24.46463918685913,
+  "operations_blocked_by_agent": 0,
+  "samples": 8,
+  "max_score": 0.6734733879566193,
+  "rule_respond_after_s": null,
+  "model_respond_after_s": null,
+  "files_lost_before_respond": null,
+  "original_files": 200,
+  "backed_up_files": 200,
+  "samples_at_050": 3,
+  "samples_at_085": 0,
+  "respond_after_s": null,
+  "respond_after_end_s": null,
+  "max_score_during": 0.07027310132980347,
+  "scores": [
+   [
+    9.1,
+    0.0559
+   ],
+   [
+    14.1,
+    0.0432
+   ],
+   [
+    19.1,
+    0.0502
+   ],
+   [
+    24.1,
+    0.0703
+   ],
+   [
+    29.1,
+    0.2823
+   ],
+   [
+    34.1,
+    0.6134
+   ],
+   [
+    39.1,
+    0.6632
+   ],
+   [
+    44.1,
+    0.6735
+   ]
+  ],
+  "terminate_after_s": null,
+  "files": 200,
+  "files_lost_before_terminate": null,
+  "commands": {},
+  "originals_deleted": 0,
+  "copies_deleted_whose_original_was_not_restored": 0,
+  "restores_of_files_that_existed": 0,
+  "restores_to_the_version_before_the_run": 0,
+  "no_clean_version": 0,
+  "writer_pid": 18160,
+  "named": null,
+  "named_image": null,
+  "named_the_writer": null,
+  "named_the_test_server": null
+ },
+ {
+  "start": 1797561131.264872,
+  "end": 1797561200.2926903,
+  "workload": "save 60 Word documents through a temporary file",
+  "file_size": null,
+  "duration_s": 30.5760715007782,
+  "operations_blocked_by_agent": null,
+  "samples": 0,
+  "max_score": null,
+  "rule_respond_after_s": null,
+  "model_respond_after_s": null,
+  "files_lost_before_respond": null,
+  "original_files": 200,
+  "backed_up_files": 200,
+  "samples_at_050": 0,
+  "samples_at_085": 0,
+  "respond_after_s": null,
+  "respond_after_end_s": null,
+  "max_score_during": null,
+  "scores": [],
+  "terminate_after_s": null,
+  "files": null,
+  "files_lost_before_terminate": null,
+  "commands": {},
+  "originals_deleted": 0,
+  "copies_deleted_whose_original_was_not_restored": 0,
+  "restores_of_files_that_existed": 0,
+  "restores_to_the_version_before_the_run": 0,
+  "no_clean_version": 0,
+  "writer_pid": 15700,
+  "named": null,
+  "named_image": null,
+  "named_the_writer": null,
+  "named_the_test_server": null
+ }
+]

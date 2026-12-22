@@ -1,18 +1,25 @@
-"""Process-wide runtime state shared across requests: response mode and the live-update hub.
+"""Runtime state shared across requests: response mode and the live-update hub.
 
-Kept deliberately small in Prompt 3 — the control unit (Prompt 4) drives the mode and publishes
-incident-timeline updates through the same hub the dashboard WebSocket subscribes to.
+The mode is kept in the database, not in this process: the console and the agent API run as separate
+processes, so a switch made in one has to reach the other. It also survives a restart. The hub is
+per process; the dashboard WebSocket subscribes to it.
 """
 
 import asyncio
 import contextlib
 from typing import Any, Literal
 
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from revenant_backend.models import RuntimeSetting
+
 # Three-step escalation ladder. "semi_auto" sits between the other two: everything reversible
 # happens immediately, only irreversible destruction waits for a human. The per-action table
 # lives in services/policy.py, which is the only place that decides what a mode permits.
 Mode = Literal["autonomous", "semi_auto", "manual"]
 MODES: tuple[Mode, ...] = ("autonomous", "semi_auto", "manual")
+MODE_KEY = "mode"
 
 
 class UpdateHub:
@@ -46,3 +53,18 @@ class Runtime:
 
     def set_mode(self, mode: Mode) -> None:
         self.mode = mode
+
+    def load_mode(self, session: Session) -> Mode:
+        """The mode in force now: what the operator last chose, in whichever process.
+
+        Before any choice it is this process's own default. A value nobody recognises becomes
+        ``manual``: it must never authorise an action.
+        """
+        saved = session.scalar(select(RuntimeSetting.value).where(RuntimeSetting.key == MODE_KEY))
+        if saved is not None:
+            self.mode = saved if saved in MODES else "manual"
+        return self.mode
+
+    def save_mode(self, session: Session, mode: Mode) -> None:
+        session.merge(RuntimeSetting(key=MODE_KEY, value=mode))
+        self.set_mode(mode)

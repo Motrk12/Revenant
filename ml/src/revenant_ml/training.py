@@ -114,7 +114,7 @@ def prepare_network(data_root: Path | None = None) -> Prepared:
         y_test=y[test_mask],
         input_shape=[None, X.shape[1]],
         card_extra={
-            "dataset": "CIC-IDS2017 corrected (Engelen et al.)",
+            "dataset": "CIC-IDS2017 corrected (Liu, Engelen et al., 2022)",
             "temporal_split": "latest 15% of each class for test, then 15% for validation",
             "preprocessing": "drop flow-id columns; inf/NaN -> -1.0 (cicids.clean_features)",
             "feature_columns": [c for c in features.columns],

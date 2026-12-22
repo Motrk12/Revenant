@@ -1,6 +1,6 @@
 // Typed client for the Revenant backend REST + WebSocket API.
 // In dev, Vite proxies /api, /ws and /health to the backend (see vite.config.ts). In production the
-// backend serves this dashboard, so relative URLs hit the same origin — open http://<laptop-ip>:8000/.
+// backend serves this dashboard, so relative URLs hit the same origin — open http://<server-ip>:8000/.
 
 export type EndpointStatus =
   | 'healthy'
@@ -156,7 +156,7 @@ export interface SessionInfo {
   endpoint_id: number | null
   hostname: string | null
   auth_required: boolean
-  /** Endpoint accounts can be managed only from the laptop itself. */
+  /** Endpoint accounts can be managed only from the management server itself. */
   from_host: boolean
 }
 

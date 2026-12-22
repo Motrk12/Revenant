@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
@@ -16,8 +17,12 @@ public sealed record ExecutionResult(bool Success, string Detail);
 /// </summary>
 public sealed class CommandExecutor(AgentOptions options, ILogger<CommandExecutor> logger)
 {
-    public ExecutionResult Execute(VerifiedCommand command)
+    /// <param name="command">A command whose signature, target PC, age and nonce have been checked.</param>
+    /// <param name="server">The management server's processes on this PC, which no command may stop
+    /// or move aside; <see cref="ManagementServer.None"/> when the server runs elsewhere.</param>
+    public ExecutionResult Execute(VerifiedCommand command, ManagementServer? server = null)
     {
+        server ??= ManagementServer.None;
         if (options.SandboxMode)
         {
             logger.LogInformation("[sandbox] would {Kind} {Target}", command.Kind, command.Target);
@@ -28,8 +33,8 @@ public sealed class CommandExecutor(AgentOptions options, ILogger<CommandExecuto
         {
             return command.Kind switch
             {
-                "terminate" => Terminate(command.Target, command.Args),
-                "quarantine" => Quarantine(command.Target),
+                "terminate" => Terminate(command.Target, command.Args, server),
+                "quarantine" => Quarantine(command.Target, server),
                 "isolate" => Isolate(),
                 "delete" => Delete(command.Target),
                 "restore" => Restore(command.Target, command.Args),
@@ -44,12 +49,18 @@ public sealed class CommandExecutor(AgentOptions options, ILogger<CommandExecuto
         }
     }
 
-    private ExecutionResult Terminate(string target, JsonElement args)
+    private ExecutionResult Terminate(string target, JsonElement args, ManagementServer server)
     {
         var pid = ParsePid(target);
         if (pid is null)
         {
             return new ExecutionResult(false, "no pid in target");
+        }
+
+        if (server.Owns(pid.Value))
+        {
+            return new ExecutionResult(false,
+                $"refused: pid {pid} is the management server running on this PC, or started it; stopping it would stop the server");
         }
 
         using var process = Process.GetProcessById(pid.Value);
@@ -82,11 +93,22 @@ public sealed class CommandExecutor(AgentOptions options, ILogger<CommandExecuto
         Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
     ];
 
-    private ExecutionResult Quarantine(string path)
+    private ExecutionResult Quarantine(string path, ManagementServer server)
     {
         if (ProcessIdentity.IsUnderAny(path, InstalledSoftware))
         {
             return new ExecutionResult(false, $"refused: {path} is installed software (Windows or Program Files), not moved");
+        }
+
+        if (ProcessIdentity.IsScriptHost(path))
+        {
+            return new ExecutionResult(false,
+                $"refused: {path} is an interpreter other programs run on; stopping the script is enough, and moving it would break them all");
+        }
+
+        if (server.RunsFrom(path))
+        {
+            return new ExecutionResult(false, $"refused: the management server on this PC runs from {path}");
         }
 
         var dir = Path.Combine(AppContext.BaseDirectory, "quarantine");
@@ -98,7 +120,7 @@ public sealed class CommandExecutor(AgentOptions options, ILogger<CommandExecuto
 
     private ExecutionResult Isolate()
     {
-        // Block all traffic, in and out, except to the management laptop: the agent must still reach
+        // Block all traffic, in and out, except to the management server: the agent must still reach
         // the backend for the restore commands and the vault for its backups. Re-isolating replaces
         // the rules rather than stacking copies. Undo: netsh advfirewall firewall delete rule
         // name=RevenantIsolation (needs an elevated prompt, as adding the rules does).
@@ -138,19 +160,22 @@ public sealed class CommandExecutor(AgentOptions options, ILogger<CommandExecuto
         return new ExecutionResult(true, $"deleted {path}");
     }
 
-    private ExecutionResult BlockIp(string ip)
+    private ExecutionResult BlockIp(string target)
     {
-        // Block all traffic to/from a malicious source IP via Windows Firewall.
-        var safe = ip.Replace("\"", string.Empty);
-        var rule = $"name=\"RevenantBlock {safe}\" dir=in action=block remoteip={safe}";
-        var psi = new ProcessStartInfo("netsh", $"advfirewall firewall add rule {rule}")
+        // Only a literal IP address reaches netsh: anything else is refused, never passed through.
+        if (!IPAddress.TryParse(target, out var address))
         {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
-        using var p = Process.Start(psi);
-        p?.WaitForExit();
-        return new ExecutionResult(p?.ExitCode == 0, $"blocked {safe}");
+            return new ExecutionResult(false, $"refused: '{target}' is not an IP address");
+        }
+
+        // Block traffic both ways: inbound stops the attack reaching this PC, outbound stops this PC
+        // answering or calling back to it. Re-blocking the same address replaces its rules.
+        var ip = address.ToString();
+        var name = $"\"RevenantBlock {ip}\"";
+        Netsh($"advfirewall firewall delete rule name={name}");
+        var ok = Netsh($"advfirewall firewall add rule name={name} dir=in action=block remoteip={ip}")
+            & Netsh($"advfirewall firewall add rule name={name} dir=out action=block remoteip={ip}");
+        return new ExecutionResult(ok, ok ? $"blocked {ip} (in and out)" : "netsh refused the block rules (is the agent elevated?)");
     }
 
     private ExecutionResult Restore(string path, JsonElement args)
@@ -169,7 +194,9 @@ public sealed class CommandExecutor(AgentOptions options, ILogger<CommandExecuto
         }
 
         File.WriteAllBytes(path, bytes);
-        var sha = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+        // Read back from the disk, not from the bytes in memory: the hash is the proof of the repair.
+        using var written = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var sha = Convert.ToHexString(SHA256.HashData(written)).ToLowerInvariant();
         return new ExecutionResult(true, sha); // backend compares this to the clean version's hash
     }
 

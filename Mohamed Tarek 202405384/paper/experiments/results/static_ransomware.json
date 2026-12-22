@@ -1,0 +1,8 @@
+{
+ "ransomware_files": 964,
+ "respond_threshold": 0.85,
+ "alert_threshold": 0.5,
+ "at_or_above_respond": 942,
+ "at_or_above_alert": 957,
+ "below_alert": 7
+}

@@ -40,6 +40,12 @@ public sealed class EventBatch
     [JsonPropertyName("events")] public List<AgentEvent> Events { get; set; } = new();
     [JsonPropertyName("features")] public List<FeatureSample> Features { get; set; } = new();
 
+    /// <summary>
+    /// The process that wrote the most since the files began to change. Always sent, also as null:
+    /// that tells the server the writer is unknown, so it does not guess one.
+    /// </summary>
+    [JsonPropertyName("suspect")] public SuspectProcessDto? Suspect { get; set; }
+
     /// <summary>When this batch was put together; kept in the spool file, so a resent batch keeps it.</summary>
     [JsonPropertyName("captured_at")] public DateTimeOffset? CapturedAt { get; set; }
 
