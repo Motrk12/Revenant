@@ -187,7 +187,9 @@ def create_account(body: AccountIn, session: Session = Depends(get_session)) -> 
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="no such endpoint")
     username = body.username.lower()  # stored lowercase; sign-in ignores case
     taken = session.scalar(
-        select(func.count(EndpointAccount.id)).where(func.lower(EndpointAccount.username) == username)
+        select(func.count(EndpointAccount.id)).where(
+            func.lower(EndpointAccount.username) == username
+        )
     )
     if taken:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="that username is taken")
@@ -264,7 +266,7 @@ def _my_incident(session: Session, principal: Principal, incident_id: int) -> In
         .where(Incident.id == incident_id)
         .options(selectinload(Incident.actions), selectinload(Incident.recovery_jobs))
     )
-    # Another endpoint's incident answers exactly like a missing one, so its existence can't be probed.
+    # Another endpoint's incident answers exactly like a missing one, so nobody can probe for it.
     if incident is None or incident.endpoint_id != principal.endpoint_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="incident not found")
     return incident

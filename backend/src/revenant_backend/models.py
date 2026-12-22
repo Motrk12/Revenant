@@ -149,8 +149,8 @@ class FileVersion(Base):
     ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True, default=_now)
     # Share of the version's 4 KB blocks that look random, as the agent measured it.
     high_entropy_ratio: Mapped[float | None] = mapped_column(Float, default=None)
-    # The format its first bytes showed ("zip", "pdf", ...), "" when they matched none, null when the
-    # agent did not say. Compressed formats look random too; encryption removes the format.
+    # The format its first bytes showed ("zip", "pdf", ...), "" when they matched none, null when
+    # the agent did not say. Compressed formats look random too; encryption removes the format.
     format: Mapped[str | None] = mapped_column(String(16), default=None)
     # The file whose ordinary content this random-looking version took the place of: its own path,
     # or the name it had before. Null for every normal save. See services/encryption_rule.py.

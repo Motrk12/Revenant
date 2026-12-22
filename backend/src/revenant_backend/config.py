@@ -131,8 +131,9 @@ class Settings(BaseSettings):
     agent_download_path: Path | None = None
 
     # Incident assistant (optional, off by default). Explains an incident in plain English for a
-    # non-technical reader. It runs on Google Gemini through Vertex AI (the owner's choice, replacing
-    # local Ollama), so incident metadata leaves the server; file contents and secrets never do.
+    # non-technical reader. It runs on Google Gemini through Vertex AI (the owner's choice,
+    # replacing local Ollama), so incident metadata leaves the server; file contents and secrets
+    # never do.
     # The assistant can only ever produce text: it has no tools, and its output never gates a
     # decision. See services/assistant.py for the rules that are not optional.
     llm_enabled: bool = False

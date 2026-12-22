@@ -128,7 +128,9 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         client.close()
 
-    print(f"\nreplayed {len(detections)} flow(s) from {args.fixture.name} as endpoint {endpoint_id}.")
+    print(
+        f"\nreplayed {len(detections)} flow(s) from {args.fixture.name} as endpoint {endpoint_id}."
+    )
     if detections:
         print("Open the console: the incident, the blocked source IP and the signed response "
               "are on the dashboard now.")

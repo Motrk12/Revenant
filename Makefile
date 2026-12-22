@@ -47,7 +47,8 @@ test:
 	$(VENV_PY) -m pytest vault
 	$(VENV_PY) -m pytest ml
 	$(VENV_PY) -m pytest sim
-	dotnet test agent
+	cd agent && dotnet test      # from inside: its global.json pins the .NET 8 SDK
+	cd launcher && dotnet test
 	cd dashboard && npm run lint && npm run test && npm run build
 
 # Python suites inside the dev container (no local Python 3.11 needed).

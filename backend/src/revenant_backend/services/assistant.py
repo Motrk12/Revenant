@@ -2,15 +2,16 @@
 
 Why cloud: the project first ran a local model through Ollama so nothing left the server. The owner
 chose Gemini instead (better answers, no GPU needed), accepting that incident *metadata* — titles,
-hostnames, scrubbed paths, scores, what the system did — is sent to Google, and that with no internet
-the assistant is simply unavailable. Ollama is still selectable (``REVENANT_LLM_PROVIDER=ollama``).
+hostnames, scrubbed paths, scores, what the system did — is sent to Google, and that with no
+internet the assistant is simply unavailable. Ollama is still selectable
+(``REVENANT_LLM_PROVIDER=ollama``).
 
 ## The rules here are not optional
 
 1. **The assistant cannot act.** It has no tools and no function calling — the request to the model
-   never carries ``tools`` or function declarations — and there is no route that lets it terminate, delete, approve or
-   change the mode. The control unit stays the only decision-maker. Everything in this module
-   returns text.
+   never carries ``tools`` or function declarations — and there is no route that lets it
+   terminate, delete, approve or change the mode. The control unit stays the only decision-maker.
+   Everything in this module returns text.
 
 2. **Telemetry is untrusted input.** File paths and process command lines come from the monitored
    machine, so an attacker chooses them. A file named
@@ -297,7 +298,9 @@ def gemini_request(messages: list[dict], model: str) -> dict:
     }
 
 
-def _ask_gemini(settings: Settings, messages: list[dict], client: httpx.Client | None = None) -> str:
+def _ask_gemini(
+    settings: Settings, messages: list[dict], client: httpx.Client | None = None
+) -> str:
     owned = client is None
     client = client or httpx.Client(timeout=settings.llm_timeout_seconds)
     key = settings.llm_api_key
@@ -334,7 +337,9 @@ def _ask_gemini(settings: Settings, messages: list[dict], client: httpx.Client |
     return "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
 
 
-def _ask_ollama(settings: Settings, messages: list[dict], client: httpx.Client | None = None) -> str:
+def _ask_ollama(
+    settings: Settings, messages: list[dict], client: httpx.Client | None = None
+) -> str:
     owned = client is None
     client = client or httpx.Client(timeout=settings.llm_timeout_seconds)
     try:

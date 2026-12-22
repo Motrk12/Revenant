@@ -56,7 +56,9 @@ def answer(question: bytes, settings: Settings, fingerprint: str) -> bytes | Non
 
 
 class RateLimit:
-    def __init__(self, limit: int = MAX_ANSWERS, window: float = WINDOW_SECONDS, clock=time.monotonic):
+    def __init__(
+        self, limit: int = MAX_ANSWERS, window: float = WINDOW_SECONDS, clock=time.monotonic
+    ):
         self._limit = limit
         self._window = window
         self._clock = clock

@@ -74,7 +74,7 @@ OFFICE = [f"C:/docs/{i}.docx" for i in range(5)]
 
 
 def test_office_documents_and_photos_count_once_their_format_is_gone(send):
-    """They are compressed, so they looked random all along: what encryption destroys is the format."""
+    """They are compressed, so they always looked random: encryption destroys the format."""
     send([version(p, 1.0, kind="zip") for p in OFFICE])
     # Saving them again, or protecting them with a password, keeps a known format.
     assert send([version(p, 1.0, kind="zip", sha=f"{p}edited") for p in OFFICE]) == []

@@ -144,7 +144,8 @@ def test_usernames_are_not_case_sensitive(server, remote, two_endpoints):
     assert made.json()["username"] == "karim"
     assert _create(server, mine, username="KARIM").status_code == 409  # the same name
     for typed in ("karim", "Karim", " KARIM "):
-        signed_in = remote.post("/api/v1/session/endpoint", json={"username": typed, "password": "correct horse"})
+        signed_in = remote.post("/api/v1/session/endpoint",
+                                json={"username": typed, "password": "correct horse"})
         assert signed_in.status_code == 200, typed
     # the password still is case-sensitive
     assert remote.post("/api/v1/session/endpoint",
@@ -176,7 +177,9 @@ def test_the_admin_has_no_endpoint_page(server):
 
 
 # ---- the incident assistant on the endpoint's own page
-def test_an_endpoint_account_can_ask_about_its_own_incidents_only(server, remote, session, two_endpoints):
+def test_an_endpoint_account_can_ask_about_its_own_incidents_only(
+    server, remote, session, two_endpoints
+):
     mine, other = two_endpoints
     own = Incident(endpoint_id=mine, severity="high", state="open", title="on DESKTOP-BF1QSE1")
     session.add(own)

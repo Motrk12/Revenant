@@ -238,7 +238,7 @@ describe('enrollment', () => {
     const code = {
       id: 'c1', code: 'aa-bb-cc', common_name: 'agent-pc02', label: 'lab PC',
       expires_in_seconds: 1800, server_url: 'http://192.168.1.128:8000',
-      command: '.\Revenant.Agent.exe --enroll aa-bb-cc --server http://192.168.1.128:8000',
+      command: '.\\Revenant.Agent.exe --enroll aa-bb-cc --server http://192.168.1.128:8000',
     }
     const fetchMock = vi.fn((path: string, init?: RequestInit) => {
       if (init?.method === 'POST') return Promise.resolve(reply(201, code))

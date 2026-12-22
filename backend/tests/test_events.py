@@ -4,7 +4,15 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 
-from revenant_backend.models import Alert, Command, Detection, Endpoint, Event, FileVersion, Incident
+from revenant_backend.models import (
+    Alert,
+    Command,
+    Detection,
+    Endpoint,
+    Event,
+    FileVersion,
+    Incident,
+)
 
 
 def test_events_require_client_certificate(client):
@@ -38,7 +46,9 @@ def test_event_batch_creates_events_and_registers_endpoint(client, session, agen
 def test_a_re_enrolled_pc_reporting_its_old_name_is_accepted(client, session, agent_headers):
     # The PC's first enrollment (an older certificate) still holds its computer name. Its new
     # certificate is a new endpoint; its reports must not be refused for repeating the name.
-    session.add(Endpoint(hostname="DESKTOP-BF1QSE1", client_cn="agent-first-cert", status="healthy"))
+    session.add(
+        Endpoint(hostname="DESKTOP-BF1QSE1", client_cn="agent-first-cert", status="healthy")
+    )
     session.commit()
 
     response = client.post("/api/v1/events", headers=agent_headers,
@@ -75,7 +85,8 @@ def test_an_older_agents_replay_is_recognised_by_its_event_times(client, session
     # already reported, by the same PC clock.
     now = datetime.now(UTC)
     live = {"hostname": "PC-01", "features": [],
-            "events": [{"type": "file", "ts": now.isoformat(), "payload": {"path": "C:/docs/new.txt"}}]}
+            "events": [{"type": "file", "ts": now.isoformat(),
+                        "payload": {"path": "C:/docs/new.txt"}}]}
     client.post("/api/v1/events", headers=agent_headers, json=live)
     replay = {"hostname": "PC-01", "features": [RANSOMWARE_SAMPLE],
               "events": [{"type": "file", "ts": (now - timedelta(minutes=20)).isoformat(),
@@ -204,7 +215,9 @@ def test_the_process_that_wrote_the_most_is_stopped_not_the_newest_one(
     # which the old rule would have killed.
     batch = {
         "hostname": "PC-01",
-        "events": [{"type": "process", "payload": {"image": "backgroundTaskHost.exe", "pid": 11468}}],
+        "events": [
+            {"type": "process", "payload": {"image": "backgroundTaskHost.exe", "pid": 11468}}
+        ],
         "features": [{
             "kind": "behaviour",
             "values": RANSOM_WINDOW,

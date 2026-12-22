@@ -359,7 +359,8 @@ def test_gemini_never_sends_file_contents_or_secrets(session, incident):
     stub = StubGemini()
     assistant.respond(session, _gemini(), incident, client=stub)
     sent = str(stub.calls[0]["json"])
-    for forbidden in ("content_base64", "clean_sha256", "BEGIN PRIVATE KEY", "password", GEMINI_KEY):
+    secrets = ("content_base64", "clean_sha256", "BEGIN PRIVATE KEY", "password", GEMINI_KEY)
+    for forbidden in secrets:
         assert forbidden not in sent, forbidden
 
 
@@ -378,8 +379,8 @@ def test_no_internet_and_a_blocked_answer_degrade_cleanly(session, incident):
     offline = assistant.respond(session, _gemini(), incident, client=StubGemini(fail=True))
     assert offline["available"] is False and "did not answer" in offline["reason"]
 
-    blocked = assistant.respond(session, _gemini(), incident,
-                                client=StubGemini(body={"promptFeedback": {"blockReason": "SAFETY"}}))
+    safety = StubGemini(body={"promptFeedback": {"blockReason": "SAFETY"}})
+    blocked = assistant.respond(session, _gemini(), incident, client=safety)
     assert blocked["available"] is False and "SAFETY" in blocked["reason"]
 
 

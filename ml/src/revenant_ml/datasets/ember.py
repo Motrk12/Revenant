@@ -4,11 +4,12 @@ EMBER2024 ships *features and metadata only* (JSONL, one record per file) — ne
 thrember (installed with `pip install -e "ml[ember]"`) turns each raw record into the EMBER v3
 feature vector (2568 values).
 
-The full PE split is ~46 GB of JSONL, which does not fit an ordinary PC's disk comfortably or its RAM once
-vectorised. So the data is processed **one archive at a time**: download an archive, read its JSONL
-straight out of the zip (no unpacking), keep a reproducible random sample, and save that sample as a
-small chunk. Every row tagged ransomware is kept in the training sample, since that class is rare.
-Deleting an archive once its chunk exists is a separate, manual step — nothing here deletes data.
+The full PE split is ~46 GB of JSONL, which does not fit an ordinary PC's disk comfortably, or its
+RAM once vectorised. So the data is processed **one archive at a time**: download an archive, read
+its JSONL straight out of the zip (no unpacking), keep a reproducible random sample, and save that
+sample as a small chunk. Every row tagged ransomware is kept in the training sample, since that
+class is rare. Deleting an archive once its chunk exists is a separate, manual step — nothing here
+deletes data.
 
 The official temporal split is used as-is: train = first 52 weeks, test = last 12 weeks.
 

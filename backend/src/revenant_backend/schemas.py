@@ -112,7 +112,7 @@ class EndpointOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
     hostname: str
-    # The identity name given when the PC was enrolled (its certificate's common name), e.g. "kimoo".
+    # The identity name given when the PC was enrolled (its certificate's common name).
     client_cn: str | None = None
     os_version: str
     status: str

@@ -40,6 +40,8 @@ def settings(tmp_path) -> Settings:
         database_url=f"sqlite:///{(tmp_path / 'revenant_test.db').as_posix()}",
         dev_trust_cn_header=True,
         operator_token="",
+        # The app fixture installs FakeHost, so loading the real models would be 0.6 s for nothing.
+        artifacts_dir=tmp_path / "no-models",
     )
 
 

@@ -107,7 +107,10 @@ switch ($Task) {
         Invoke-Checked $VenvPy @('-m', 'pytest', 'vault')
         Invoke-Checked $VenvPy @('-m', 'pytest', 'ml')
         Invoke-Checked $VenvPy @('-m', 'pytest', 'sim')
-        Invoke-Checked 'dotnet' @('test', 'agent')
+        # From inside each folder: its global.json pins the .NET 8 SDK, and only applies there.
+        foreach ($solution in 'agent', 'launcher') {
+            Push-Location $solution; try { Invoke-Checked 'dotnet' @('test') } finally { Pop-Location }
+        }
         Push-Location dashboard
         try {
             Invoke-Checked 'npm' @('run', 'lint')

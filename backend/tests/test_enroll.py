@@ -180,8 +180,10 @@ def test_a_code_typed_in_capitals_or_with_spaces_still_works_once(enrolling):
     code = _admin(_server(enrolling)).post("/api/v1/enroll/codes", json={}).json()["code"]
     assert code == code.lower()  # the console shows lowercase
     typed = " " + code.upper().replace("-", " ") + " "  # e.g. " A1B2 C3D4 E5F6 "
-    assert _remote(enrolling).post("/api/v1/enroll", json={"code": typed, "csr": _make_csr()}).status_code == 200
-    again = _remote(enrolling).post("/api/v1/enroll", json={"code": code.replace("-", ""), "csr": _make_csr()})
+    pc = _remote(enrolling)
+    first = pc.post("/api/v1/enroll", json={"code": typed, "csr": _make_csr()})
+    assert first.status_code == 200
+    again = pc.post("/api/v1/enroll", json={"code": code.replace("-", ""), "csr": _make_csr()})
     assert again.status_code == 401  # still one-time, however it is spelled
 
 
