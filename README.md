@@ -1,7 +1,7 @@
 # Project Revenant
 
 **An AI intrusion-detection and self-healing file-recovery system.**
-Graduation project — Misr International University, Software Engineering.
+Software Engineering course project — Misr International University.
 
 Revenant protects a single Windows PC. A native Windows agent watches files, processes and network
 flows and streams them over mutual TLS to a management server. The management server runs machine-learning models
@@ -87,14 +87,16 @@ Each component is a self-contained package with its own README.
 
 | Path | Component | Key features |
 | --- | --- | --- |
-| [`agent/`](agent/) | Windows endpoint agent (C# / .NET 8) | File/process/traffic monitoring, pre-change version push (write-only), event streaming over mTLS, signed-command execution |
-| [`backend/`](backend/) | FastAPI service (Python 3.11) | Agent + dashboard APIs, ONNX inference host, control unit, recovery orchestrator, PostgreSQL via SQLAlchemy/Alembic |
+| [`agent/`](agent/) | Windows endpoint agent (C# / .NET 8) | File/process monitoring, live capture of the PC's own network flows (83 CICFlowMeter features), pre-change version push (write-only), event streaming over mTLS with an offline spool, signed-command execution with a freshness/replay guard, server discovery on UDP 8444, enrollment by one-time code, Windows service + `RevenantAgent.exe` GUI |
+| [`backend/`](backend/) | FastAPI service (Python 3.11) | Agent + dashboard APIs, rules ahead of the models (files turning to encrypted content; DoS vs port scan from flow bursts), ONNX inference host, live static scanning of backed-up executables, control unit, recovery orchestrator, PostgreSQL via SQLAlchemy/Alembic (SQLite for the native launcher) |
 | [`ml/`](ml/) | Model training & evaluation (Python) | Dataset loaders, time-based splits, LightGBM + PyTorch models, ONNX export, evaluation metrics, inference wrapper |
 | [`vault/`](vault/) | Backup store (Python) | Append-only versioned store, two-role access (agent write-only / backend restore), SHA-256 integrity |
 | [`dashboard/`](dashboard/) | Operator console (React + TS + Vite) | Appliance-style console laid out like firewall firmware: Status, Protection, Firewall, Incidents, Logs, Tools. Three-mode response switch with staged **Apply/Revert**, approvals, blocked-source rules, the hash-chained audit trail, diagnostics, live WebSocket |
 | [`sim/`](sim/) | Safe test harness | Benign encryptor, mass-delete & benign-binary simulators, flow replayer, end-to-end scenario — all sandbox-guarded |
 | [`infra/`](infra/) | Deployment & PKI | docker-compose (backend + postgres + vault), mTLS cert generation, dev/test container |
+| [`launcher/`](launcher/) | `Revenant.exe` (C# / .NET 8) | Runs the whole management server natively from the `.venv` with SQLite, no Docker; the console opens by typing the server's IP in a browser |
 | [`docs/`](docs/) | Documentation | Architecture, API contract, threat model, evaluation results, [library notebooks](docs/notebooks/) |
+| [`Mohamed Tarek 202405384/`](Mohamed%20Tarek%20202405384/) | Course documents | SRS, Software Design Document, research paper (LaTeX) with its experiments, study sheet, design-pattern notes, presentation |
 
 **Cross-cutting:**
 - [`docs/notebooks/`](docs/notebooks/) — **study material for the team**: seven Colab notebooks
@@ -106,7 +108,8 @@ Each component is a self-contained package with its own README.
   Windows PowerShell: `setup`, `run-backend`, `run-dashboard`, `gen-certs`, `test`, `test-docker`,
   `train`, `eval`.
 - Data model (PostgreSQL): `endpoints`, `events`, `detections`, `incidents`, `actions`
-  (hash-chained), `file_versions`, `recovery_jobs`, `alerts`, plus `commands` for the agent channel.
+  (hash-chained), `file_versions`, `recovery_jobs`, `recovery_files`, `alerts`, `commands` (the
+  signed agent channel) and `runtime_settings` (the response mode).
 
 ### The three ML models
 
@@ -123,9 +126,15 @@ backend loads them with only `onnxruntime` + `numpy`.
 
 ## Datasets & models
 
-Datasets are **not** committed (they live under `ml/data/`, gitignored). See
-[`ml/DATASETS.md`](ml/DATASETS.md) for download steps. Every split is time-respecting — models are
-tested on samples recorded after the ones they trained on.
+**The trained models are in the repository**: `ml/artifacts/<kind>/model.onnx` plus its
+`model_card.json`, for `static`, `network` and `behaviour`. That is all the backend needs, so the
+system runs without downloading any dataset, and the evaluation report is in
+[`ml/reports/metrics.json`](ml/reports/metrics.json).
+
+The datasets and the held-out test sets (`test.npz`) are **not** committed (`ml/data/` is
+gitignored). Retraining or re-running the evaluation means downloading them again: see
+[`ml/DATASETS.md`](ml/DATASETS.md). Every split is time-respecting — models are tested on samples
+recorded after the ones they trained on.
 
 | Dataset | Size | Used by | Notes |
 | --- | --- | --- | --- |
@@ -139,7 +148,8 @@ data and downloads the models.
 
 ### Current real results
 
-Both tree models are trained on their real datasets. Full analysis, with the caveats that must
+All three models are trained on their real datasets: 418,140 PE samples (`static`), 1,508,578
+flows (`network`) and 13,425 write sequences (`behaviour`). Full analysis, with the caveats that must
 travel with these numbers, is in [`docs/evaluation.md`](docs/evaluation.md).
 
 | Model | Test set | Accuracy | macro-F1 | FPR | ROC-AUC |
@@ -201,12 +211,13 @@ plan). Commits are small and per-phase; tests ship with every phase.
 Order chosen so work isn't blocked: P3 → P4 → P5 → P6 can be built and tested with synthetic event
 batches, before the agent (P1) exists. P7–P9 need the agent.
 
-1. **P9 — evaluation** for the report. The methodology, the ATT&CK and NIST CSF tables and the
-   operational-metrics endpoint are in place ([`docs/evaluation.md`](docs/evaluation.md)); what is
-   left needs the real datasets (model metrics) and both machines (the Defender comparison).
-2. **Finish real-data training**: `static` and `network` are done; `behaviour` trains as soon as
-   `python -m revenant_ml.datasets.ransap_fetch fetch` completes (it is resumable, and keeps ~44 MB
-   on disk out of the ~31 GB it pulls).
+1. **P9 — evaluation** for the report. The methodology, the ATT&CK and NIST CSF tables, the
+   operational-metrics endpoint and the real-data model metrics are in place
+   ([`docs/evaluation.md`](docs/evaluation.md)); what is left needs both machines (the Defender
+   comparison).
+2. **Fewer false network alarms.** Quiet HTTPS connections split by the 15 s idle timeout, and the
+   PC's traffic to itself counted in one direction, can look like probes; the port-scan verdict
+   should require many distinct ports per source.
 3. **Verify the incident assistant's answers.** It is built and tested (off by default; set
    `LLM_API_KEY` in `infra\.env`). It defaults to Google Gemini on Vertex AI, so incident metadata
    leaves the management server and it needs internet; `REVENANT_LLM_PROVIDER=ollama` keeps it local for the
@@ -243,11 +254,14 @@ make gen-certs       # with BACKEND_HOSTS naming the management server's LAN IP
 make run-agent-api   # the mutual-TLS listener the agent connects to
 ```
 
-**Train / evaluate the models:**
+**Without Docker, on Windows:** build and run `Revenant.exe` from [`launcher/`](launcher/). It runs
+the management server natively with SQLite and keeps its data under `%LOCALAPPDATA%\Revenant`.
+
+**Train / evaluate the models** (the trained models are already committed; this is only to rebuild them):
 ```bash
 make train SMOKE=1  # synthetic smoke data, no downloads (proves the pipeline)
-make eval           # writes ml/reports/metrics.json + plots
-# real data: see ml/DATASETS.md, then `make train` / `make eval`
+# real data: download per ml/DATASETS.md, then `make train` / `make eval`
+# (eval writes ml/reports/metrics.json + plots and needs the test sets that training produces)
 ```
 
 ---
