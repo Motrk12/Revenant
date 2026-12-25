@@ -13,8 +13,9 @@ What the rule counts as *turned* (``FileVersion.replaces`` names the file that l
 * a new file beside the original (``a.docx`` -> ``a.docx.locked``), once the original is gone.
 
 A new photo, download or archive has no earlier version, and a document that is saved again keeps
-its format, so neither counts, however much random-looking data is written. And every file that
-counts has an intact version in the vault, so whatever the rule reacts to can also be restored.
+its format, so neither counts, however much random-looking data is written. Neither does the copy
+of a file that was there all along (services/first_backup.py). And every file that counts has an
+intact version in the vault, so whatever the rule reacts to can also be restored.
 
 It complements the behaviour model, which judges the shape of 30 s of writes and needs most of that
 time. It does not see an attacker slow enough to stay under the threshold, one that changes only
@@ -100,6 +101,8 @@ def record_versions(
         )
         if (version.high_entropy_ratio or 0.0) >= HIGH_ENTROPY_VERSION:
             before = known.newest(path)
+            if before is not None and before.first_backup and before.sha256 == version.sha256:
+                before = None  # the first backup came across this new file a moment earlier
             renamed = known.newest(str(previous_path)) if previous_path else None
             if before is None or (_lost(renamed, version) and not _lost(before, version)):
                 before = renamed or before
@@ -162,6 +165,7 @@ def _random_since(session: Session, endpoint_id: int, since: datetime) -> list[F
                 FileVersion.endpoint_id == endpoint_id,
                 FileVersion.ts >= since,
                 FileVersion.high_entropy_ratio >= HIGH_ENTROPY_VERSION,
+                FileVersion.first_backup.is_(False),
             )
             .order_by(FileVersion.id)
         )

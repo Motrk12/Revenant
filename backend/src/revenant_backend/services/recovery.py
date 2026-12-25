@@ -165,6 +165,13 @@ def changed_since(
         elif previous and random_looking and not history.existed(path) and history.known(previous):
             path = previous  # encrypted and renamed: the file to repair is the one it was
         paths[path] = None
+    # Also what turned while the agent was not running: its events are as old as those writes.
+    suspect.update(session.scalars(
+        select(FileVersion.sha256).where(
+            FileVersion.endpoint_id == endpoint_id, FileVersion.ts >= since,
+            FileVersion.replaces.is_not(None),
+        )
+    ))
     return [p for p in paths if p not in moved or history.existed(p)], frozenset(suspect)
 
 
@@ -250,21 +257,27 @@ def clean_versions(
     *,
     evidence_from: datetime | None = None,
     suspect_hashes: frozenset[str] = frozenset(),
+    older_content: frozenset[str] = frozenset(),
 ) -> list[dict]:
     """Every version ``select_clean_version`` would accept, the one it prefers first. The others are
-    there for when the vault no longer has the preferred one intact."""
+    there for when the vault no longer has the preferred one intact.
+
+    `older_content` are hashes the file is known to have had before the attack, whenever they were
+    copied: the vault dates a version by its upload, and a first backup can be running when an
+    attack begins."""
     candidates = sorted(
         (
             v for v in versions
-            if _not_after(_parse_ts(v["ts"]), attack_started_at)
+            if (_not_after(_parse_ts(v["ts"]), attack_started_at) or v["sha256"] in older_content)
             and v["sha256"] != encrypted_sha256 and v["sha256"] not in suspect_hashes
         ),
         key=lambda v: v["version"], reverse=True,
     )
     before: list[dict] = []
     inside: list[dict] = []
+    limit = evidence_from or attack_started_at
     for v in candidates:
-        if evidence_from is not None and _not_after(_parse_ts(v["ts"]), evidence_from):
+        if v["sha256"] in older_content or _not_after(_parse_ts(v["ts"]), limit):
             before.append(v)
         elif v["sha256"] != EMPTY_SHA256:
             # An empty version of a file that new is the moment a program created it, before it
@@ -341,6 +354,11 @@ def _restore_all(
     for at in range(0, len(records), COMMIT_EVERY):
         session.commit()
         part = _still_waiting(session, records[at:at + COMMIT_EVERY])
+        older = _older_content(
+            session, incident.endpoint_id, [r.path for r in part],
+            job.evidence_from or job.attack_started_at,
+        )
+        session.commit()
         copies: dict[str, tuple[dict | None, int]] = {}
         for record in part:
             if outage is not None:
@@ -350,6 +368,7 @@ def _restore_all(
                     vault.list_versions(incident.endpoint_id, record.path), job.attack_started_at,
                     (encrypted_hashes or {}).get(record.path),
                     evidence_from=job.evidence_from, suspect_hashes=suspect_hashes,
+                    older_content=older.get(record.path, frozenset()),
                 )
                 copies[record.path] = _intact_copy(vault, record.path, clean, fetches)
             except VaultUnavailable as exc:
@@ -364,6 +383,21 @@ def _restore_all(
                     datetime.now(UTC) + VAULT_RETRY,
                 )
     session.commit()
+
+
+def _older_content(
+    session: Session, endpoint_id: int, paths: list[str], before: datetime
+) -> dict[str, frozenset[str]]:
+    """What each file held before `before` according to its first backup."""
+    found: dict[str, frozenset[str]] = {}
+    for path, sha256 in session.execute(
+        select(FileVersion.path, FileVersion.sha256).where(
+            FileVersion.endpoint_id == endpoint_id, FileVersion.path.in_(paths),
+            FileVersion.first_backup.is_(True), FileVersion.ts <= before,
+        )
+    ):
+        found[path] = found.get(path, frozenset()) | {sha256}
+    return found
 
 
 def _still_waiting(session: Session, records: list[RecoveryFile]) -> list[RecoveryFile]:

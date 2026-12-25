@@ -70,6 +70,10 @@ class VaultClient:
         except (VaultUnavailable, ValueError):
             return False
 
+    def vault_id(self) -> str | None:
+        """The id this vault was given when it was created; a new or emptied one has another."""
+        return self._get("/health").json().get("vault_id")
+
     def stats(self) -> dict:
         """How much is stored and how much room is left on the vault's disk."""
         return self._get("/v1/stats").json()

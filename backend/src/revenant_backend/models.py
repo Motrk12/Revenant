@@ -6,7 +6,19 @@ on SQLite in unit tests.
 
 from datetime import UTC, datetime
 
-from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import (
+    JSON,
+    BigInteger,
+    Boolean,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    false,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from revenant_backend.db import Base
@@ -31,6 +43,9 @@ class Endpoint(Base):
         String(255), unique=True, index=True, default=None
     )
     last_seen: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    # How far the copy of the files it already had has come, as its agent last said
+    # (schemas.BackupStatus); null for an agent that makes none.
+    backup: Mapped[dict | None] = mapped_column(JSON, default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
     events: Mapped[list["Event"]] = relationship(back_populates="endpoint")
@@ -149,7 +164,10 @@ class FileVersion(Base):
     endpoint_id: Mapped[int] = mapped_column(ForeignKey("endpoints.id"), index=True)
     path: Mapped[str] = mapped_column(String(1024), index=True)
     sha256: Mapped[str] = mapped_column(String(64), index=True)
-    size_bytes: Mapped[int] = mapped_column(Integer, default=0)
+    # SQLite's one integer type holds any size; naming it BIGINT there would only confuse Alembic.
+    size_bytes: Mapped[int] = mapped_column(
+        BigInteger().with_variant(Integer, "sqlite"), default=0
+    )
     ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True, default=_now)
     # Share of the version's 4 KB blocks that look random, as the agent measured it.
     high_entropy_ratio: Mapped[float | None] = mapped_column(Float, default=None)
@@ -159,6 +177,9 @@ class FileVersion(Base):
     # The file whose ordinary content this random-looking version took the place of: its own path,
     # or the name it had before. Null for every normal save. See services/encryption_rule.py.
     replaces: Mapped[str | None] = mapped_column(String(1024), default=None)
+    # Copied because the file was already there, not because it changed (services/first_backup.py).
+    # `ts` is then when the file was last written, not when it was copied.
+    first_backup: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
 
 class RuntimeSetting(Base):

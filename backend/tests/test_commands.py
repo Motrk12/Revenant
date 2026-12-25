@@ -203,6 +203,65 @@ def test_an_order_whose_answer_was_lost_is_sent_again(session, signer):
     assert _collect(session, signer, command, minutes=5) == ([], [])
 
 
+def test_an_order_the_pc_is_still_working_on_is_neither_repeated_nor_given_up(session, signer):
+    """A restore can take minutes to download, and the PC asks for new orders meanwhile."""
+    restore, _, _ = _order(session, signer, "restore", args={"version_id": 1, "sha256": "ab"})
+    _collect(session, signer, restore)
+    stop, _, _ = _order(session, signer, "terminate")
+    now = datetime.now(UTC) + timedelta(minutes=5)
+    for _ in range(command_service.MAX_DELIVERIES + 1):
+        due, expired = command_service.collect(
+            session, signer, restore.endpoint_id, now, working={restore.id}
+        )
+        assert restore not in due and expired == []
+    assert stop.status == "sent" and restore.deliveries == 1
+
+
+def test_a_stop_order_does_not_wait_behind_hundreds_of_restores(session, signer):
+    limit = command_service.RESTORES_AT_ONCE
+    endpoint = _make_endpoint(session)
+    for i in range(limit + 50):
+        command_service.issue_command(
+            session, signer, endpoint_id=endpoint.id, kind="restore", target=f"C:/{i}.txt",
+            args={"version_id": i, "sha256": "ab"},
+        )
+    stop = command_service.issue_command(
+        session, signer, endpoint_id=endpoint.id, kind="terminate", target="pid:7"
+    )
+    first, _ = command_service.collect(session, signer, endpoint.id)
+    session.commit()
+    assert len(first) == limit + 1 and stop in first
+    working = {c.id for c in first if c.kind == "restore"}
+    assert command_service.collect(session, signer, endpoint.id, working=working) == ([], [])
+    done = sorted(working)[:30]
+    for order in done:
+        command_service.acknowledge(session, endpoint.id, order, True, "ab")
+    command_service.acknowledge(session, endpoint.id, stop.id, True, "stopped")
+    session.commit()
+    more, _ = command_service.collect(
+        session, signer, endpoint.id, working=working - set(done)
+    )
+    assert len(more) == 30 and all(c.kind == "restore" for c in more)
+
+
+def test_the_pc_names_the_orders_it_is_working_on(client, session, signer, agent_headers):
+    endpoint = _make_endpoint(session)
+    order = command_service.issue_command(
+        session, signer, endpoint_id=endpoint.id, kind="restore", target="C:/a",
+        args={"version_id": 1},
+    )
+    order.status, order.deliveries = "sent", 1
+    order.signed_at = order.delivered_at = datetime.now(UTC) - timedelta(minutes=1)
+    session.commit()
+
+    def ask(**params):
+        return client.get("/api/v1/commands", headers=agent_headers, params=params)
+
+    assert ask(working=f"{order.id},99").json()["commands"] == []
+    assert ask(working="1;drop").status_code == 422
+    assert [c["id"] for c in ask().json()["commands"]] == [order.id]
+
+
 def test_an_order_is_not_repeated_for_ever(session, signer):
     command, action, _ = _order(session, signer, "quarantine")
     handed_over = 0

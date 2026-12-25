@@ -1,7 +1,9 @@
 """The two-role access model: the agent can only push; read/list/delete require the backend role."""
 
 import base64
+import hashlib
 import importlib
+import shutil
 import sys
 
 from revenant_vault.store import sha256_hex
@@ -99,4 +101,21 @@ def test_a_stored_version_can_be_checked_without_reading_it(client, agent_auth, 
 
 
 def test_health_no_auth(client):
-    assert client.get("/health").json() == {"service": "vault", "status": "ok"}
+    assert client.get("/health").status_code == 200
+
+
+def test_the_first_backup_leaves_the_last_room_to_files_that_change(client, agent_auth):
+    store = client.app.state.store
+    free = shutil.disk_usage(store.data_dir).free
+    store.min_free_bytes = free * 2 // 3  # room above the reserve, but not above twice of it
+    data = b"content"
+
+    def push(**params):
+        return client.post(
+            "/v1/versions/stream", headers=agent_auth, content=data,
+            params={"endpoint_id": 1, "path": "C:/a.txt",
+                    "sha256": hashlib.sha256(data).hexdigest(), **params},
+        ).status_code
+
+    assert push(can_wait=True) == 507
+    assert push() == 200

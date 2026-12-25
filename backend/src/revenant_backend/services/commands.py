@@ -14,6 +14,7 @@ that is too old is closed as `expired`, and a delete goes back to waiting for a 
 import base64
 import json
 import secrets
+from collections.abc import Collection
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
@@ -28,9 +29,13 @@ COMMAND_KINDS = ("terminate", "quarantine", "isolate", "delete", "restore", "blo
 # Sign again when the signature is older than this at hand-over. The agent's own limit is 15 minutes
 # (CommandGuard), counted on its clock, so there is room for the two clocks to disagree.
 SIGNATURE_LIFETIME = timedelta(minutes=5)
-# How long the PC gets to answer before its next request for orders means the answer was lost. It
-# asks again only once it has dealt with everything it was given.
+# How long the PC gets to answer before its next request for orders means the answer was lost. An
+# agent from before 0.2 asks again only once it has dealt with everything it was given; a newer one
+# asks at once, so that a stop order never waits behind a long restore, and names the orders it is
+# still working on.
 ANSWER_GRACE = timedelta(seconds=10)
+# Restores a PC has at the same time. The others stay pending until some of these are done.
+RESTORES_AT_ONCE = 200
 MAX_DELIVERIES = 5
 REPEAT_WITHIN = timedelta(hours=1)
 
@@ -147,12 +152,14 @@ def _expire(session: Session, command: Command) -> None:
 
 
 def collect(
-    session: Session, signer: CommandSigner | None, endpoint_id: int, now: datetime | None = None
+    session: Session, signer: CommandSigner | None, endpoint_id: int, now: datetime | None = None,
+    *, working: Collection[int] = (),
 ) -> tuple[list[Command], list[Command]]:
     """What the PC should carry out now, and the orders given up on: ``(due, expired)``.
 
-    Due are its new orders, and those it was given before whose answer never arrived. They are
-    marked as handed over, so call this only with a reply about to be sent.
+    Due are its new orders, and those it was given before whose answer never arrived, except the
+    ones it says it is still `working` on. They are marked as handed over, so call this only with a
+    reply about to be sent.
     """
     now = now or datetime.now(UTC)
     due: list[Command] = []
@@ -164,15 +171,24 @@ def collect(
         .execution_options(populate_existing=True)  # a long poll looks again and again
     )
     # Sorted here: asked to, SQLite would walk all of the PC's orders by id, large rows included.
-    for command in sorted(unanswered, key=lambda c: c.id):
+    commands = sorted(unanswered, key=lambda c: c.id)
+    # Counted anew on every look of a long poll: some may have been answered since it began.
+    restores = sum(1 for c in commands if c.id in working)
+    for command in commands:
         signed_at = _utc(command.signed_at) or _utc(command.issued_at)
         repeat = command.status == "sent"
+        if repeat and command.id in working:
+            continue
         if repeat and now - max(signed_at, _utc(command.delivered_at) or signed_at) < ANSWER_GRACE:
             continue  # it may still be working on it
         if _too_old(session, command, now):
             _expire(session, command)
             expired.append(command)
             continue
+        if command.kind == "restore":
+            if restores >= RESTORES_AT_ONCE:
+                continue
+            restores += 1
         if repeat or now - signed_at > SIGNATURE_LIFETIME:
             if signer is None:
                 continue  # the agent would refuse the old signature

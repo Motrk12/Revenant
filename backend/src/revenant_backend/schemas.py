@@ -51,6 +51,33 @@ class FeatureSampleIn(BaseModel):
     suspect: SuspectProcessIn | None = None
 
 
+class FoundFileIn(BaseModel):
+    """A file the agent copied to the vault because it was there, not because it saw it change:
+    from before protection began, or changed while the agent was not running."""
+
+    path: str = Field(min_length=1)
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    size_bytes: int = Field(ge=0)
+    high_entropy_ratio: float = Field(ge=0, le=1)
+    format: str = Field(default="", max_length=16)
+    changed_at: datetime | None = None  # when the file was last written
+
+
+class BackupStatus(BaseModel):
+    """How far a PC is with copying the files it already had."""
+
+    # checking (comparing the folders with what is stored) | copying | waiting (see `problem`) |
+    # done
+    state: str = Field(max_length=16)
+    files_total: int = Field(default=0, ge=0)
+    files_stored: int = Field(default=0, ge=0)
+    bytes_total: int = Field(default=0, ge=0)
+    bytes_stored: int = Field(default=0, ge=0)
+    unreadable: int = Field(default=0, ge=0)  # in use, or the agent may not read them
+    cloud_only: int = Field(default=0, ge=0)  # not on the PC's disk; copying would download them
+    problem: str | None = Field(default=None, max_length=500)
+
+
 class EventBatchIn(BaseModel):
     hostname: str | None = Field(default=None, max_length=255)
     os_version: str | None = Field(default=None, max_length=255)
@@ -64,6 +91,9 @@ class EventBatchIn(BaseModel):
     # The process that wrote the most since the files in this batch began to change. Sent with any
     # batch that carries file content, so a burst too short for the behaviour model still names one.
     suspect: SuspectProcessIn | None = None
+    # What the agent copied by going through its folders (services/first_backup.py).
+    found: list[FoundFileIn] = Field(default_factory=list, max_length=5000)
+    backup: BackupStatus | None = None
 
 
 class DetectionSummary(BaseModel):
@@ -80,6 +110,9 @@ class EventBatchResult(BaseModel):
     detections: list[DetectionSummary]
     # Samples the loaded model could not take (wrong shape), so nothing was decided about them.
     rejected_samples: list[str] = []
+    # Names the database and the vault the PC's backups are in. When it changes, they are not in
+    # there any more and the agent copies everything again.
+    backup_set: str | None = None
 
 
 class CommandAckIn(BaseModel):
@@ -118,6 +151,7 @@ class EndpointOut(BaseModel):
     status: str
     agent_version: str
     last_seen: UtcDatetime | None
+    backup: BackupStatus | None = None
 
 
 class AlertOut(BaseModel):

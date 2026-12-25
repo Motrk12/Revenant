@@ -31,7 +31,10 @@ here maps cleanly onto Garage or SeaweedFS buckets.
 - **Integrity.** SHA-256 is verified on push (claimed vs actual) and again on every read; a corrupted
   blob fails the read instead of returning bad bytes, and recovery then uses the next older version.
 - **Never fills the disk.** Below `REVENANT_VAULT_MIN_FREE_MB` (default 1024) of free space, pushes are
-  refused with **507** and the console shows a warning. Nothing already stored is removed.
+  refused with **507** and the console shows a warning. Nothing already stored is removed. A PC's first
+  backup is refused from twice that on, so that files that change now still find room.
+- **Has an id.** Made up once and kept in the index. The agents are told when it changes, and then
+  copy everything again: a new or emptied vault does not have what they stored before.
 - **Can be moved.** With the vault stopped, move the whole data folder to another disk and point
   `REVENANT_VAULT_DATA_DIR` at it.
 - **TLS on the network.** What the agent pushes is the protected files' contents, so
@@ -46,9 +49,9 @@ here maps cleanly onto Garage or SeaweedFS buckets.
 
 | Method | Path | Role | Description |
 | --- | --- | --- | --- |
-| GET | `/health` | none | liveness |
+| GET | `/health` | none | liveness, and the vault's id |
 | POST | `/v1/versions` | agent/backend | push a new version `{endpoint_id, path, sha256, content_base64}` (small files, test harness) |
-| POST | `/v1/versions/stream?endpoint_id=&path=&sha256=` | agent/backend | push a new version as the raw `application/octet-stream` body (what the agent uses) |
+| POST | `/v1/versions/stream?endpoint_id=&path=&sha256=` | agent/backend | push a new version as the raw `application/octet-stream` body (what the agent uses); `&can_wait=true` for a first backup |
 | GET | `/v1/versions?endpoint_id=&path=` | backend | list a file's versions |
 | GET | `/v1/versions/{id}/content` | backend | download a version's bytes (re-verified, streamed), `X-Sha256` header; **409** when they are damaged |
 | GET | `/v1/versions/{id}/check` | backend | re-verify a version without sending it; **409** when it is damaged |

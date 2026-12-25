@@ -579,7 +579,7 @@ def restore_from_detection(
 
     endpoint = session.get(Endpoint, detection.endpoint_id)
     since = detection.ts - timedelta(seconds=settings.evidence_window_seconds)
-    paths, _ = recovery.changed_since(session, detection.endpoint_id, since)
+    paths, suspect = recovery.changed_since(session, detection.endpoint_id, since)
     incident = Incident(
         endpoint_id=detection.endpoint_id,
         severity=_severity(detection.score, settings),
@@ -595,7 +595,7 @@ def restore_from_detection(
     )
     job = recovery.run_recovery(
         session, signer, incident, vault,
-        damaged_files=paths, attack_started_at=since,
+        damaged_files=paths, attack_started_at=since, suspect_hashes=suspect,
     )
     return incident, job
 

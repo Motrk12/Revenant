@@ -6,7 +6,7 @@ or deleted by the push path, so an attacker who can only push (the agent's role)
 alter earlier versions. Integrity is checked with SHA-256 on push and again on read.
 
 Layout under ``data_dir``:
-  index.db                         SQLite index of version metadata
+  index.db                         SQLite index of version metadata, and the vault's id
   blobs/<endpoint_id>/<path_hash>/<version>.bin   the version bytes
   incoming/<random>.part           a push still arriving (removed on commit or failure)
 
@@ -79,7 +79,7 @@ class VersionStore:
         # write-ahead-logged database merges its log every time, which is slow under many pushes.
         self._lock = threading.Lock()
         self._writer = self._connect()
-        self._init_db()
+        self.vault_id = self._init_db()
         self._drop_stale_uploads()
 
     def close(self) -> None:
@@ -110,7 +110,9 @@ class VersionStore:
                     conn.execute("ROLLBACK")
                 raise
 
-    def _init_db(self) -> None:
+    def _init_db(self) -> str:
+        """Create what is missing. Returns the vault's id, made up once and kept with the
+        index: a PC that finds a different one knows its backups are not in here."""
         # Readers (a restore listing versions) and the writer (a push) do not wait for each other.
         self._writer.execute("PRAGMA journal_mode=WAL")
         with self._transaction() as conn:
@@ -129,6 +131,13 @@ class VersionStore:
                 )
                 """
             )
+            conn.execute("CREATE TABLE IF NOT EXISTS about (key TEXT PRIMARY KEY, value TEXT)")
+            conn.execute(
+                "INSERT OR IGNORE INTO about VALUES ('vault_id', ?)", (secrets.token_hex(16),)
+            )
+            return conn.execute(
+                "SELECT value FROM about WHERE key='vault_id'"
+            ).fetchone()["value"]
 
     def _drop_stale_uploads(self) -> None:
         oldest = time.time() - STALE_INCOMING_SECONDS
@@ -160,21 +169,21 @@ class VersionStore:
             incoming.discard()
             raise
 
-    def begin(self, expected_bytes: int = 0) -> "IncomingVersion":
+    def begin(self, expected_bytes: int = 0, *, can_wait: bool = False) -> "IncomingVersion":
         """Start a streamed push: the bytes go to a temporary file as they arrive, hashed on the
         way, so a large file never has to be held in memory. Finish with ``commit`` or
-        ``discard``."""
-        self.check_space(expected_bytes)
+        ``discard``. One that ``can_wait`` (a PC's first backup) has to leave twice the reserve:
+        the last room is for files that are changing now."""
+        self.check_space(expected_bytes, self.min_free_bytes * (2 if can_wait else 1))
         return IncomingVersion(self, self.incoming / f"{secrets.token_hex(16)}.part")
 
-    def check_space(self, needed: int) -> None:
+    def check_space(self, needed: int, keep: int) -> None:
         """Refuse a push the disk has no room for, rather than fail halfway through it and take
         the rest of the system down with a full disk."""
         free = shutil.disk_usage(self.data_dir).free
-        if free - needed < self.min_free_bytes:
+        if free - needed < keep:
             raise StorageFull(
-                f"the vault's disk has {free // 2**20} MB free and must keep "
-                f"{self.min_free_bytes // 2**20} MB"
+                f"the vault's disk has {free // 2**20} MB free and must keep {keep // 2**20} MB"
             )
 
     def _commit(

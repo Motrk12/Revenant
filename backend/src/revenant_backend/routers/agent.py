@@ -80,18 +80,24 @@ def _serialise(commands) -> CommandList:
 
 @router.get("/commands", response_model=CommandList)
 async def get_commands(
+    request: Request,
     wait: bool = Query(default=False, description="long-poll until a command is available"),
+    working: str = Query(
+        default="", pattern=r"^[0-9,]*$", max_length=4000,
+        description="ids of the orders the PC was given and is still carrying out",
+    ),
     endpoint: Endpoint = Depends(require_agent),
     session: Session = Depends(get_session),
     settings: Settings = Depends(get_settings),
     signer: CommandSigner | None = Depends(get_signer),
 ) -> CommandList:
     endpoint_id = endpoint.id
+    busy_with = frozenset(int(i) for i in working.split(",") if i)
 
     def check(last: bool) -> CommandList | None:
         """One look at the queue: takes a database connection and gives it back."""
         session.commit()  # saves last_seen, and ends the old snapshot so new commands are seen
-        due, expired = command_service.collect(session, signer, endpoint_id)
+        due, expired = command_service.collect(session, signer, endpoint_id, working=busy_with)
         for command in expired:
             if command.kind == "restore":
                 recovery.restore_failed(session, command, command.result)
@@ -104,6 +110,8 @@ async def get_commands(
     # across an await would likewise leave the loop waiting for one only it can release.
     deadline = asyncio.get_event_loop().time() + settings.command_poll_seconds
     while True:
+        if await request.is_disconnected():
+            return CommandList(commands=[])  # an order handed over now would reach nobody
         last = not wait or asyncio.get_event_loop().time() >= deadline
         reply = await run_in_threadpool(check, last)
         if reply is not None:

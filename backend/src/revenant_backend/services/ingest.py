@@ -18,7 +18,13 @@ from revenant_backend.inference_host import InferenceHost
 from revenant_backend.models import Detection, Endpoint, Event
 from revenant_backend.schemas import DetectionSummary, EventBatchIn, EventBatchResult
 from revenant_backend.security.signing import CommandSigner
-from revenant_backend.services import control_unit, encryption_rule, network_rule, recovery
+from revenant_backend.services import (
+    control_unit,
+    encryption_rule,
+    first_backup,
+    network_rule,
+    recovery,
+)
 from revenant_backend.services.runtime import Runtime
 
 logger = logging.getLogger(__name__)
@@ -76,8 +82,11 @@ def ingest_batch(
         endpoint.agent_version = batch.agent_version
 
     late = _is_late(session, endpoint, batch, settings.evidence_window_seconds)
+    if batch.backup is not None and not late:
+        endpoint.backup = batch.backup.model_dump()
+    changed_unseen = first_backup.take_in(session, endpoint.id, batch.found)
     persisted: list[Event] = []
-    for event_in in batch.events:
+    for event_in in [*batch.events, *changed_unseen]:
         event = Event(
             endpoint_id=endpoint.id,
             type=event_in.type,
@@ -90,7 +99,8 @@ def ingest_batch(
     turned_window = datetime.now(UTC) - timedelta(seconds=settings.turned_files_window_seconds)
     newly_turned = encryption_rule.record_versions(session, endpoint.id, persisted, turned_window)
 
-    target_process, target_files = _extract_targets(persisted)
+    # Only what the agent saw happening: a file changed while it was off says nothing about now.
+    target_process, target_files = _extract_targets(persisted[:len(batch.events)])
     notifications: list[dict] = []
     detections: list[DetectionSummary] = []
     rejected: list[str] = []
@@ -219,6 +229,7 @@ def ingest_batch(
         accepted_events=len(persisted),
         detections=detections,
         rejected_samples=rejected,
+        backup_set=first_backup.current_set(session),
     )
     return result, notifications
 

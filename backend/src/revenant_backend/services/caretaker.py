@@ -14,7 +14,7 @@ from fastapi import FastAPI
 from sqlalchemy.orm import Session
 
 from revenant_backend import db
-from revenant_backend.services import recovery
+from revenant_backend.services import first_backup, recovery
 
 logger = logging.getLogger(__name__)
 
@@ -28,7 +28,11 @@ def resume_recoveries(app: FastAPI, session: Session, now: datetime) -> None:
         recovery.resume(session, app.state.signer, app.state.vault, now)
 
 
-JOBS: tuple[Job, ...] = (resume_recoveries,)
+def note_backup_set(app: FastAPI, session: Session, now: datetime) -> None:
+    first_backup.note_set(session, app.state.vault)
+
+
+JOBS: tuple[Job, ...] = (note_backup_set, resume_recoveries)
 
 
 class Caretaker:
@@ -49,8 +53,11 @@ class Caretaker:
         self._thread.join(timeout=10)
 
     def _run(self) -> None:
-        while not self._stop.wait(self._interval):
+        # The first round comes soon: the vault is started a moment before this.
+        wait = min(2.0, self._interval)
+        while not self._stop.wait(wait):
             self.run_once()
+            wait = self._interval
 
     def run_once(self, now: datetime | None = None) -> None:
         now = now or datetime.now(UTC)

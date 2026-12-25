@@ -21,6 +21,11 @@ def test_push_assigns_increasing_versions(store):
     assert [v.version for v in versions] == [1, 2]
 
 
+def test_a_vault_keeps_its_id_and_a_new_one_gets_another(store, settings, tmp_path):
+    assert VersionStore(settings.data_dir).vault_id == store.vault_id
+    assert VersionStore(tmp_path / "other").vault_id != store.vault_id
+
+
 def test_push_rejects_wrong_sha256(store):
     with pytest.raises(IntegrityError):
         store.push(1, "C:/docs/a.txt", b"data", "deadbeef")

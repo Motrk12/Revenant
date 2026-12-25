@@ -6,7 +6,7 @@ import ipaddress
 import pytest
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.asymmetric import ec, ed25519
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -96,6 +96,12 @@ def enrolling(app, settings, tmp_path):
     settings.operator_token = TOKEN
     settings.ca_cert_path = ca_dir / "ca.crt"
     settings.ca_key_path = ca_dir / "ca.key"
+    # Its own signing key: the default is this machine's real one, which a fresh clone has not got.
+    settings.signing_key_path = tmp_path / "command-signing.key"
+    settings.signing_key_path.write_bytes(
+        ed25519.Ed25519PrivateKey.generate().private_bytes(
+            serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption()))
     settings.tls_cert_path = backend / "backend.crt"
     settings.vault_agent_token = "write-only-agent-token"
     settings.agent_api_port = 8443

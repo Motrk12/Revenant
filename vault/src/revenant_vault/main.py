@@ -78,8 +78,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return app.state.store
 
     @app.get("/health")
-    def health() -> dict[str, str]:
-        return {"service": "vault", "status": "ok"}
+    def health(s: VersionStore = Depends(store)) -> dict[str, str]:
+        return {"service": "vault", "status": "ok", "vault_id": s.vault_id}
 
     @app.post("/v1/versions", response_model=VersionOut, dependencies=[Depends(require_agent)])
     def push(body: PushIn, s: VersionStore = Depends(store)) -> VersionOut:
@@ -94,7 +94,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         "/v1/versions/stream", response_model=VersionOut, dependencies=[Depends(require_agent)]
     )
     async def push_stream(
-        request: Request, endpoint_id: int, path: str, sha256: str,
+        request: Request, endpoint_id: int, path: str, sha256: str, can_wait: bool = False,
         s: VersionStore = Depends(store),
     ) -> VersionOut:
         """Push a version as the raw request body, written to disk as it arrives.
@@ -102,9 +102,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         What the agent uses: neither side ever holds the whole file in memory, unlike the base64
         JSON route above (kept for small pushes and the test harness). Same rules: the agent role
         may only add a version, and the bytes must hash to the claimed SHA-256 or nothing is kept.
+        ``can_wait`` marks a PC's first backup, which must not take the last of the disk.
         """
         length = request.headers.get("content-length", "")
-        incoming = s.begin(int(length) if length.isdigit() else 0)
+        incoming = s.begin(int(length) if length.isdigit() else 0, can_wait=can_wait)
         try:
             async for chunk in request.stream():
                 incoming.write(chunk)
