@@ -47,6 +47,14 @@ internal sealed class MainForm : Form
     private readonly Label _connectMessage = Hint("");
     private int _consolePort = 8000;
 
+    // update page
+    private readonly Panel _updatePage = new() { Dock = DockStyle.Fill, AutoScroll = true };
+    private readonly Label _updateHeadline = Words("", 13f, FontStyle.Bold);
+    private readonly Label _updateText = Hint("");
+    private readonly Button _updateButton = Primary("Update");
+    private readonly Label _updateMessage = Hint("");
+    private AgentUpdate? _update;
+
     // status page
     private readonly Panel _statusPage = new() { Dock = DockStyle.Fill, AutoScroll = true };
     private readonly Dot _dot = new();
@@ -93,10 +101,13 @@ internal sealed class MainForm : Form
         }
 
         BuildConnectPage();
+        BuildUpdatePage();
         BuildStatusPage();
         _connectPage.Visible = false; // StartAsync shows the right one
+        _updatePage.Visible = false;
         _statusPage.Visible = false;
         Controls.Add(_statusPage);
+        Controls.Add(_updatePage);
         Controls.Add(_connectPage);
         Controls.Add(Header());
 
@@ -104,7 +115,7 @@ internal sealed class MainForm : Form
         Load += async (_, _) => await StartAsync();
     }
 
-    // A fresh download extracted over an old install brings back the default settings (no server),
+    // A download from before 0.2 extracted over an old install brings back the default settings (no server),
     // so the certificate alone does not mean this PC is connected.
     private bool Enrolled =>
         File.Exists(Path.Combine(_dir, "certs", "agent.pfx"))
@@ -132,6 +143,10 @@ internal sealed class MainForm : Form
         if (Enrolled)
         {
             ShowStatusPage();
+        }
+        else if (AgentUpdate.Find(_dir, AgentService.InstalledExe()) is { } update)
+        {
+            ShowUpdatePage(update);
         }
         else
         {
@@ -175,6 +190,7 @@ internal sealed class MainForm : Form
         _back.Visible = canGoBack;
         _connectMessage.Text = "";
         _statusPage.Visible = false;
+        _updatePage.Visible = false;
         _connectPage.Visible = true;
         if (_server.Text.Length == 0)
         {
@@ -293,6 +309,92 @@ internal sealed class MainForm : Form
         return $"{uri.Scheme}://{uri.Host}:{(uri.IsDefaultPort ? defaultPort : uri.Port)}";
     }
 
+    // ------------------------------------------------------------------ update page
+    private void BuildUpdatePage()
+    {
+        _updateButton.Click += async (_, _) => await UpdateAsync();
+        var page = Column();
+        page.Controls.Add(_updateHeadline);
+        page.Controls.Add(_updateText);
+        page.Controls.Add(Gap());
+        page.Controls.Add(_updateButton);
+        page.Controls.Add(_updateMessage);
+        page.Controls.Add(Gap());
+        page.Controls.Add(Link("Connect this PC anew from this folder instead…", async () => await ShowConnectPageAsync(canGoBack: false)));
+        _updatePage.Controls.Add(page);
+    }
+
+    /// <summary>This folder holds only the program, and another one is protecting this PC already.</summary>
+    private void ShowUpdatePage(AgentUpdate update)
+    {
+        _update = update;
+        var (mine, theirs) = (update.NewVersion?.ToString(3) ?? "", update.InstalledVersion?.ToString(3) ?? "");
+        if (update.IsNewer)
+        {
+            _updateHeadline.Text = "Update Revenant on this PC";
+            _updateText.Text = $"This PC is protected by Revenant Agent {theirs} in {update.To}. This is version {mine}.\n\nThe update keeps the connection to the server, the protected folders and every setting. Protection stops for a few seconds.";
+            _updateButton.Text = $"Update to {mine}";
+        }
+        else
+        {
+            _updateHeadline.Text = "Revenant is already on this PC";
+            _updateText.Text = $"This PC is protected by Revenant Agent {theirs} in {update.To}, and this folder holds version {mine}. There is nothing to update.";
+            _updateButton.Text = "Open the installed one";
+        }
+
+        _updatePage.Visible = true;
+    }
+
+    private async Task UpdateAsync()
+    {
+        if (_update is not { } update)
+        {
+            return;
+        }
+
+        SetWorking(true, _updateMessage, update.IsNewer ? "Updating…" : "");
+        try
+        {
+            if (update.IsNewer)
+            {
+                await Task.Run(() => Replace(update));
+            }
+
+            Process.Start(new ProcessStartInfo(Path.Combine(update.To, "RevenantAgent.exe")) { UseShellExecute = true, WorkingDirectory = update.To });
+            Close();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or System.ServiceProcess.TimeoutException)
+        {
+            Say(_updateMessage, ex.Message, Warning);
+        }
+        finally
+        {
+            SetWorking(false, _updateMessage, null);
+        }
+    }
+
+    /// <summary>Whatever happens to the files, protection goes on afterwards if it was on.</summary>
+    private void Replace(AgentUpdate update)
+    {
+        var running = _service.Status() is ServiceControllerStatus.Running or ServiceControllerStatus.StartPending;
+        if (running)
+        {
+            _service.Stop();
+        }
+
+        try
+        {
+            update.ReplaceFiles();
+        }
+        finally
+        {
+            if (running)
+            {
+                _service.Start();
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ status page
     private void BuildStatusPage()
     {
@@ -365,6 +467,7 @@ internal sealed class MainForm : Form
     private void ShowStatusPage()
     {
         _connectPage.Visible = false;
+        _updatePage.Visible = false;
         _statusPage.Visible = true;
         _loading = true;
         var settings = AgentSettingsFile.Read(_settingsPath);

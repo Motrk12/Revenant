@@ -19,4 +19,9 @@
     <ProjectReference Include="..\..\src\Revenant.Agent\Revenant.Agent.csproj" />
   </ItemGroup>
 
+  <!-- The part of the window that has no window in it. -->
+  <ItemGroup>
+    <Compile Include="..\..\src\Revenant.Agent.App\AgentUpdate.cs" Link="App\AgentUpdate.cs" />
+  </ItemGroup>
+
 </Project>

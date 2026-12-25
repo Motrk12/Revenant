@@ -46,7 +46,7 @@ public sealed class Worker(
 
     // A PC on which nothing happens still reports now and then: the answer says whether its backups
     // are still there.
-    private static readonly TimeSpan LongestQuiet = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan LongestQuiet = TimeSpan.FromMinutes(1);
     private DateTimeOffset _lastBatch = DateTimeOffset.MinValue;
     private BackupStatus? _reportedBackup;
 

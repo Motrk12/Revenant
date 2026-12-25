@@ -184,8 +184,9 @@ switch ($Task) {
         # runtime, same folder: the two share its files.
         Invoke-Checked 'dotnet' @('publish', 'agent\src\Revenant.Agent.App\Revenant.Agent.App.csproj',
             '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true', '-o', $program)
-        # The published appsettings.json is the repo default (SandboxMode on, no token); enrollment
-        # overwrites it. Make sure nothing secret rode along.
+        # Enrollment writes appsettings.json. The repo's default one would only overwrite the settings of
+        # an agent that somebody extracts this over. Make sure nothing secret rode along either.
+        Remove-Item (Join-Path $program 'appsettings.json') -Force
         Remove-Item (Join-Path $program 'certs') -Recurse -Force -ErrorAction SilentlyContinue
         Copy-Item (Join-Path $PSScriptRoot 'docs\agent-download-readme.txt') (Join-Path $program 'README.txt') -Force
         $zip = Join-Path $out 'revenant-agent.zip'

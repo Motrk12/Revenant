@@ -84,7 +84,7 @@ public sealed record BackupTiming
 
     /// <summary>When to go through the folders again: soon after files were still changing, later when
     /// some could not be copied, and regularly to catch anything that was missed.</summary>
-    public TimeSpan Soon { get; init; } = TimeSpan.FromMinutes(2);
+    public TimeSpan Soon { get; init; } = TimeSpan.FromSeconds(65); // a little more than Settle
     public TimeSpan Later { get; init; } = TimeSpan.FromMinutes(20);
     public TimeSpan Regularly { get; init; } = TimeSpan.FromHours(6);
 

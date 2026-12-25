@@ -45,11 +45,14 @@ internal sealed class AgentService(string programDir)
     }
 
     /// <summary>True when the installed service runs the agent from another folder (or is missing).</summary>
-    public bool NeedsInstall()
+    public bool NeedsInstall() =>
+        InstalledExe() is not { } image || !string.Equals(Path.GetFullPath(image), Path.GetFullPath(AgentExe), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The program the installed service runs, or null when there is no service.</summary>
+    public static string? InstalledExe()
     {
         using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\{Name}");
-        var image = (key?.GetValue("ImagePath") as string)?.Trim().Trim('"');
-        return image is null || !string.Equals(Path.GetFullPath(image), Path.GetFullPath(AgentExe), StringComparison.OrdinalIgnoreCase);
+        return (key?.GetValue("ImagePath") as string)?.Trim().Trim('"') is { Length: > 0 } image ? image : null;
     }
 
     public void Start()
