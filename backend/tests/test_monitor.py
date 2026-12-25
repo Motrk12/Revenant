@@ -267,6 +267,24 @@ def test_vault_inventory_is_metadata_per_file(client, session):
     a = next(i for i in inv["items"] if i["path"] == "C:/docs/a.txt")
     assert a["versions"] == 2 and a["latest_sha256"] == "ab" * 32  # newest version wins
     assert all("content" not in key for item in inv["items"] for key in item)
+    assert a["first_ts"] and a["latest_ts"] >= a["first_ts"] and a["hostname"]
+
+
+def test_the_vault_inventory_is_searched_on_the_server(client, session):
+    """The page shows a part of what can be a hundred thousand files."""
+    _seed(session)
+
+    def search(q, **more):
+        return client.get("/api/v1/vault/inventory", params={"q": q, **more}).json()
+
+    found = search("A.TXT")
+    assert [i["path"] for i in found["items"]] == ["C:/docs/a.txt"]
+    assert found["matching"] == 1 and found["files"] == 2 and found["items"][0]["versions"] == 2
+    assert search("100%")["matching"] == 0  # not a wildcard
+    everything = search("", limit=1)
+    assert everything["matching"] == 2 and len(everything["items"]) == 1
+    host = everything["items"][0]["hostname"]
+    assert search(host.lower())["matching"] == 2
 
 
 def test_monitoring_routes_are_read_only(client):

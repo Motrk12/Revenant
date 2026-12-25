@@ -14,7 +14,7 @@ from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import distinct, func, select
+from sqlalchemy import distinct, func, or_, select
 from sqlalchemy.orm import Session, defer
 
 from revenant_backend.deps import get_session, get_vault
@@ -405,41 +405,57 @@ def vault_status(vault=Depends(get_vault)) -> dict:
 
 
 @router.get("/vault/inventory")
-def vault_inventory(session: Session = Depends(get_session), limit: int = 500) -> dict:
+def vault_inventory(
+    session: Session = Depends(get_session), limit: int = 500, q: str = Query("", max_length=200)
+) -> dict:
     """What the vault holds, per protected file — metadata only (path, versions, latest hash and
-    size), from the backend's own record of every version the agent pushed. No bytes."""
+    size), from the backend's own record of every version the agent pushed. No bytes.
+
+    The totals are of everything; `items` are the files stored last, of those whose path or PC
+    contains `q`."""
     hosts = _hostnames(session)
-    files: dict[tuple[int, str], dict] = {}
-    total_bytes = versions = 0
-    for v in session.scalars(
-        select(FileVersion).order_by(FileVersion.ts.desc(), FileVersion.id.desc())
-    ):
-        versions += 1
-        total_bytes += v.size_bytes or 0
-        key = (v.endpoint_id, v.path)
-        row = files.get(key)
-        if row is None:
-            files[key] = {
+    versions, total_bytes = session.execute(
+        select(func.count(FileVersion.id), func.coalesce(func.sum(FileVersion.size_bytes), 0))
+    ).one()
+    per_file = select(
+        FileVersion.endpoint_id, FileVersion.path,
+        func.count().label("versions"),
+        func.max(FileVersion.id).label("latest_id"),
+        func.min(FileVersion.ts).label("first_ts"),
+    ).group_by(FileVersion.endpoint_id, FileVersion.path)
+    files = session.scalar(select(func.count()).select_from(per_file.subquery()))
+    matching = files
+    if needle := q.strip():
+        per_file = per_file.where(or_(
+            FileVersion.path.icontains(needle, autoescape=True),
+            FileVersion.endpoint_id.in_(
+                [i for i, name in hosts.items() if needle.lower() in name.lower()]
+            ),
+        ))
+        matching = session.scalar(select(func.count()).select_from(per_file.subquery()))
+    latest_first = per_file.order_by(func.max(FileVersion.id).desc())
+    listed = latest_first.limit(_limit(limit, 5000)).subquery()
+    rows = session.execute(
+        select(FileVersion, listed.c.versions, listed.c.first_ts)
+        .join(listed, FileVersion.id == listed.c.latest_id)
+        .order_by(FileVersion.id.desc())
+    )
+    return {
+        "files": files,
+        "versions": versions,
+        "total_bytes": int(total_bytes),
+        "matching": matching,
+        "items": [
+            {
                 "endpoint_id": v.endpoint_id,
                 "hostname": hosts.get(v.endpoint_id, f"#{v.endpoint_id}"),
                 "path": v.path,
-                "versions": 1,
+                "versions": count,
                 "latest_sha256": v.sha256,
                 "latest_size_bytes": v.size_bytes,
                 "latest_ts": _utc(v.ts),
-                "first_ts": _utc(v.ts),
+                "first_ts": _utc(first_ts),
             }
-        else:
-            row["versions"] += 1
-            row["first_ts"] = _utc(v.ts)
-    listed = sorted(
-        files.values(),
-        key=lambda r: r["latest_ts"] or datetime.min.replace(tzinfo=UTC),
-        reverse=True,
-    )
-    return {
-        "files": len(files),
-        "versions": versions,
-        "total_bytes": total_bytes,
-        "items": listed[: _limit(limit, 5000)],
+            for v, count, first_ts in rows
+        ],
     }

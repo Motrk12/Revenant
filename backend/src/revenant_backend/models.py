@@ -159,9 +159,12 @@ class FileVersion(Base):
     """Metadata for a file version the agent pushed to the vault (bytes stay in the vault)."""
 
     __tablename__ = "file_versions"
+    # "What do we have of this file" is asked for every report, and one PC can have 100,000 files.
+    # No index on endpoint_id alone beside it: SQLite would prefer that one, and read every row.
+    __table_args__ = (Index("ix_file_versions_endpoint_path", "endpoint_id", "path"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    endpoint_id: Mapped[int] = mapped_column(ForeignKey("endpoints.id"), index=True)
+    endpoint_id: Mapped[int] = mapped_column(ForeignKey("endpoints.id"))
     path: Mapped[str] = mapped_column(String(1024), index=True)
     sha256: Mapped[str] = mapped_column(String(64), index=True)
     # SQLite's one integer type holds any size; naming it BIGINT there would only confuse Alembic.
