@@ -9,12 +9,15 @@ Tokens are supplied in the ``Authorization: Bearer <token>`` header.
 """
 
 import base64
+from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, status
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 
 from revenant_vault.config import Settings, get_settings
-from revenant_vault.store import IntegrityError, Version, VersionStore
+from revenant_vault.store import IntegrityError, StorageFull, Version, VersionStore
 
 
 class PushIn(BaseModel):
@@ -43,7 +46,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     app = FastAPI(title="Revenant vault", version="0.1.0")
     app.state.settings = settings
-    app.state.store = VersionStore(settings.data_dir)
+    app.state.store = VersionStore(
+        settings.data_dir, min_free_bytes=settings.min_free_mb * 2**20
+    )
+
+    @app.exception_handler(StorageFull)
+    def storage_full(_request: Request, exc: StorageFull) -> JSONResponse:
+        # The agent keeps the file on its list and tries again later.
+        return JSONResponse({"detail": str(exc)}, status.HTTP_507_INSUFFICIENT_STORAGE)
 
     def _token(authorization: str | None) -> str:
         if authorization and authorization.lower().startswith("bearer "):
@@ -93,11 +103,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         JSON route above (kept for small pushes and the test harness). Same rules: the agent role
         may only add a version, and the bytes must hash to the claimed SHA-256 or nothing is kept.
         """
-        incoming = s.begin()
+        length = request.headers.get("content-length", "")
+        incoming = s.begin(int(length) if length.isdigit() else 0)
         try:
             async for chunk in request.stream():
                 incoming.write(chunk)
-            version = incoming.commit(endpoint_id, path, sha256)
+            # Flushing to disk takes a while, and other PCs are sending at the same time.
+            version = await run_in_threadpool(incoming.commit, endpoint_id, path, sha256)
         except IntegrityError as exc:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
         except BaseException:
@@ -113,24 +125,37 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ) -> list[VersionOut]:
         return [VersionOut.of(v) for v in s.list_versions(endpoint_id, path)]
 
-    @app.get("/v1/versions/{version_id}/content", dependencies=[Depends(require_backend)])
-    def read_content(version_id: int, s: VersionStore = Depends(store)) -> Response:
+    def verified(version_id: int, s: VersionStore = Depends(store)) -> tuple[Version, Path]:
         try:
-            data = s.read(version_id)
+            return s.open_verified(version_id)
         except KeyError as exc:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "version not found") from exc
         except IntegrityError as exc:
             raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
-        version = s.get(version_id)
-        return Response(
-            content=data,
-            media_type="application/octet-stream",
+
+    @app.get("/v1/versions/{version_id}/content", dependencies=[Depends(require_backend)])
+    def read_content(found: tuple[Version, Path] = Depends(verified)) -> Response:
+        version, blob = found
+        return FileResponse(
+            blob, media_type="application/octet-stream",
             headers={"X-Sha256": version.sha256, "X-Version": str(version.version)},
         )
+
+    @app.get(
+        "/v1/versions/{version_id}/check", response_model=VersionOut,
+        dependencies=[Depends(require_backend)],
+    )
+    def check(found: tuple[Version, Path] = Depends(verified)) -> VersionOut:
+        """Re-verify a stored version without sending it: 409 when its bytes went bad."""
+        return VersionOut.of(found[0])
 
     @app.delete("/v1/versions/{version_id}", dependencies=[Depends(require_backend)])
     def delete(version_id: int, s: VersionStore = Depends(store)) -> dict[str, bool]:
         return {"deleted": s.delete(version_id)}
+
+    @app.get("/v1/stats", dependencies=[Depends(require_backend)])
+    def stats(s: VersionStore = Depends(store)) -> dict[str, int]:
+        return s.stats()
 
     return app
 
@@ -150,4 +175,10 @@ def _module_app() -> FastAPI:
         return fallback
 
 
-app = _module_app()
+def __getattr__(name: str) -> FastAPI:
+    """`app` is built when the server asks for it, not when something imports this module: building
+    it creates the data folder."""
+    if name == "app":
+        globals()["app"] = built = _module_app()  # once: the next look-up finds it here
+        return built
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

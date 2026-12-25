@@ -18,6 +18,10 @@ class Settings(BaseSettings):
     agent_token: str = ""
     backend_token: str = ""
 
+    # Free space the vault leaves on its disk. Below it, new versions are refused (507) and the
+    # agents keep them on their list: a full disk would stop the database and Windows as well.
+    min_free_mb: int = 1024
+
     # TLS for the vault's listener: the management server's certificate and key
     # (infra/certs/backend). Required whenever another machine can reach the vault, because what
     # the agent pushes is the protected files' contents; revenant_vault.serve refuses a

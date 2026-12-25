@@ -18,14 +18,22 @@ here maps cleanly onto Garage or SeaweedFS buckets.
 ## Properties
 
 - **Append-only & versioned.** Each file is `(endpoint_id, path)` with versions `1, 2, 3, …`. A push
-  always creates a new version; blob files are never overwritten (`store.py`).
+  never overwrites a blob file (`store.py`). Content identical to the newest version is not stored
+  twice: the agent repeats a push whose answer it did not get, and is told the version it has.
+- **Survives a crash.** The bytes are flushed to disk, moved into place and only then indexed, so a
+  power cut leaves the earlier versions as they were. A blob without an index row is stepped over: the
+  next version takes the number after it.
 - **Two roles** (bearer tokens):
   - **agent** (`REVENANT_VAULT_AGENT_TOKEN`) — may only `POST /v1/versions`. Every list/read/delete
     route returns **403** for it. The PC can write to the vault but can never see or remove what is in
     it.
   - **backend** (`REVENANT_VAULT_BACKEND_TOKEN`) — may list, read (for restore) and delete.
 - **Integrity.** SHA-256 is verified on push (claimed vs actual) and again on every read; a corrupted
-  blob fails the read instead of returning bad bytes.
+  blob fails the read instead of returning bad bytes, and recovery then uses the next older version.
+- **Never fills the disk.** Below `REVENANT_VAULT_MIN_FREE_MB` (default 1024) of free space, pushes are
+  refused with **507** and the console shows a warning. Nothing already stored is removed.
+- **Can be moved.** With the vault stopped, move the whole data folder to another disk and point
+  `REVENANT_VAULT_DATA_DIR` at it.
 - **TLS on the network.** What the agent pushes is the protected files' contents, so
   `python -m revenant_vault.serve` serves HTTPS with the backend's certificate
   (`REVENANT_VAULT_TLS_CERT`, `REVENANT_VAULT_TLS_KEY`) and refuses to listen on anything but
@@ -42,11 +50,13 @@ here maps cleanly onto Garage or SeaweedFS buckets.
 | POST | `/v1/versions` | agent/backend | push a new version `{endpoint_id, path, sha256, content_base64}` (small files, test harness) |
 | POST | `/v1/versions/stream?endpoint_id=&path=&sha256=` | agent/backend | push a new version as the raw `application/octet-stream` body (what the agent uses) |
 | GET | `/v1/versions?endpoint_id=&path=` | backend | list a file's versions |
-| GET | `/v1/versions/{id}/content` | backend | download a version's bytes (re-verified), `X-Sha256` header |
+| GET | `/v1/versions/{id}/content` | backend | download a version's bytes (re-verified, streamed), `X-Sha256` header; **409** when they are damaged |
+| GET | `/v1/versions/{id}/check` | backend | re-verify a version without sending it; **409** when it is damaged |
+| GET | `/v1/stats` | backend | files, versions and bytes held, and the free space on the disk |
 | DELETE | `/v1/versions/{id}` | backend | delete a version |
 
 ```bash
-python -m pytest vault      # 23 tests (store, two-role API, streamed pushes, the TLS rule)
+python -m pytest vault      # the store, the two-role API, streamed pushes, the TLS rule
 python -m revenant_vault.serve --host 0.0.0.0 --port 8100   # needs REVENANT_VAULT_TLS_CERT/KEY
 ```
 
