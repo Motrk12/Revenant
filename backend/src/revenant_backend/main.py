@@ -1,6 +1,8 @@
 """Backend application factory: wires the database, inference host, command signer, runtime,
 agent-identity middleware, and the agent/dashboard/WebSocket routers into one FastAPI app."""
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Response, status
@@ -16,6 +18,7 @@ from revenant_backend.security.enrollment import EnrollmentCodes
 from revenant_backend.security.mtls import AgentIdentityMiddleware
 from revenant_backend.security.operator_auth import LoginThrottle, SessionStore
 from revenant_backend.security.signing import CommandSigner
+from revenant_backend.services.caretaker import Caretaker
 from revenant_backend.services.runtime import Runtime
 from revenant_backend.services.static_scan import StaticScanner
 from revenant_backend.vault_client import VaultClient
@@ -37,12 +40,22 @@ def database_ok() -> bool:
     return True
 
 
+@asynccontextmanager
+async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
+    caretaker = Caretaker(app).start() if app.state.settings.run_caretaker else None
+    try:
+        yield
+    finally:
+        if caretaker is not None:
+            caretaker.stop()
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     if settings.database_url:
         db.configure(settings.database_url)
 
-    app = FastAPI(title="Revenant backend", version="0.1.0")
+    app = FastAPI(title="Revenant backend", version="0.1.0", lifespan=_lifespan)
     app.state.settings = settings
     app.state.runtime = Runtime()
     app.state.inference_host = InferenceHost(settings.artifacts_dir)
@@ -92,4 +105,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     return app
 
 
-app = create_app()
+def __getattr__(name: str) -> FastAPI:
+    """`app` is built when `uvicorn revenant_backend.main:app` asks for it. Building it loads the
+    models, which every other program importing this module (the agent API builds its own app)
+    would otherwise do for nothing."""
+    if name == "app":
+        globals()["app"] = built = create_app()  # once: the next look-up finds it here
+        return built
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

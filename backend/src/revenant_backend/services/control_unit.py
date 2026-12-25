@@ -56,6 +56,7 @@ STEP_ALERT_CRITICAL = "skip_terminate_critical"
 STEP_KEEP_SCRIPT_HOST = "skip_quarantine_interpreter"
 STEP_START_RECOVERY = "start_recovery"
 STEP_OPERATOR_RESTORE = "operator_restore"
+STEP_RETRY_RECOVERY = "retry_recovery"
 
 # Result of a held delete whose file recovery put back: there is nothing left to approve.
 RESULT_NOT_NEEDED = "not_needed_restored"
@@ -166,7 +167,8 @@ class _Deletions:
                 .join(RecoveryJob, RecoveryJob.id == RecoveryFile.job_id)
                 .where(
                     RecoveryJob.incident_id == incident.id,
-                    RecoveryFile.status.in_(("no_clean_version", "failed")),
+                    # Waiting: nobody knows yet whether the vault has a clean version.
+                    RecoveryFile.status.in_(("no_clean_version", "failed", "waiting")),
                 )
             )
         }
@@ -391,7 +393,7 @@ def handle_detection(
         if outcome.commands_issued:
             session.commit()  # the stop order goes out now, not after the last restore is prepared
         _start_recovery(
-            session, signer, incident, vault, act, mode, joined=joined, endpoint_id=endpoint.id,
+            session, signer, incident, vault, act, mode, joined=joined,
             damaged=damaged_files if damaged_files is not None else (target_files or []),
             evidence_from=incident.opened_at - window, suspect_hashes=suspect_hashes,
         )
@@ -443,11 +445,13 @@ def handle_detection(
 
 def _start_recovery(
     session: Session, signer, incident: Incident, vault, act, mode, *, joined: bool,
-    endpoint_id: int, damaged: list[str], evidence_from: datetime, suspect_hashes: frozenset[str],
+    damaged: list[str], evidence_from: datetime, suspect_hashes: frozenset[str],
 ) -> None:
     """Step 4 of a response: plan recovery for damaged files and, when the mode allows restoring
     and a vault is configured, drive the restores now."""
     job = next(iter(incident.recovery_jobs), None)
+    if job is None and not damaged:
+        return  # a port scan damages nothing: there is no recovery to show
     if job is None:
         job = RecoveryJob(status="pending", total_files=len(damaged))
         incident.recovery_jobs.append(job)
@@ -463,12 +467,11 @@ def _start_recovery(
         job.files.extend(RecoveryFile(path=path, status="pending") for path in pending)
         job.total_files = len(job.files)
         session.flush()
-    elif vault is not None and pending:
+    elif vault is not None and signer is not None and pending:
         from revenant_backend.services import recovery  # local import avoids an import cycle
 
         recovery.run_recovery(
-            session, signer, incident, vault,
-            damaged_files=pending, endpoint_id=endpoint_id,
+            session, signer, incident, vault, damaged_files=pending,
             evidence_from=evidence_from, suspect_hashes=suspect_hashes,
         )
 
@@ -592,6 +595,24 @@ def restore_from_detection(
     )
     job = recovery.run_recovery(
         session, signer, incident, vault,
-        damaged_files=paths, attack_started_at=since, endpoint_id=detection.endpoint_id,
+        damaged_files=paths, attack_started_at=since,
     )
     return incident, job
+
+
+def retry_recovery(
+    session: Session, signer: CommandSigner | None, vault, job: RecoveryJob
+) -> int:
+    """An operator asks for another try of the files of a recovery that are not back. Returns how
+    many there were. Raises ValueError when this recovery cannot be repeated."""
+    if signer is None:
+        raise RuntimeError("no signing key available to issue restore commands")
+    from revenant_backend.services import recovery  # local import avoids an import cycle
+
+    count = recovery.retry(session, signer, vault, job)
+    if count:
+        audit.append_action(
+            session, incident_id=job.incident_id, kind=STEP_RETRY_RECOVERY,
+            target=f"{count} file(s)", autonomous=False, result="recorded",
+        )
+    return count

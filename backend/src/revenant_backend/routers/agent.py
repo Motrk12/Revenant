@@ -1,8 +1,10 @@
 """Agent-facing API (mutual TLS). Every route resolves the caller from its client certificate."""
 
 import asyncio
+from contextlib import closing
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
@@ -17,7 +19,7 @@ from revenant_backend.deps import (
     require_agent,
 )
 from revenant_backend.inference_host import InferenceHost
-from revenant_backend.models import Endpoint
+from revenant_backend.models import Command, Endpoint
 from revenant_backend.schemas import (
     AckResult,
     CommandAckIn,
@@ -31,6 +33,7 @@ from revenant_backend.services import commands as command_service
 from revenant_backend.services import recovery
 from revenant_backend.services.ingest import ingest_batch
 from revenant_backend.services.runtime import Runtime
+from revenant_backend.vault_client import VaultUnavailable, VersionDamaged
 
 router = APIRouter(prefix="/api/v1", tags=["agent"])
 
@@ -81,15 +84,18 @@ async def get_commands(
     endpoint: Endpoint = Depends(require_agent),
     session: Session = Depends(get_session),
     settings: Settings = Depends(get_settings),
+    signer: CommandSigner | None = Depends(get_signer),
 ) -> CommandList:
     endpoint_id = endpoint.id
 
     def check(last: bool) -> CommandList | None:
         """One look at the queue: takes a database connection and gives it back."""
         session.commit()  # saves last_seen, and ends the old snapshot so new commands are seen
-        pending = command_service.pending_for_endpoint(session, endpoint_id)
-        command_service.mark_delivered(session, pending)
-        reply = _serialise(pending) if pending or last else None
+        due, expired = command_service.collect(session, signer, endpoint_id)
+        for command in expired:
+            if command.kind == "restore":
+                recovery.restore_failed(session, command, command.result)
+        reply = _serialise(due) if due or last else None
         session.commit()
         return reply
 
@@ -119,4 +125,45 @@ def ack_command(
     # For a restore, the agent reports the SHA-256 it wrote back in `result`; verify it here.
     if command.kind == "restore" and ack.success:
         recovery.verify_restore(session, command, ack.result)
+    elif command.kind == "restore":
+        recovery.restore_failed(session, command, ack.result)
     return AckResult(command_id=command.id, status=command.status)
+
+
+@router.get("/commands/{command_id}/content")
+def restore_content(
+    command_id: int,
+    endpoint: Endpoint = Depends(require_agent),
+    session: Session = Depends(get_session),
+    vault=Depends(get_vault),
+) -> StreamingResponse:
+    """The bytes a restore order tells this PC to write back.
+
+    Not a way to read the vault: it answers only for a restore this server signed for this very PC,
+    and only until the PC reports that order done. The agent checks what arrives against the
+    SHA-256 inside the signed order.
+    """
+    command = session.get(Command, command_id)
+    if (
+        command is None or command.endpoint_id != endpoint.id
+        or command.kind != "restore" or command.status != "sent"
+        or "version_id" not in command.args
+    ):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such restore is open for this PC")
+    version_id, size = int(command.args["version_id"]), int(command.args["size"])
+    session.commit()  # saves last_seen; no connection is held while a large file is sent
+    try:
+        content = vault.open_content(version_id)
+    except VersionDamaged as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    except VaultUnavailable as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
+
+    def body():
+        with closing(content):
+            yield from content.iter_bytes()
+
+    return StreamingResponse(
+        body(), media_type="application/octet-stream",
+        headers={"Content-Length": str(size)},  # so the agent notices one that was cut short
+    )

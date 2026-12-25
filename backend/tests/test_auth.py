@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from starlette.websockets import WebSocketDisconnect
 
-from revenant_backend.models import Detection, Endpoint, Incident
+from revenant_backend.models import Detection, Endpoint, Incident, RecoveryFile, RecoveryJob
 from revenant_backend.security.operator_auth import LoginThrottle, Principal, SessionStore
 from revenant_backend.security.passwords import hash_password, verify_password
 
@@ -136,6 +136,28 @@ def test_an_endpoint_account_sees_its_own_endpoint_only(server, remote, two_endp
     for path in ("/api/v1/endpoints", "/api/v1/alerts", "/api/v1/config", "/api/v1/events"):
         assert remote.get(path).status_code == 403, path
     assert remote.post("/api/v1/mode", json={"mode": "manual"}).status_code == 403
+
+
+def test_its_page_says_what_became_of_each_file(server, remote, session, two_endpoints):
+    mine, _ = two_endpoints
+    _create(_admin(server), mine)
+    incident = Incident(endpoint_id=mine, severity="critical", title="ransomware")
+    job = RecoveryJob(total_files=6)
+    states = (
+        "restored", "waiting", "restoring", "failed", "changed_since", "no_clean_version"
+    )
+    job.files = [RecoveryFile(path=f"C:/{s}.txt", status=s) for s in states]
+    incident.recovery_jobs.append(job)
+    session.add(incident)
+    session.commit()
+
+    remote.post(
+        "/api/v1/session/endpoint", json={"username": "pc01", "password": "correct horse"}
+    )
+    assert remote.get("/api/v1/my/endpoint").json()["recovery"] == {
+        "files_total": 6, "restored": 1, "hash_mismatch": 0, "no_clean_version": 1,
+        "failed": 1, "changed_since": 1, "pending": 2,
+    }
 
 
 def test_usernames_are_not_case_sensitive(server, remote, two_endpoints):

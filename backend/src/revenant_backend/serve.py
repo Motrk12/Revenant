@@ -94,7 +94,7 @@ def main(argv: list[str] | None = None) -> int:
     # from file paths. That keeps CERT_REQUIRED and the minimum TLS version defined in exactly one
     # place; setting config.ssl afterwards would be overwritten by Config.load().
     config = uvicorn.Config(
-        create_app(settings),
+        create_app(settings.model_copy(update={"run_caretaker": True})),
         host=args.host,
         port=args.port,
         log_level="info",

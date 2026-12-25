@@ -36,6 +36,8 @@ services:
       # ONNX models exported by the ml package, mounted read-only below. Without them the inference
       # host loads nothing and every batch classifies as "no model".
       REVENANT_ARTIFACTS_DIR: /app/artifacts
+      # Retries waiting restores. Here one process serves both the console and the agents.
+      REVENANT_RUN_CARETAKER: "1"
       # Local/offline only: trust X-Client-Cert-CN for the agent identity when TLS is terminated
       # elsewhere or off. Defaults to off; the end-to-end scenario is the one thing that needs it
       # (see `make e2e`). MUST stay off wherever the real mTLS listener is in front.

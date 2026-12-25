@@ -22,8 +22,9 @@ export function RestoreButton({ detectionId, verdict, host }: { detectionId: num
     try {
       const r = await api.restoreFromDetection(detectionId)
       const skipped = r.no_clean_version ? `, ${r.no_clean_version} had no earlier version` : ''
+      const waiting = r.waiting ? `, ${r.waiting} waiting for the vault` : ''
       const failed = r.failed ? `, ${r.failed} failed` : ''
-      setState(`restoring ${r.restoring} of ${r.files}${skipped}${failed}`)
+      setState(`restoring ${r.restoring} of ${r.files}${waiting}${skipped}${failed}`)
     } catch (err) {
       setState(`restore failed: ${(err as Error).message}`)
     }

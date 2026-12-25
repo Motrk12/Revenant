@@ -26,7 +26,8 @@ under `/api/v1` unless noted.
 | Method | Path | Description |
 | --- | --- | --- |
 | POST | `/api/v1/events` | Submit a batch of events and feature samples. Persists events, records `file_version` metadata, classifies each feature sample through the inference host, and stores a detection (verdict + threat score + ATT&CK technique) per sample. Auto-registers the endpoint on first contact and stamps `last_seen`. |
-| GET | `/api/v1/commands` | Fetch this endpoint's pending signed commands (marks them delivered). `?wait=true` long-polls until a command is available or the poll window elapses (25 s). The agent runs a dedicated loop on `?wait=true`, so a command is collected as soon as it is issued. |
+| GET | `/api/v1/commands` | Fetch the signed commands this endpoint has to carry out: the new ones, and those it was given before whose answer never arrived (see *Delivery* below). `?wait=true` long-polls until a command is available or the poll window elapses (25 s). The agent runs a dedicated loop on `?wait=true`, so a command is collected as soon as it is issued. |
+| GET | `/api/v1/commands/{id}/content` | The bytes a `restore` tells this PC to write back, as a stream. Answers only for a restore that was signed for the calling PC and that it has not acknowledged yet (`404` otherwise, `409` when the vault's copy is damaged, `503` when the vault is down). It is not a way to read the vault. |
 | POST | `/api/v1/commands/ack` | Acknowledge a command's result (`{command_id, success, result}`). |
 
 ### Event batch (POST /events)
@@ -109,6 +110,22 @@ hold, using only the signed fields
 Command kinds: `terminate`, `quarantine`, `isolate`, `delete`, `restore`, `block_ip` (blocks the
 address both inbound and outbound; anything that is not a literal IP address is refused).
 
+**What a `restore` says.** `sha256` and `version` always. For an agent from 0.2 on also `version_id` and
+`size`: it downloads the bytes from `/commands/{id}/content` and checks them against the signed
+`sha256` before it touches the file. An older agent gets the bytes in `content_base64`. An order that
+goes out later than a minute after the incident also carries `not_if_saved_after` (UTC): when the file
+was saved after that and holds ordinary content, the agent leaves it alone and answers
+`changed_since`, so a late restore never undoes somebody's work.
+
+**Delivery.** A command is `pending` until the PC fetches it, `sent` until the PC acknowledges it, then
+`acked`. One that was fetched but never acknowledged is handed over again (after 10 s, at most five
+times, for at most an hour), with the same `id` and a new nonce, time and signature; one that waited
+for a PC to be switched on is signed again on its way out. A command that is too old to be carried out
+safely becomes `expired` instead: `terminate` after 10 minutes, what the server decided by itself after
+an hour, what an operator approved and a `restore` after 24 hours (a `restore` with `content_base64`
+after 15 minutes). An expired `delete` goes back to waiting for approval
+([`services/commands.py`](../backend/src/revenant_backend/services/commands.py)).
+
 ## Signing in
 
 The dashboard asks everyone to sign in. Both ways end in an HttpOnly, `SameSite=Strict` session
@@ -164,17 +181,36 @@ private key never leaves it; the management server signs the request in exchange
 | GET | `/api/v1/incidents/{id}` | One incident with its action timeline and recovery jobs. |
 | POST | `/api/v1/incidents/{id}/approve` | Approve an incident's actions that are awaiting approval. Holds released in this order: stop the process, restore the damaged files (in `manual` mode), delete. A held `delete` whose file has been restored is not issued; its result becomes `not_needed_restored`. One whose original has no clean version becomes `kept_only_copy`: the encrypted file is all that is left of it. |
 | POST | `/api/v1/detections/{id}/restore` | Operator restore: every file the endpoint wrote from 35 s before the detection on goes back to its newest vault version from before then, as signed restore commands. Opens an `operator restore` incident so it is audited and hash-verified; 503 without a vault or signing key. |
+| POST | `/api/v1/recovery-jobs/{id}/retry` | Try the files of a recovery again that are not back (`waiting`, `failed`, `no_clean_version`, `hash_mismatch`). Audited as `retry_recovery`. 503 without a vault or signing key, 409 for a recovery planned before this server kept what a retry needs. |
 | POST | `/api/v1/assistant/incidents/{id}/explain` | Plain-English explanation of an incident from the local model. Text only. |
 | POST | `/api/v1/assistant/incidents/{id}/chat` | Follow-up question about an incident. Text only. |
 | GET | `/api/v1/mode` | Current response mode (`autonomous` \| `semi_auto` \| `manual`). |
 | POST | `/api/v1/mode` | Switch the response mode. |
+| WS | `/ws/updates` | Live detection/incident updates for the dashboard. The console also looks for news by itself every 5 seconds while its page is visible. |
 
 Response modes are an escalation ladder, decided per action by one rule: **everything reversible
 happens immediately, only irreversible destruction waits for a human.** So `autonomous` issues
 everything, `manual` holds everything, and `semi_auto` stops the attack and restores files
 unattended while holding back only `delete`. The per-action table lives in
 `backend/src/revenant_backend/services/policy.py`, which is the single place that decides.
-| WS | `/ws/updates` | Live detection/incident updates for the dashboard. |
+
+### What happens to each file of a recovery
+
+| State | Meaning |
+| --- | --- |
+| `pending` | The mode holds the restore for a person. |
+| `waiting` | Tried again by itself, `detail` says why: the vault did not answer (every 30 s), or the PC could not write the file (after 15 s, 1 min, 5 min, 15 min, 1 h). |
+| `restoring` | The PC has the order. |
+| `restored` | Back, and the hash the PC reported is that of the clean version. `detail` is set when a newer clean version was damaged in the vault and an older one was used. |
+| `changed_since` | Saved again after the attack, so it was left as it is. |
+| `no_clean_version` | The vault has no version from before the attack. |
+| `hash_mismatch` | The PC wrote something else than the clean version. |
+| `failed` | Given up: every clean version is damaged, the PC failed six times, or a day has passed. |
+
+One file's trouble never stops the others. The waiting files are looked after by the caretaker
+([`services/caretaker.py`](../backend/src/revenant_backend/services/caretaker.py)), which runs inside
+the agent API (`python -m revenant_backend.serve`), or in a lone `main:app` with
+`REVENANT_RUN_CARETAKER=true`.
 
 ## Monitoring (operator session, read-only)
 
@@ -191,7 +227,9 @@ command, change a setting or edit a row.
 | GET | `/api/v1/detections?limit&verdict&min_score` | Every model verdict, benign included, newest first. |
 | GET | `/api/v1/events?limit&type` | Raw telemetry as reported. Payloads are attacker-influenced text and are rendered as text only. |
 | GET | `/api/v1/command-log?limit&status` | The signed command channel with issue / delivery / ack times. **Argument values are withheld** (only their names are listed): a restore carries the file's bytes. |
-| GET | `/api/v1/recovery-jobs?limit` | Each recovery run with per-file clean version, hashes and a `verified` flag. |
+| GET | `/api/v1/recovery-jobs?limit` | Each recovery run with how many of its files are in which state (table above) and how many are hash-verified. |
+| GET | `/api/v1/recovery-jobs/{id}/files?limit` | One run's files, the ones that need attention first: clean version, hashes, a `verified` flag, `detail`, `attempts` and `next_try_at`. |
+| GET | `/api/v1/vault/status` | Whether the vault answers, how much it holds, and the free space on its disk. |
 | GET | `/api/v1/vault/inventory?limit` | Per-file vault metadata from the backend's own record of pushed versions (versions, latest SHA-256, size, first/last backup). No bytes. |
 
 ## Certificate & key rotation

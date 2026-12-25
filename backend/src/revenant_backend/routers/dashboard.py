@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from revenant_backend.config import Settings
 from revenant_backend.deps import get_runtime, get_session, get_settings, get_signer, get_vault
-from revenant_backend.models import Action, Alert, Detection, Endpoint, Incident
+from revenant_backend.models import Action, Alert, Detection, Endpoint, Incident, RecoveryJob
 from revenant_backend.schemas import (
     ActionOutWithIncident,
     AlertOut,
@@ -77,17 +77,50 @@ def restore_from_detection(
     detection = session.get(Detection, detection_id)
     if detection is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="detection not found")
+    _can_restore(vault, signer)
+    incident, job = control_unit.restore_from_detection(session, signer, settings, vault, detection)
+    return _restore_out(job)
+
+
+@router.post(
+    "/recovery-jobs/{job_id}/retry",
+    response_model=RestoreOut,
+    dependencies=[Depends(require_operator)],
+)
+def retry_recovery(
+    job_id: int,
+    session: Session = Depends(get_session),
+    signer: CommandSigner | None = Depends(get_signer),
+    vault=Depends(get_vault),
+) -> RestoreOut:
+    """Try the files of a recovery again that are not back: waiting, failed or without a clean
+    version. A file that was saved since the attack is still left as it is."""
+    job = session.get(RecoveryJob, job_id)
+    if job is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "recovery not found")
+    _can_restore(vault, signer)
+    try:
+        control_unit.retry_recovery(session, signer, vault, job)
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    return _restore_out(job)
+
+
+def _can_restore(vault, signer: CommandSigner | None) -> None:
     if vault is None or signer is None:
         missing = "vault (REVENANT_VAULT_URL)" if vault is None else "command-signing key"
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=f"no {missing} configured"
         )
-    incident, job = control_unit.restore_from_detection(session, signer, settings, vault, detection)
+
+
+def _restore_out(job: RecoveryJob) -> RestoreOut:
     statuses = [f.status for f in job.files]
     return RestoreOut(
-        incident_id=incident.id,
+        incident_id=job.incident_id,
         files=len(statuses),
         restoring=statuses.count("restoring"),
+        waiting=statuses.count("waiting"),
         no_clean_version=statuses.count("no_clean_version"),
         failed=statuses.count("failed"),
     )

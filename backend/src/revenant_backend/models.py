@@ -127,13 +127,17 @@ class Command(Base):
     # The canonical bytes that were signed (base64) and the detached Ed25519 signature (base64).
     signed_payload: Mapped[str] = mapped_column(Text)
     signature: Mapped[str] = mapped_column(Text)
-    # pending | sent | acked
+    # pending | sent | acked | expired (never carried out, or never answered)
     status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
     success: Mapped[bool | None] = mapped_column(Boolean, default=None)
     result: Mapped[str | None] = mapped_column(Text, default=None)
     issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
     acked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    # How often it was handed to the agent: one whose answer was lost is sent again. Each time it
+    # is signed anew, because the agent refuses a signature that is old or was used before.
+    deliveries: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    signed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
 
 
 class FileVersion(Base):
@@ -180,6 +184,11 @@ class RecoveryJob(Base):
     total_files: Mapped[int] = mapped_column(Integer, default=0)
     restored_files: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    # What "clean" meant when this recovery was planned, for the files that are tried again later.
+    attack_started_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), default=None
+    )
+    evidence_from: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
 
     incident: Mapped[Incident] = relationship(back_populates="recovery_jobs")
     files: Mapped[list["RecoveryFile"]] = relationship(
@@ -197,10 +206,20 @@ class RecoveryFile(Base):
     path: Mapped[str] = mapped_column(String(1024))
     clean_version: Mapped[int | None] = mapped_column(Integer, default=None)
     clean_sha256: Mapped[str | None] = mapped_column(String(64), default=None)
-    # pending | restoring | restored | failed | no_clean_version | hash_mismatch
-    status: Mapped[str] = mapped_column(String(32), default="pending")
+    # pending (held for a human) | waiting (tried again later, see `detail`) | restoring |
+    # restored | changed_since (saved again after the attack, left alone) | failed |
+    # no_clean_version | hash_mismatch
+    status: Mapped[str] = mapped_column(String(32), default="pending", index=True)
     restored_sha256: Mapped[str | None] = mapped_column(String(64), default=None)
-    command_id: Mapped[int | None] = mapped_column(ForeignKey("commands.id"), default=None)
+    command_id: Mapped[int | None] = mapped_column(
+        ForeignKey("commands.id"), index=True, default=None
+    )
+    # How often the PC was told to restore it, and why it is not back yet, in plain words.
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    detail: Mapped[str | None] = mapped_column(String(255), default=None)
+    # While it waits: when it is tried next, and when trying stops.
+    next_try_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    give_up_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
 
     job: Mapped[RecoveryJob] = relationship(back_populates="files")
 

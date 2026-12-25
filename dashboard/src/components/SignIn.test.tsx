@@ -102,7 +102,7 @@ describe('which screen a browser gets', () => {
       endpoint: pc,
       detections: [{ id: 3, model_kind: 'behaviour', verdict: 'ransomware', score: 0.807, technique: 'T1486', ts: new Date().toISOString() }],
       incidents: [],
-      recovery: { files_total: 0, restored: 0, hash_mismatch: 0, no_clean_version: 0, pending: 0 },
+      recovery: { files_total: 0, restored: 0, hash_mismatch: 0, no_clean_version: 0, failed: 0, changed_since: 0, pending: 0 },
     }
     vi.stubGlobal(
       'fetch',
@@ -130,7 +130,7 @@ describe('endpoint page', () => {
           endpoint: { ...pc, status: 'healthy' },
           detections: [],
           incidents: [],
-          recovery: { files_total: 0, restored: 0, hash_mismatch: 0, no_clean_version: 0, pending: 0 },
+          recovery: { files_total: 0, restored: 0, hash_mismatch: 0, no_clean_version: 0, failed: 0, changed_since: 0, pending: 0 },
         }),
       ),
     )
@@ -158,7 +158,7 @@ describe('endpoint page', () => {
               incidents: [
                 { id: 7, severity: 'critical', state: 'resolved', title: 'Ransomware on documents', opened_at: new Date().toISOString(), resolved_at: null },
               ],
-              recovery: { files_total: 8, restored: 8, hash_mismatch: 0, no_clean_version: 0, pending: 0 },
+              recovery: { files_total: 8, restored: 8, hash_mismatch: 0, no_clean_version: 0, failed: 0, changed_since: 0, pending: 0 },
             }),
       ),
     )

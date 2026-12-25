@@ -114,6 +114,10 @@ class Settings(BaseSettings):
     rate_limit_max_commands: int = 25
     rate_limit_window_seconds: int = 60
 
+    # The background work (services/caretaker.py): exactly one process does it. The agent API
+    # (`python -m revenant_backend.serve`) always does; a lone `main:app` needs this set.
+    run_caretaker: bool = False
+
     # Agent long-poll for commands: seconds to hold a request open when the queue is empty.
     command_poll_seconds: float = 25.0
 

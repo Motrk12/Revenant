@@ -1,7 +1,11 @@
 """Shared test fixtures: an app on a temporary SQLite DB, with a deterministic inference host."""
 
+import shutil
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import make_url
 
 from revenant_backend import db, models  # noqa: F401  (import registers tables)
 from revenant_backend.config import Settings
@@ -50,16 +54,25 @@ def signer() -> CommandSigner:
     return CommandSigner.generate()
 
 
+@pytest.fixture(scope="session")
+def empty_database(tmp_path_factory) -> Path:
+    """Every table, still empty. Made once and copied: creating them took most of a test's time."""
+    path = tmp_path_factory.mktemp("schema") / "empty.db"
+    engine = db.configure(f"sqlite:///{path.as_posix()}")
+    Base.metadata.create_all(engine)
+    engine.dispose()
+    return path
+
+
 @pytest.fixture
-def app(settings, signer):
-    db.configure(settings.database_url)
-    Base.metadata.drop_all(db.get_engine())
-    Base.metadata.create_all(db.get_engine())
+def app(settings, signer, empty_database):
+    shutil.copyfile(empty_database, make_url(settings.database_url).database)
+    engine = db.configure(settings.database_url)
     application = create_app(settings)
     application.state.inference_host = FakeHost()
     application.state.signer = signer  # deterministic signer for command tests
     yield application
-    Base.metadata.drop_all(db.get_engine())
+    engine.dispose()
 
 
 @pytest.fixture

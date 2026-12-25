@@ -21,7 +21,7 @@ import {
   type SessionInfo,
 } from './api'
 import { NAV, Sidebar, TopBar, labelOf, type Page } from './components/Shell'
-import { PageTitle } from './components/Widget'
+import { PageTitle, useApi } from './components/Widget'
 import { Accounts } from './components/pages/Accounts'
 import { Enrollment } from './components/pages/Enrollment'
 import { DashboardSecurity } from './components/pages/DashboardSecurity'
@@ -33,7 +33,7 @@ import { LogViewer } from './components/pages/LogViewer'
 import { Logs } from './components/pages/Logs'
 import { PolicyTable } from './components/pages/PolicyTable'
 import { Protection } from './components/pages/Protection'
-import { RecoveryJobs, VaultInventory } from './components/pages/Recovery'
+import { RecoveryJobs, VaultInventory, vaultProblem } from './components/pages/Recovery'
 import { Status } from './components/pages/Status'
 import { ThreatView } from './components/pages/ThreatView'
 import { Tools } from './components/pages/Tools'
@@ -42,6 +42,9 @@ type Connection = 'connecting' | 'online' | 'offline'
 
 const PAGES = new Set<string>(NAV.flatMap((g) => g.items.map((i) => i.id)))
 const SIDEBAR_KEY = 'revenant.sidebarCollapsed'
+// Attacks are reported to the agent API, another process than the one that sends this page its live
+// messages, so the page also looks by itself. One look costs the server about 25 ms.
+const REFRESH_EVERY_MS = 5000
 
 function pageFromHash(): Page {
   const h = location.hash.replace(/^#\/?/, '')
@@ -74,6 +77,9 @@ export default function App({ session, onSignOut }: { session: SessionInfo; onSi
   const [tick, setTick] = useState(0)
   const autoRef = useRef(autoRefresh)
   autoRef.current = autoRefresh
+  const openRef = useRef<number | null>(null)
+  openRef.current = selected?.id ?? null
+  const lookingRef = useRef(false)
 
   const navigate = useCallback((p: Page) => {
     setPage(p)
@@ -95,7 +101,7 @@ export default function App({ session, onSignOut }: { session: SessionInfo; onSi
   }, [collapsed])
 
   const refresh = useCallback(async () => {
-    setRefreshing(true)
+    lookingRef.current = true
     try {
       const [e, a, i, m, acts, cfg] = await Promise.all([
         api.endpoints(),
@@ -119,20 +125,40 @@ export default function App({ session, onSignOut }: { session: SessionInfo; onSi
       } catch {
         setMetrics(null)
       }
+      const open = openRef.current
+      if (open !== null) {
+        const detail = await api.incident(open)
+        if (openRef.current === open) setSelected(detail)
+      }
     } catch {
       setConnection('offline')
     } finally {
-      setRefreshing(false)
+      lookingRef.current = false
       setTick((t) => t + 1)
     }
   }, [])
+
+  const refreshNow = async () => {
+    setRefreshing(true)
+    await refresh()
+    setRefreshing(false)
+  }
 
   useEffect(() => {
     refresh()
     const stop = connectUpdates(() => {
       if (autoRef.current) refresh()
     })
-    return stop
+    const look = () => {
+      if (autoRef.current && !lookingRef.current && document.visibilityState === 'visible') refresh()
+    }
+    const timer = setInterval(look, REFRESH_EVERY_MS)
+    document.addEventListener('visibilitychange', look)
+    return () => {
+      stop()
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', look)
+    }
   }, [refresh])
 
   const openIncident = async (id: number) => setSelected(await api.incident(id))
@@ -153,6 +179,8 @@ export default function App({ session, onSignOut }: { session: SessionInfo; onSi
     setIncidents((prev) => prev.map((i) => (i.id === id ? { ...i, actions_awaiting_approval: 0 } : i)))
 
   const pending = incidents.filter((i) => i.actions_awaiting_approval > 0)
+  const { data: vault } = useApi(() => api.vaultStatus(), [tick])
+  const vaultWarning = connection === 'online' ? vaultProblem(vault) : null
 
   return (
     <div className={`fx ${collapsed ? 'fx-collapsed' : ''}`}>
@@ -179,6 +207,11 @@ export default function App({ session, onSignOut }: { session: SessionInfo; onSi
           {connection === 'offline' && (
             <div className="fx-banner-bad" role="alert">
               The backend is unreachable. Check that it is running on the management server.
+            </div>
+          )}
+          {vaultWarning && (
+            <div className={vaultWarning.level === 'bad' ? 'fx-banner-bad' : 'fx-banner-bad fx-banner-warn'} role="alert">
+              {vaultWarning.text}
             </div>
           )}
           {page === 'dash-status' && (
@@ -252,7 +285,7 @@ export default function App({ session, onSignOut }: { session: SessionInfo; onSi
           {page === 'sys-diagnostics' && (
             <>
               <PageTitle title="Diagnostics" />
-              <Tools config={config} metrics={metrics} onRefresh={refresh} refreshing={refreshing} />
+              <Tools config={config} metrics={metrics} onRefresh={refreshNow} refreshing={refreshing} />
             </>
           )}
           {page === 'sys-accounts' && (

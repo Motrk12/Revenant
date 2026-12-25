@@ -112,8 +112,12 @@ export function EndpointHome({ session, onSignOut }: { session: SessionInfo; onS
                     <td className="num">{r.pending}</td>
                   </tr>
                   <tr>
-                    <th>Hash mismatch</th>
-                    <td className="num">{r.hash_mismatch}</td>
+                    <th>Kept, saved since the attack</th>
+                    <td className="num">{r.changed_since}</td>
+                  </tr>
+                  <tr>
+                    <th>Not restored</th>
+                    <td className="num">{r.failed + r.hash_mismatch}</td>
                   </tr>
                   <tr>
                     <th>No earlier version</th>

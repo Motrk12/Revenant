@@ -224,10 +224,40 @@ def test_recovery_jobs_report_per_file_verification(client, session):
     _seed(session)
     jobs = client.get("/api/v1/recovery-jobs").json()
     assert len(jobs) == 1 and jobs[0]["status"] == "done"
-    files = {f["path"]: f for f in jobs[0]["files"]}
+    assert jobs[0]["states"] == {"restored": 1, "no_clean_version": 1}
+    assert jobs[0]["verified"] == 1 and jobs[0]["next_try_at"] is None
+    rows = client.get(f"/api/v1/recovery-jobs/{jobs[0]['id']}/files").json()
+    assert rows[0]["path"] == "C:/docs/b.txt"  # what needs attention comes first
+    files = {f["path"]: f for f in rows}
     assert files["C:/docs/a.txt"]["verified"] is True
     assert files["C:/docs/b.txt"]["verified"] is False
     assert files["C:/docs/b.txt"]["status"] == "no_clean_version"
+
+
+def test_the_files_of_an_unknown_recovery_are_not_found(client):
+    assert client.get("/api/v1/recovery-jobs/99/files").status_code == 404
+
+
+def test_vault_status_says_when_the_vault_is_missing_or_down(app, client):
+    from revenant_backend.vault_client import VaultUnavailable
+
+    class Vault:
+        def stats(self):
+            return {"versions": 3, "disk_free_bytes": 5}
+
+    class Down:
+        def stats(self):
+            raise VaultUnavailable("no answer (ConnectError)")
+
+    url = "/api/v1/vault/status"
+    app.state.vault = None
+    assert client.get(url).json()["available"] is False
+    app.state.vault = Down()
+    assert client.get(url).json()["reason"] == "no answer (ConnectError)"
+    app.state.vault = Vault()
+    assert client.get(url).json() == {
+        "available": True, "reason": None, "versions": 3, "disk_free_bytes": 5
+    }
 
 
 def test_vault_inventory_is_metadata_per_file(client, session):
@@ -268,6 +298,7 @@ def test_monitoring_routes_require_the_operator_token(tmp_path):
         "/api/v1/command-log",
         "/api/v1/recovery-jobs",
         "/api/v1/vault/inventory",
+        "/api/v1/vault/status",
     ):
         assert client.get(path).status_code == 401, path
         assert client.get(path, headers={"X-Operator-Token": "s3cret"}).status_code == 200, path

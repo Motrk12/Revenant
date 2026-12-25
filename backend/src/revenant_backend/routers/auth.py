@@ -243,18 +243,18 @@ def my_endpoint(
             .group_by(RecoveryFile.status)
         ).all()
     )
-    total = sum(statuses.values())
-    done = statuses.get("restored", 0) + statuses.get("hash_mismatch", 0)
     return MyEndpointOut(
         endpoint=EndpointOut.model_validate(endpoint),
         detections=[MyDetectionOut.model_validate(d) for d in detections],
         incidents=[MyIncidentOut.model_validate(i) for i in incidents],
         recovery=MyRecoveryOut(
-            files_total=total,
+            files_total=sum(statuses.values()),
             restored=statuses.get("restored", 0),
             hash_mismatch=statuses.get("hash_mismatch", 0),
             no_clean_version=statuses.get("no_clean_version", 0),
-            pending=total - done - statuses.get("no_clean_version", 0),
+            failed=statuses.get("failed", 0),
+            changed_since=statuses.get("changed_since", 0),
+            pending=sum(statuses.get(s, 0) for s in ("pending", "waiting", "restoring")),
         ),
     )
 

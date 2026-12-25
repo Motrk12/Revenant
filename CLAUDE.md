@@ -41,9 +41,10 @@ file_versions(id, endpoint_id, path, sha256, high_entropy_ratio, format, replace
                                                                  -- bytes live in the vault
 recovery_jobs(id, incident_id, status)
 alerts(id, detection_id, severity)
-commands(id, endpoint_id, action_id, kind, target, args, signed_payload, signature, status)
+commands(id, endpoint_id, action_id, kind, target, args, signed_payload, signature, status, deliveries)
                                                                  -- the signed agent channel
-recovery_files(id, job_id, path, clean_version, clean_sha256, status, restored_sha256)
+recovery_files(id, job_id, path, clean_version, clean_sha256, status, restored_sha256, attempts,
+               detail, next_try_at)
 runtime_settings(key, value)                                     -- the response mode, shared by both APIs
 
 ## Tech

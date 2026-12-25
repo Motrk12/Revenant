@@ -45,6 +45,8 @@ export interface RestoreResult {
   incident_id: number
   files: number
   restoring: number
+  /** The vault did not answer: tried again by the server itself. */
+  waiting: number
   no_clean_version: number
   failed: number
 }
@@ -189,7 +191,15 @@ export interface MyEndpoint {
   endpoint: Endpoint
   detections: { id: number; model_kind: string; verdict: string; score: number; technique: string | null; ts: string }[]
   incidents: { id: number; severity: string; state: string; title: string; opened_at: string; resolved_at: string | null }[]
-  recovery: { files_total: number; restored: number; hash_mismatch: number; no_clean_version: number; pending: number }
+  recovery: {
+    files_total: number
+    restored: number
+    hash_mismatch: number
+    no_clean_version: number
+    failed: number
+    changed_since: number
+    pending: number
+  }
 }
 
 export interface EnrollInfo {
@@ -283,6 +293,9 @@ export const api = {
   commandLog: (p: { limit?: number; status?: string } = {}) =>
     getJson<CommandRow[]>(`/api/v1/command-log${qs(p)}`),
   recoveryJobs: (limit = 50) => getJson<RecoveryJobRow[]>(`/api/v1/recovery-jobs${qs({ limit })}`),
+  recoveryFiles: (jobId: number) => getJson<RecoveryFileRow[]>(`/api/v1/recovery-jobs/${jobId}/files`),
+  retryRecovery: (jobId: number) => send<RestoreResult>('POST', `/api/v1/recovery-jobs/${jobId}/retry`),
+  vaultStatus: () => getJson<VaultStatus>('/api/v1/vault/status'),
   vaultInventory: (limit = 500) => getJson<VaultInventory>(`/api/v1/vault/inventory${qs({ limit })}`),
   policyTable: () => getJson<PolicyTable>('/api/v1/policy/table'),
   restoreFromDetection: (detectionId: number) =>
@@ -477,6 +490,10 @@ export interface RecoveryFileRow {
   clean_sha256: string | null
   restored_sha256: string | null
   status: string
+  /** Why it is not back yet, in the server's words. */
+  detail: string | null
+  attempts: number
+  next_try_at: string | null
   verified: boolean
 }
 
@@ -487,7 +504,22 @@ export interface RecoveryJobRow {
   total_files: number
   restored_files: number
   created_at: string
-  files: RecoveryFileRow[]
+  /** How many files are in which state. The files themselves: api.recoveryFiles. */
+  states: Record<string, number>
+  verified: number
+  next_try_at: string | null
+}
+
+/** The figures are missing when the vault does not answer. */
+export interface VaultStatus {
+  available: boolean
+  reason: string | null
+  versions?: number
+  stored_bytes?: number
+  disk_free_bytes?: number
+  disk_total_bytes?: number
+  /** Below this much free space the vault refuses new backups. */
+  min_free_bytes?: number
 }
 
 export interface VaultItem {

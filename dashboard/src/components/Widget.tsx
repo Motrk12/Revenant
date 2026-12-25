@@ -234,15 +234,15 @@ export function PageTitle({ title, sub, children }: { title: string; sub?: React
   )
 }
 
-/** Fetch on mount and again whenever `tick` changes (a live update or a manual refresh). A failure
- *  stays local to the widget that asked: the rest of the console keeps working. */
+/** Fetch on mount and again whenever `tick` changes (a live update or a manual refresh). `loading` is
+ *  the first time only: what is on screen stays until the new answer is there. A failure stays local
+ *  to the widget that asked: the rest of the console keeps working. */
 export function useApi<T>(load: () => Promise<T>, deps: unknown[]): { data: T | null; error: string | null; loading: boolean } {
   const [data, setData] = useState<T | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   useEffect(() => {
     let alive = true
-    setLoading(true)
     load()
       .then((d) => {
         if (!alive) return

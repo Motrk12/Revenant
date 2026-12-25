@@ -3,7 +3,7 @@
 from sqlalchemy import select
 
 from revenant_backend.inference_host import TECHNIQUE_BY_VERDICT
-from revenant_backend.models import Alert, Command, Detection, Incident
+from revenant_backend.models import Alert, Command, Detection, Incident, RecoveryJob
 
 
 class _NetworkHost:
@@ -47,6 +47,9 @@ def test_port_scan_raises_t1046_and_blocks_source(app, client, session, agent_he
     assert block.target == "10.0.0.9"
     assert kinds.index("block_ip") < kinds.index("isolate")  # block before isolate
     assert session.scalars(select(Incident)).one().state == "responding"
+    # No file was touched, so the console must not list a recovery for it.
+    assert session.scalars(select(RecoveryJob)).all() == []
+    assert client.get("/api/v1/recovery-jobs").json() == []
 
 
 def test_benign_flow_is_quiet(app, client, session, agent_headers):

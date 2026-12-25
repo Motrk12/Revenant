@@ -1,19 +1,33 @@
 """Recovery orchestrator: restore damaged files from their last known-clean vault version.
 
 For each damaged file the control unit flagged, pick the newest vault version recorded *before* the
-attack window whose hash is not the attacker's (encrypted) hash, read those clean bytes from the
-vault (backend role), and issue a signed restore command carrying them to the agent. When the agent
-reports back the SHA-256 of what it wrote, the backend verifies it matches the clean version.
+attack window whose hash is not the attacker's (encrypted) hash and issue a signed restore command
+for it. The command names the version by its SHA-256; the agent fetches the bytes over mutual TLS
+(an agent from before that gets them inside the command) and reports back the SHA-256 of what it
+wrote, which must be that of the clean version.
+
+One file's trouble is that file's alone, and none of it is final on the first try:
+
+* a copy the vault finds damaged is passed over for the next older clean one;
+* when the vault does not answer, the files wait and ``resume`` tries them again;
+* when the PC could not write a file (open in a program, disk full), it is tried again, a few
+  times and further apart each time.
+
+A late restore must not undo somebody's work. Any order that does not go out right after the
+incident was opened tells the agent since when: it leaves a file alone that was saved later and
+holds ordinary content (``changed_since``).
 """
 
 import hashlib
-from datetime import datetime
+import logging
+from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from revenant_backend.models import (
     Command,
+    Endpoint,
     Event,
     FileVersion,
     Incident,
@@ -22,7 +36,9 @@ from revenant_backend.models import (
 )
 from revenant_backend.security.signing import CommandSigner
 from revenant_backend.services import commands as command_service
-from revenant_backend.vault_client import VaultClient
+from revenant_backend.vault_client import VaultClient, VaultUnavailable, VersionDamaged
+
+logger = logging.getLogger(__name__)
 
 # A pushed version whose 4 KB blocks are mostly high-entropy looks like encrypted output.
 HIGH_ENTROPY_VERSION = 0.9
@@ -30,10 +46,27 @@ EMPTY_SHA256 = hashlib.sha256(b"").hexdigest()
 # The agent's FileChangeKind names for changes that wrote content.
 WRITE_KINDS = ("Created", "Modified")
 # File states a recovery job has finished with.
-SETTLED = ("restored", "no_clean_version", "hash_mismatch", "failed")
+SETTLED = ("restored", "changed_since", "no_clean_version", "hash_mismatch", "failed")
+# Of those, the ones that leave nothing to look at.
+FINE = ("restored", "changed_since")
+# Of the others, the ones an operator can ask for again.
+NOT_BACK = ("waiting", "failed", "no_clean_version", "hash_mismatch")
 # Restores are committed in slices this large, so the agent starts repairing while the rest of a
 # large attack is still being prepared.
 COMMIT_EVERY = 16
+# How long after each failed try the next one comes. After the last, the file counts as failed.
+RETRY_DELAYS = tuple(timedelta(seconds=s) for s in (15, 60, 300, 900, 3600))
+# A file nothing was ordered for yet is looked at again after this long: by then the vault may
+# answer, and a pass that is still planning has got to it.
+VAULT_RETRY = timedelta(seconds=30)
+# Trying stops after this long: by then the file belongs to newer work.
+RETRY_FOR = timedelta(hours=24)
+# An order given this long after the incident was opened makes the agent look for newer saves.
+CHECK_SAVES_AFTER = timedelta(minutes=1)
+# What the agent answers when it left a file alone because it was saved after the attack.
+RESULT_CHANGED_SINCE = "changed_since"
+# The first agent that fetches a restore's content itself instead of finding it in the command.
+FETCHES_CONTENT = (0, 2)
 
 
 def looks_encrypted(ratio: float | None, kind: str | None) -> bool:
@@ -203,21 +236,41 @@ def select_clean_version(
     file encrypted just before the window can be reported inside it.
     Returns the chosen record, or None if no clean version exists.
     """
-    candidates = [v for v in versions if _not_after(_parse_ts(v["ts"]), attack_started_at)]
-    if encrypted_sha256 is not None:
-        candidates = [v for v in candidates if v["sha256"] != encrypted_sha256]
-    if evidence_from is not None:
-        before = [
-            v for v in candidates
-            if _not_after(_parse_ts(v["ts"]), evidence_from) and v["sha256"] not in suspect_hashes
-        ]
-        if before:
-            return max(before, key=lambda v: v["version"])
-    # An empty version of a file that new is the moment a program created it, before it wrote to it.
-    candidates = [v for v in candidates if v["sha256"] not in suspect_hashes | {EMPTY_SHA256}]
-    if not candidates:
-        return None
-    return max(candidates, key=lambda v: v["version"])
+    found = clean_versions(
+        versions, attack_started_at, encrypted_sha256,
+        evidence_from=evidence_from, suspect_hashes=suspect_hashes,
+    )
+    return found[0] if found else None
+
+
+def clean_versions(
+    versions: list[dict],
+    attack_started_at: datetime,
+    encrypted_sha256: str | None = None,
+    *,
+    evidence_from: datetime | None = None,
+    suspect_hashes: frozenset[str] = frozenset(),
+) -> list[dict]:
+    """Every version ``select_clean_version`` would accept, the one it prefers first. The others are
+    there for when the vault no longer has the preferred one intact."""
+    candidates = sorted(
+        (
+            v for v in versions
+            if _not_after(_parse_ts(v["ts"]), attack_started_at)
+            and v["sha256"] != encrypted_sha256 and v["sha256"] not in suspect_hashes
+        ),
+        key=lambda v: v["version"], reverse=True,
+    )
+    before: list[dict] = []
+    inside: list[dict] = []
+    for v in candidates:
+        if evidence_from is not None and _not_after(_parse_ts(v["ts"]), evidence_from):
+            before.append(v)
+        elif v["sha256"] != EMPTY_SHA256:
+            # An empty version of a file that new is the moment a program created it, before it
+            # wrote to it.
+            inside.append(v)
+    return before + inside
 
 
 def run_recovery(
@@ -229,28 +282,24 @@ def run_recovery(
     damaged_files: list[str],
     attack_started_at: datetime | None = None,
     encrypted_hashes: dict[str, str] | None = None,
-    endpoint_id: int | None = None,
     evidence_from: datetime | None = None,
     suspect_hashes: frozenset[str] = frozenset(),
 ) -> RecoveryJob:
     """Plan and launch recovery for an incident. Returns the recovery job with per-file rows.
 
     Commits as it goes (see COMMIT_EVERY), so the first files are restored without waiting for the
-    last one to be prepared.
+    last one to be prepared. A vault that does not answer raises nothing: the files wait for it.
     """
     if signer is None:
         raise RuntimeError("no signing key available to issue restore commands")
-    attack_started_at = attack_started_at or incident.opened_at
-    encrypted_hashes = encrypted_hashes or {}
-    endpoint_id = endpoint_id if endpoint_id is not None else incident.endpoint_id
-
     job = next(iter(incident.recovery_jobs), None)
     if job is None:
         job = RecoveryJob(incident_id=incident.id)
         incident.recovery_jobs.append(job)
     job.status = "running"
     job.restored_files = job.restored_files or 0
-    session.flush()
+    job.attack_started_at = job.attack_started_at or attack_started_at or incident.opened_at
+    job.evidence_from = job.evidence_from or evidence_from
 
     # A later detection of the same attack can add files to the job; a file is planned only once.
     # One that is still pending was listed while the mode held the restore for a human.
@@ -260,36 +309,214 @@ def run_recovery(
         if p not in records or records[p].status == "pending"
     ]
     job.total_files = len(records.keys() | set(todo))
-    for done, path in enumerate(todo):
-        if done and done % COMMIT_EVERY == 0:
-            session.commit()
-        record = records.get(path)
-        if record is None:
-            record = RecoveryFile(path=path, status="pending")
-            job.files.append(record)
-        versions = vault.list_versions(endpoint_id, path)
-        clean = select_clean_version(
-            versions, attack_started_at, encrypted_hashes.get(path),
-            evidence_from=evidence_from, suspect_hashes=suspect_hashes,
-        )
-        if clean is None:
-            record.status = "no_clean_version"
-            continue
-        content_b64, sha = vault.read_content_base64(clean["id"])
-        if sha != clean["sha256"]:
-            record.status = "failed"
-            continue
-        command = command_service.issue_command(
-            session, signer, endpoint_id=endpoint_id, kind="restore", target=path,
-            args={"version": clean["version"], "sha256": sha, "content_base64": content_b64},
-        )
-        record.clean_version = clean["version"]
-        record.clean_sha256 = sha
-        record.command_id = command.id
-        record.status = "restoring"
-    session.commit()
+    now = datetime.now(UTC)
+    give_up_at = now + _retry_for(session.get(Endpoint, incident.endpoint_id))
+    for path in todo:
+        if path not in records:
+            records[path] = RecoveryFile(path=path)
+            job.files.append(records[path])
+        # Waiting from the start: if this pass is cut short, the caretaker takes over the rest.
+        _wait(records[path], None, now + VAULT_RETRY)
+        records[path].give_up_at = give_up_at
+    _restore_all(
+        session, signer, vault, incident, job, [records[p] for p in todo],
+        suspect_hashes, encrypted_hashes,
+    )
     _settle(session, job)
     return job
+
+
+def _restore_all(
+    session: Session, signer: CommandSigner, vault: VaultClient, incident: Incident,
+    job: RecoveryJob, records: list[RecoveryFile], suspect_hashes: frozenset[str],
+    encrypted_hashes: dict[str, str] | None = None,
+) -> None:
+    """Order one restore per file, or note why it has to wait or cannot be done.
+
+    For each slice the vault is asked first and the answers are written afterwards: a vault that is
+    slow to answer must not keep every other PC's reports waiting for the database.
+    """
+    fetches = _fetches_content(session.get(Endpoint, incident.endpoint_id))
+    outage: str | None = None
+    for at in range(0, len(records), COMMIT_EVERY):
+        session.commit()
+        part = _still_waiting(session, records[at:at + COMMIT_EVERY])
+        copies: dict[str, tuple[dict | None, int]] = {}
+        for record in part:
+            if outage is not None:
+                break  # not asked again for every file that is left
+            try:
+                clean = clean_versions(
+                    vault.list_versions(incident.endpoint_id, record.path), job.attack_started_at,
+                    (encrypted_hashes or {}).get(record.path),
+                    evidence_from=job.evidence_from, suspect_hashes=suspect_hashes,
+                )
+                copies[record.path] = _intact_copy(vault, record.path, clean, fetches)
+            except VaultUnavailable as exc:
+                outage = str(exc)
+                logger.warning("recovery waits for the vault: %s", outage)
+        for record in part:
+            if record.path in copies:
+                _order(session, signer, incident, record, *copies[record.path])
+            else:
+                _wait(
+                    record, f"the vault is not available: {outage}",
+                    datetime.now(UTC) + VAULT_RETRY,
+                )
+    session.commit()
+
+
+def _still_waiting(session: Session, records: list[RecoveryFile]) -> list[RecoveryFile]:
+    """Without those another pass has taken care of: an operator's request runs in the console's
+    process, the caretaker in the agent API's."""
+    waiting = set(session.scalars(
+        select(RecoveryFile.id).where(
+            RecoveryFile.id.in_([r.id for r in records]), RecoveryFile.status == "waiting"
+        )
+    ))
+    return [r for r in records if r.id in waiting]
+
+
+def _intact_copy(
+    vault: VaultClient, path: str, clean: list[dict], fetches: bool
+) -> tuple[dict | None, int]:
+    """What the order has to say to restore the best version the vault still has intact, and how
+    many better ones were passed over because they are damaged."""
+    for damaged, version in enumerate(clean):
+        args = {"version": version["version"], "sha256": version["sha256"]}
+        try:
+            if fetches:
+                vault.check(version["id"])
+                return args | {"version_id": version["id"], "size": version["size"]}, damaged
+            content, sha = vault.read_content_base64(version["id"])
+            if sha == version["sha256"]:
+                return args | {"content_base64": content}, damaged
+        except VersionDamaged:
+            pass
+        logger.error("version %s of %s is damaged in the vault", version["version"], path)
+    return None, len(clean)
+
+
+def _order(
+    session: Session, signer: CommandSigner, incident: Incident, record: RecoveryFile,
+    args: dict | None, damaged: int,
+) -> None:
+    if args is None:
+        if damaged:
+            _finish(record, "failed", "every clean version of it is damaged in the vault")
+        else:
+            _finish(record, "no_clean_version", None)
+        return
+    opened_at = _utc(incident.opened_at)
+    if record.attempts or datetime.now(UTC) - opened_at > CHECK_SAVES_AFTER:
+        args = args | {"not_if_saved_after": opened_at.isoformat(timespec="seconds")}
+    command = command_service.issue_command(
+        session, signer, endpoint_id=incident.endpoint_id, kind="restore", target=record.path,
+        args=args,
+    )
+    record.clean_version = args["version"]
+    record.clean_sha256 = args["sha256"]
+    record.command_id = command.id
+    record.attempts = (record.attempts or 0) + 1
+    _finish(
+        record, "restoring",
+        f"{damaged} newer version(s) of it are damaged in the vault" if damaged else None,
+    )
+
+
+def _fetches_content(endpoint: Endpoint | None) -> bool:
+    """Whether this PC's agent downloads what it restores. The bytes then never pass through the
+    database, which used to keep a second copy of every file ever restored."""
+    parts = (endpoint.agent_version if endpoint else "").split(".")
+    return all(p.isdigit() for p in parts) and tuple(map(int, parts)) >= FETCHES_CONTENT
+
+
+def _retry_for(endpoint: Endpoint | None) -> timedelta:
+    return RETRY_FOR if _fetches_content(endpoint) else command_service.RESTORE_UNCHECKED_WITHIN
+
+
+def _wait(record: RecoveryFile, reason: str | None, until: datetime) -> None:
+    record.status = "waiting"
+    record.detail = reason[:255] if reason else None
+    record.next_try_at = until
+
+
+def _finish(record: RecoveryFile, status: str, detail: str | None) -> None:
+    record.status = status
+    record.detail = detail[:255] if detail else None
+    record.next_try_at = None
+
+
+def resume(
+    session: Session, signer: CommandSigner, vault: VaultClient, now: datetime | None = None
+) -> None:
+    """Try the files again that are waiting: for the vault to answer, or because the PC could not
+    write them. Called regularly by the caretaker."""
+    now = now or datetime.now(UTC)
+    due: dict[int, list[RecoveryFile]] = {}
+    for record in session.scalars(
+        select(RecoveryFile)
+        .where(
+            RecoveryFile.status == "waiting",
+            or_(RecoveryFile.next_try_at.is_(None), RecoveryFile.next_try_at <= now),
+        )
+        .order_by(RecoveryFile.id)
+    ):
+        due.setdefault(record.job_id, []).append(record)
+    vault_answers: bool | None = None  # asked once, and only if there is something to do
+    for job_id, records in due.items():
+        job = session.get(RecoveryJob, job_id)
+        left = []
+        for record in records:
+            if record.give_up_at is None or now > _utc(record.give_up_at):
+                _finish(record, "failed", f"given up; the last reason was: {record.detail}")
+            else:
+                left.append(record)
+        if left and vault_answers is None:
+            vault_answers = vault.available()
+        if left and vault_answers:
+            _try_again(session, signer, vault, job, left)
+        session.flush()
+        _settle(session, job)
+        session.commit()
+
+
+def _try_again(
+    session: Session, signer: CommandSigner, vault: VaultClient, job: RecoveryJob,
+    records: list[RecoveryFile],
+) -> None:
+    incident = session.get(Incident, job.incident_id)
+    since = _utc(job.evidence_from or job.attack_started_at)
+    _, suspect = changed_since(session, incident.endpoint_id, since)
+    _restore_all(session, signer, vault, incident, job, records, suspect)
+
+
+def retry(
+    session: Session, signer: CommandSigner, vault: VaultClient, job: RecoveryJob
+) -> int:
+    """An operator asks for another try of every file that is not back. Returns how many."""
+    if job.attack_started_at is None:
+        raise ValueError(
+            "This recovery was planned by an older version of the server and cannot be repeated. "
+            "Use Restore files on its detection instead."
+        )
+    records = [f for f in job.files if f.status in NOT_BACK]
+    now = datetime.now(UTC)
+    incident = session.get(Incident, job.incident_id)
+    give_up_at = now + _retry_for(session.get(Endpoint, incident.endpoint_id))
+    for record in records:
+        record.attempts = 0
+        record.give_up_at = give_up_at
+        _wait(record, record.detail, now + VAULT_RETRY)
+    if records:
+        _try_again(session, signer, vault, job, records)
+        _settle(session, job)
+    return len(records)
+
+
+def _utc(ts: datetime) -> datetime:
+    """SQLite hands back naive datetimes; everything is stored in UTC."""
+    return ts if ts.tzinfo else ts.replace(tzinfo=UTC)
 
 
 def _settle(session: Session, job: RecoveryJob) -> None:
@@ -300,21 +527,46 @@ def _settle(session: Session, job: RecoveryJob) -> None:
     ).all()
     job.restored_files = statuses.count("restored")
     if len(statuses) >= job.total_files and all(s in SETTLED for s in statuses):
-        job.status = "done" if job.restored_files == job.total_files else "completed_with_errors"
+        fine = all(s in FINE for s in statuses)
+        job.status = "done" if fine else "completed_with_errors"
+    else:
+        job.status = "running"
     session.flush()
+
+
+def _file_of(session: Session, command: Command) -> RecoveryFile | None:
+    return session.scalar(select(RecoveryFile).where(RecoveryFile.command_id == command.id))
 
 
 def verify_restore(session: Session, command: Command, restored_sha256: str | None) -> bool:
     """Called on a restore command's ack: verify the agent wrote back the clean bytes."""
-    record = session.query(RecoveryFile).filter(RecoveryFile.command_id == command.id).first()
+    record = _file_of(session, command)
     if record is None:
         return False
     record.restored_sha256 = restored_sha256
     ok = bool(restored_sha256) and restored_sha256 == record.clean_sha256
-    record.status = "restored" if ok else "hash_mismatch"
-
+    # What the order was noted down with stays: that a newer version of the file was damaged.
+    _finish(record, "restored" if ok else "hash_mismatch", record.detail)
     session.flush()
-    job = session.get(RecoveryJob, record.job_id)
-    if job is not None:
-        _settle(session, job)
+    _settle(session, session.get(RecoveryJob, record.job_id))
     return ok
+
+
+def restore_failed(session: Session, command: Command, reason: str | None) -> None:
+    """Called when the PC could not carry a restore out, or never answered: wait and try again, a
+    limited number of times."""
+    record = _file_of(session, command)
+    if record is None or record.status != "restoring":
+        return
+    attempts = record.attempts or 1
+    if reason == RESULT_CHANGED_SINCE:
+        _finish(record, "changed_since", "saved again after the attack, so it was left as it is")
+    elif attempts > len(RETRY_DELAYS):
+        _finish(record, "failed", f"on the PC: {reason or 'no reason given'}")
+    else:
+        _wait(
+            record, f"on the PC: {reason or 'no reason given'}",
+            datetime.now(UTC) + RETRY_DELAYS[attempts - 1],
+        )
+    session.flush()
+    _settle(session, session.get(RecoveryJob, record.job_id))

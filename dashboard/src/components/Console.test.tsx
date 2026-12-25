@@ -7,13 +7,14 @@ import {
   type EventRow,
   type Incident,
   type PolicyTable as PolicyTableData,
+  type RecoveryFileRow,
   type RecoveryJobRow,
 } from '../api'
 import { Sidebar, TopBar } from './Shell'
 import { BarCell, Donut, Gauge } from './Widget'
 import { LogViewer } from './pages/LogViewer'
 import { PolicyTable } from './pages/PolicyTable'
-import { RecoveryJobs } from './pages/Recovery'
+import { RecoveryJobs, vaultProblem } from './pages/Recovery'
 import { DashboardStatus } from './pages/DashboardStatus'
 
 const config: AppConfig = {
@@ -227,21 +228,72 @@ describe('log viewer', () => {
   })
 })
 
+function run(over: Partial<RecoveryJobRow> = {}): RecoveryJobRow {
+  return {
+    id: 3, incident_id: 4, status: 'running', total_files: 2, restored_files: 1, created_at: new Date().toISOString(),
+    states: { restored: 1, waiting: 1 }, verified: 1, next_try_at: null, ...over,
+  }
+}
+
+function file(over: Partial<RecoveryFileRow>): RecoveryFileRow {
+  return {
+    path: 'C:/docs/a.txt', clean_version: null, clean_sha256: null, restored_sha256: null, status: 'waiting',
+    detail: null, attempts: 1, next_try_at: null, verified: false, ...over,
+  }
+}
+
 describe('recovery', () => {
+  it('says why a file is not back yet, and tries again when asked', async () => {
+    const jobs = vi.spyOn(api, 'recoveryJobs').mockResolvedValue([run()])
+    vi.spyOn(api, 'recoveryFiles').mockResolvedValue([file({ detail: 'on the PC: the file is in use' })])
+    const retry = vi
+      .spyOn(api, 'retryRecovery')
+      .mockResolvedValue({ incident_id: 4, files: 2, restoring: 1, waiting: 0, no_clean_version: 0, failed: 0 })
+    render(<RecoveryJobs tick={0} />)
+    fireEvent.click(await screen.findByText('1/2 hash-verified'))
+    expect(await screen.findByText('on the PC: the file is in use')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Try again (1)' }))
+    expect(await screen.findByText('Job 3: 1 being restored.')).toBeTruthy()
+    expect(retry).toHaveBeenCalledWith(3)
+    await waitFor(() => expect(jobs).toHaveBeenCalledTimes(2))
+  })
+
+  it('shows the reason when the server refuses to try again', async () => {
+    vi.spyOn(api, 'recoveryJobs').mockResolvedValue([run({ states: { failed: 2 } })])
+    vi.spyOn(api, 'retryRecovery').mockRejectedValue(new Error('planned by an older version'))
+    render(<RecoveryJobs tick={0} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again (2)' }))
+    expect(await screen.findByText('Job 3: planned by an older version')).toBeTruthy()
+  })
+
+  it('offers nothing to try again once every file is settled', async () => {
+    vi.spyOn(api, 'recoveryJobs').mockResolvedValue([run({ status: 'done', states: { restored: 1, changed_since: 1 } })])
+    render(<RecoveryJobs tick={0} />)
+    await screen.findByText('1/2 hash-verified')
+    expect(screen.queryByRole('button', { name: /Try again/ })).toBeNull()
+  })
+
+  it('warns when the vault is down, full or nearly full', () => {
+    const GB = 1024 ** 3
+    const free = (n: number) => vaultProblem({ available: true, reason: null, disk_free_bytes: n * GB, min_free_bytes: GB })
+    expect(vaultProblem({ available: false, reason: 'no answer' })?.text).toContain('nothing is backed up')
+    expect(free(0.5)?.level).toBe('bad')
+    expect(free(2)?.level).toBe('warn')
+    expect(free(50)).toBeNull()
+    expect(vaultProblem(null)).toBeNull()
+  })
+
   it('shows each file as verified only when the restored hash matched the clean one', async () => {
-    const job: RecoveryJobRow = {
-      id: 3, incident_id: 4, status: 'done', total_files: 2, restored_files: 1, created_at: new Date().toISOString(),
-      files: [
-        { path: 'C:/docs/a.txt', clean_version: 1, clean_sha256: 'ab'.repeat(32), restored_sha256: 'ab'.repeat(32), status: 'restored', verified: true },
-        { path: 'C:/docs/b.txt', clean_version: null, clean_sha256: null, restored_sha256: null, status: 'no_clean_version', verified: false },
-      ],
-    }
-    vi.spyOn(api, 'recoveryJobs').mockResolvedValue([job])
+    vi.spyOn(api, 'recoveryJobs').mockResolvedValue([run({ status: 'completed_with_errors', states: { restored: 1, no_clean_version: 1 } })])
+    vi.spyOn(api, 'recoveryFiles').mockResolvedValue([
+      file({ clean_version: 1, clean_sha256: 'ab'.repeat(32), restored_sha256: 'ab'.repeat(32), status: 'restored', verified: true }),
+      file({ path: 'C:/docs/b.txt', status: 'no_clean_version' }),
+    ])
     render(<RecoveryJobs tick={0} />)
     await waitFor(() => expect(screen.getByText('1/2 hash-verified')).toBeTruthy())
     fireEvent.click(screen.getByText('1/2 hash-verified'))
-    expect(screen.getByText('no_clean_version')).toBeTruthy()
-    expect(screen.getByText('match')).toBeTruthy()
+    expect(await screen.findByText('no clean version')).toBeTruthy()
+    expect(screen.getAllByText('match')).toHaveLength(1)
   })
 })
 

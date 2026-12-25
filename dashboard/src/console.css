@@ -311,6 +311,10 @@ main.fx-content {
   border-radius: 3px;
   padding: 8px 12px;
 }
+.fx-banner-warn {
+  background: color-mix(in srgb, var(--ap-warn) 12%, var(--ap-panel));
+  border-color: var(--ap-warn);
+}
 .fx-pagetitle { display: flex; align-items: baseline; gap: 12px; }
 .fx-pagetitle h1 { margin: 0; font-size: 18px; font-weight: 600; }
 .fx-pagetitle-sub { color: var(--ap-muted); }

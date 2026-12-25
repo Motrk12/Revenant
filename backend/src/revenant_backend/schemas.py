@@ -194,7 +194,9 @@ class MyRecoveryOut(BaseModel):
     restored: int
     hash_mismatch: int
     no_clean_version: int
-    pending: int
+    failed: int
+    changed_since: int  # saved again after the attack, so they were left as they are
+    pending: int  # still being worked on
 
 
 class MyEndpointOut(BaseModel):
@@ -265,6 +267,7 @@ class RestoreOut(BaseModel):
     incident_id: int
     files: int
     restoring: int
+    waiting: int = 0  # the vault did not answer; tried again by itself
     no_clean_version: int
     failed: int
 

@@ -13,11 +13,11 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import distinct, func, select
-from sqlalchemy.orm import Session, defer, selectinload
+from sqlalchemy.orm import Session, defer
 
-from revenant_backend.deps import get_session
+from revenant_backend.deps import get_session, get_vault
 from revenant_backend.models import (
     Action,
     Alert,
@@ -27,6 +27,7 @@ from revenant_backend.models import (
     Event,
     FileVersion,
     Incident,
+    RecoveryFile,
     RecoveryJob,
 )
 from revenant_backend.routers.dashboard import require_operator
@@ -34,6 +35,7 @@ from revenant_backend.services import policy as policy_svc
 from revenant_backend.services import sysinfo
 from revenant_backend.services.commands import COMMAND_KINDS
 from revenant_backend.services.runtime import MODES
+from revenant_backend.vault_client import VaultUnavailable
 
 router = APIRouter(prefix="/api/v1", tags=["monitor"], dependencies=[Depends(require_operator)])
 
@@ -323,14 +325,29 @@ def command_log(
 # --------------------------------------------------------------------------- recovery
 @router.get("/recovery-jobs")
 def recovery_jobs(session: Session = Depends(get_session), limit: int = 50) -> list[dict]:
-    """Each recovery run with its per-file outcome: which clean version was used and whether the
-    hash the agent reported back matched it."""
-    query = (
+    """Each recovery run, with how many of its files are in which state. The files themselves are
+    asked for one run at a time: an attack can damage thousands."""
+    jobs = session.scalars(
         select(RecoveryJob)
-        .options(selectinload(RecoveryJob.files))
-        .order_by(RecoveryJob.id.desc())
-        .limit(_limit(limit, 500))
-    )
+        .where(RecoveryJob.total_files > 0)  # older servers noted one for every incident
+        .order_by(RecoveryJob.id.desc()).limit(_limit(limit, 500))
+    ).all()
+    states: dict[int, dict[str, int]] = defaultdict(dict)
+    verified: dict[int, int] = defaultdict(int)
+    next_try: dict[int, datetime] = {}
+    matches = RecoveryFile.clean_sha256 == RecoveryFile.restored_sha256
+    for job_id, state, files, good, soonest in session.execute(
+        select(
+            RecoveryFile.job_id, RecoveryFile.status, func.count(),
+            func.count().filter(matches), func.min(RecoveryFile.next_try_at),
+        )
+        .where(RecoveryFile.job_id.in_([j.id for j in jobs]))
+        .group_by(RecoveryFile.job_id, RecoveryFile.status)
+    ):
+        states[job_id][state] = files
+        verified[job_id] += good
+        if state == "waiting" and soonest is not None:
+            next_try[job_id] = soonest
     return [
         {
             "id": j.id,
@@ -339,20 +356,52 @@ def recovery_jobs(session: Session = Depends(get_session), limit: int = 50) -> l
             "total_files": j.total_files,
             "restored_files": j.restored_files,
             "created_at": _utc(j.created_at),
-            "files": [
-                {
-                    "path": f.path,
-                    "clean_version": f.clean_version,
-                    "clean_sha256": f.clean_sha256,
-                    "restored_sha256": f.restored_sha256,
-                    "status": f.status,
-                    "verified": bool(f.clean_sha256 and f.clean_sha256 == f.restored_sha256),
-                }
-                for f in j.files
-            ],
+            "states": states[j.id],
+            "verified": verified[j.id],
+            "next_try_at": _utc(next_try.get(j.id)),
         }
-        for j in session.scalars(query)
+        for j in jobs
     ]
+
+
+@router.get("/recovery-jobs/{job_id}/files")
+def recovery_files(
+    job_id: int, session: Session = Depends(get_session), limit: int = 1000
+) -> list[dict]:
+    """One run's files: which clean version was used, whether the hash the agent reported back
+    matched it, and why a file is not back yet. Those that need attention come first."""
+    if session.get(RecoveryJob, job_id) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "recovery not found")
+    fine = RecoveryFile.status.in_(("restored", "changed_since"))
+    return [
+        {
+            "path": f.path,
+            "clean_version": f.clean_version,
+            "clean_sha256": f.clean_sha256,
+            "restored_sha256": f.restored_sha256,
+            "status": f.status,
+            "detail": f.detail,
+            "attempts": f.attempts,
+            "next_try_at": _utc(f.next_try_at),
+            "verified": bool(f.clean_sha256 and f.clean_sha256 == f.restored_sha256),
+        }
+        for f in session.scalars(
+            select(RecoveryFile).where(RecoveryFile.job_id == job_id)
+            .order_by(fine, RecoveryFile.id).limit(_limit(limit, 5000))
+        )
+    ]
+
+
+@router.get("/vault/status")
+def vault_status(vault=Depends(get_vault)) -> dict:
+    """Whether the vault answers, how much it holds and how much room its disk has left. Backups
+    stop without a sound when either goes wrong, so the console has to say it."""
+    if vault is None:
+        return {"available": False, "reason": "no vault is configured"}
+    try:
+        return {"available": True, "reason": None, **vault.stats()}
+    except VaultUnavailable as exc:
+        return {"available": False, "reason": str(exc)}
 
 
 @router.get("/vault/inventory")
