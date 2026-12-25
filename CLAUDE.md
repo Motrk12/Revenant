@@ -23,21 +23,21 @@ attacker cannot reach.
   Simulators must be harmless, guarded by SANDBOX=1, and confined to a dedicated sandbox folder.
 
 ## Architecture
-Agent (PC): file + process + traffic monitoring → features; pushes pre-change file versions
-(write-once) to the vault; streams events over mTLS; executes signed commands
+Agent (PC): file + process + traffic monitoring → features; pushes a first copy of every protected
+file and every later version (write-once) to the vault; streams events over mTLS; executes signed commands
 (terminate, quarantine, isolate, delete, restore).
 Management server: FastAPI backend (API + control unit + ONNX inference), PostgreSQL, the immutable vault,
 and the React dashboard. The control unit decides and issues signed commands; recovery restores the
 last known-clean version and hash-verifies it.
 
 ## Data model (PostgreSQL)
-endpoints(id, hostname, os_version, status)
+endpoints(id, hostname, os_version, status, backup)              -- backup: progress of the first copy
 events(id, endpoint_id, type, ts, payload)
 detections(id, event_id, verdict, score, technique)
 incidents(id, severity, state, opened_at)
 actions(id, incident_id, kind, target, args, result, autonomous, ts)
                                                                  -- append-only, hash-chained
-file_versions(id, endpoint_id, path, sha256, high_entropy_ratio, format, replaces, ts)
+file_versions(id, endpoint_id, path, sha256, high_entropy_ratio, format, replaces, first_backup, ts)
                                                                  -- bytes live in the vault
 recovery_jobs(id, incident_id, status)
 alerts(id, detection_id, severity)

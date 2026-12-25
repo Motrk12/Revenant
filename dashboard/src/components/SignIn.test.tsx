@@ -30,6 +30,7 @@ const pc: Endpoint = {
   status: 'suspicious',
   agent_version: '0.1.0.0',
   last_seen: new Date().toISOString(),
+  backup: null,
 }
 
 afterEach(() => {

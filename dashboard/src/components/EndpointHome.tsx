@@ -7,6 +7,7 @@
 import { useEffect, useState } from 'react'
 import { auth, type MyEndpoint, type SessionInfo } from '../api'
 import { Empty, Led, Panel, endpointLevel, severityLevel, when } from './Appliance'
+import { BackupState } from './BackupState'
 import { IncidentAssistant } from './IncidentAssistant'
 import { LogoMark } from './Logo'
 import { ThemeToggle } from './ThemeToggle'
@@ -77,6 +78,12 @@ export function EndpointHome({ session, onSignOut }: { session: SessionInfo; onS
                     <th>Protection</th>
                     <td>
                       <Led level={endpointLevel(ep.status)}>{ep.status}</Led>
+                    </td>
+                  </tr>
+                  <tr>
+                    <th>Backup of your files</th>
+                    <td className="wrap">
+                      <BackupState endpoint={ep} />
                     </td>
                   </tr>
                   <tr>

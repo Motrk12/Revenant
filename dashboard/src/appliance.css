@@ -209,6 +209,8 @@
 }
 .ap-table .num { text-align: right; }
 .ap-table td.wrap { word-break: break-all; }
+/* Words under a value, unlike a path, break between words. */
+.ap-table td.wrap .fx-widget-sub { word-break: normal; overflow-wrap: anywhere; }
 .ap-empty {
   padding: 14px 10px;
   color: var(--ap-muted);

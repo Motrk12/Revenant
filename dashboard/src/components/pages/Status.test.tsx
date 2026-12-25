@@ -28,10 +28,12 @@ const base: AppConfig = {
 const endpoint: Endpoint = {
   id: 1,
   hostname: 'REVENANT-PC',
+  client_cn: null,
   os_version: 'Windows 11 Pro',
   status: 'infected',
   agent_version: '0.1.0',
   last_seen: new Date().toISOString(),
+  backup: null,
 }
 
 describe('Status page', () => {

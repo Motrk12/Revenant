@@ -21,7 +21,8 @@ and executes a command only after verifying the backend's Ed25519 signature.
 
 ## Events (agent → backend, `POST /api/v1/events`)
 
-A batch carries `hostname`, `os_version`, `agent_version`, an `events` array and a `features` array.
+A batch carries `hostname`, `os_version`, `agent_version`, an `events` array and a `features` array,
+and when there is something to say `found` and `backup` (see *Backups* below and `docs/api.md`).
 
 | Event `type` | `payload` |
 | --- | --- |
@@ -54,6 +55,35 @@ The sequence is sent every batch while the last 30 seconds are active enough, an
 a mean `write_ops_log` of 1.0: the model learned from whole-disk traces and scores nearly idle
 sequences arbitrarily. See `docs/evaluation.md`, "The behaviour model on agent data".
 
+## Backups
+
+**Changed files.** The watcher hands every created, changed or renamed file to four workers, which
+push its content to the vault and report a `file_version` event once the vault has it. A push that
+fails is tried again until it works; a file that changes several times meanwhile is pushed once, as it
+is then.
+
+**Files that were already there.** When the agent starts, and every six hours after that, it goes
+through the protected folders and compares each file's size and date with its own list of what is
+stored (`stored-files.jsonl`, next to the program; the agent cannot ask the vault). What is missing is
+copied one file at a time, the most recently used first and files over 50 MB last, and only while no
+changed file is waiting. That covers the files from before protection began and those that changed
+while the agent was not running. They are reported in `found`, not as events, because nothing has
+happened to them: the encryption rule does not count them.
+
+Not copied: temporary Office files (`~$…`), files that are both hidden and system, the recycle bin,
+Revenant's own folders, and what lies behind links and junctions. Files that exist only in the cloud
+(OneDrive placeholders) are counted and shown, but not downloaded. A file changed in the last minute is
+left to the watcher and looked at again a minute later.
+
+**Waiting.** The first backup stops before the vault's disk is full: it needs twice the free space
+that the backup of a changed file needs, so the room that is left goes to files in use. While the vault
+is away or full, the agent waits and says so in `backup`, which the console and the Revenant Agent
+window show.
+
+**A new server or vault.** The answer to every report names the database and the vault the backups are
+in (`backup_set`). When that name changes, the earlier backups are gone and the agent copies everything
+again. A PC on which nothing happens reports once a minute, so this does not go unnoticed.
+
 ## Commands (backend → agent)
 
 `GET /api/v1/commands` returns pending commands:
@@ -74,9 +104,20 @@ is rejected and acknowledged as `signature rejected`.
 | `quarantine` | file path | move the file to the quarantine folder; refused for installed software (Windows, Program Files), for interpreters such as `python.exe` or `powershell.exe` (a script attacker is stopped, and the interpreter stays), and for the management server's own programs |
 | `isolate` | hostname | block non-management traffic via Windows Firewall |
 | `delete` | file path | delete the file |
-| `restore` | file path | write back the clean bytes from `args.content_base64`; the ack's `result` is the SHA-256 the agent wrote, which the backend verifies against the clean version |
+| `restore` | file path | download the clean version (`GET /api/v1/commands/{id}/content`), check it against the signed `args.sha256`, and only then write it into the file; the ack's `result` is the SHA-256 the agent wrote, which the backend verifies against the clean version. Three at a time, beside the other commands. A file saved again since the attack is left alone (`changed_since`) |
 
-`POST /api/v1/commands/ack` reports `{ command_id, success, result }` for each command.
+`POST /api/v1/commands/ack` reports `{ command_id, success, result }` for each command. What was done
+is noted in `done-commands.json` first, so a command that is sent again because its answer got lost is
+answered, not carried out twice.
+
+## Updating
+
+`RevenantAgent.exe` from a new download, opened from its own folder, finds the installed service and
+offers to update it: it stops the service, replaces the program files and starts it again. The settings,
+the certificate, the waiting reports and the list of stored files stay. All new files are on the disk
+before the first old one is renamed, and if one cannot be replaced, all are put back
+(`AgentUpdate.cs`). The download holds no `appsettings.json`, so extracting it over an installed agent
+does not undo its settings either.
 
 ## Trust & safety
 

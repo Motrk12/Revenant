@@ -7,9 +7,9 @@ Revenant protects a single Windows PC. A native Windows agent watches files, pro
 flows and streams them over mutual TLS to a management server. The management server runs machine-learning models
 (malware, ransomware and network-intrusion classifiers), decides on a response, and sends
 Ed25519-signed commands back to the agent to terminate, quarantine, isolate, delete or restore.
-Before any protected file changes, the agent pushes the old version into an append-only vault that the
-PC can write to but never read, list or delete — so files an attacker damages can be restored from
-their last known-clean version.
+The agent copies every protected file into an append-only vault, and each new version when a file
+changes. The PC can write to that vault but never read, list or delete — so files an attacker damages
+can be restored from their last known-clean version.
 
 > **This README is the guide for the team.** It explains the design, the repository layout, every
 > planned feature, the build phases with their commits, and what is left to do.
@@ -56,7 +56,7 @@ These are settled and must not be changed (they are what make the design defensi
     │  File / process / traffic monitor │        │  FastAPI backend                      │
     │           │                        │  mTLS  │   ├─ API (agent + dashboard)          │
     │           ▼  features + events ───────────► │   ├─ Inference host (ONNX models)     │
-    │  Pre-change file versions ────────────────► │   ├─ Control unit (decide + respond)  │
+    │  File versions ───────────────────────────► │   ├─ Control unit (decide + respond)  │
     │           (write-only)             │        │   └─ Recovery orchestrator            │
     │                                    │        │  PostgreSQL  ·  Redis                 │
     │  Signed-command executor ◄──────────────────┤  Immutable vault (backups)            │
@@ -87,7 +87,7 @@ Each component is a self-contained package with its own README.
 
 | Path | Component | Key features |
 | --- | --- | --- |
-| [`agent/`](agent/) | Windows endpoint agent (C# / .NET 8) | File/process monitoring, live capture of the PC's own network flows (83 CICFlowMeter features), pre-change version push (write-only), event streaming over mTLS with an offline spool, signed-command execution with a freshness/replay guard, server discovery on UDP 8444, enrollment by one-time code, Windows service + `RevenantAgent.exe` GUI |
+| [`agent/`](agent/) | Windows endpoint agent (C# / .NET 8) | File/process monitoring, live capture of the PC's own network flows (83 CICFlowMeter features), a first copy of every protected file and every later version pushed to the vault (write-only), event streaming over mTLS with an offline spool, signed-command execution with a freshness/replay guard, server discovery on UDP 8444, enrollment by one-time code, Windows service + `RevenantAgent.exe` GUI |
 | [`backend/`](backend/) | FastAPI service (Python 3.11) | Agent + dashboard APIs, rules ahead of the models (files turning to encrypted content; DoS vs port scan from flow bursts), ONNX inference host, live static scanning of backed-up executables, control unit, recovery orchestrator, PostgreSQL via SQLAlchemy/Alembic (SQLite for the native launcher) |
 | [`ml/`](ml/) | Model training & evaluation (Python) | Dataset loaders, time-based splits, LightGBM + PyTorch models, ONNX export, evaluation metrics, inference wrapper |
 | [`vault/`](vault/) | Backup store (Python) | Append-only versioned store, two-role access (agent write-only / backend restore), SHA-256 integrity |

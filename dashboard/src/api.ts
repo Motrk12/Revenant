@@ -17,6 +17,19 @@ export type EndpointStatus =
   | 'restoring'
   | 'recovered'
 
+/** How far a PC's agent is with copying the files that were already there. */
+export interface BackupStatus {
+  state: 'checking' | 'copying' | 'waiting' | 'done'
+  files_total: number
+  files_stored: number
+  bytes_total: number
+  bytes_stored: number
+  unreadable: number
+  cloud_only: number
+  /** What it is waiting for, in words. */
+  problem: string | null
+}
+
 export interface Endpoint {
   id: number
   hostname: string
@@ -26,6 +39,8 @@ export interface Endpoint {
   status: EndpointStatus
   agent_version: string
   last_seen: string | null
+  /** Null until the agent has said something about it; agents before 0.2 never do. */
+  backup: BackupStatus | null
 }
 
 export interface Alert {
@@ -296,7 +311,7 @@ export const api = {
   recoveryFiles: (jobId: number) => getJson<RecoveryFileRow[]>(`/api/v1/recovery-jobs/${jobId}/files`),
   retryRecovery: (jobId: number) => send<RestoreResult>('POST', `/api/v1/recovery-jobs/${jobId}/retry`),
   vaultStatus: () => getJson<VaultStatus>('/api/v1/vault/status'),
-  vaultInventory: (limit = 500) => getJson<VaultInventory>(`/api/v1/vault/inventory${qs({ limit })}`),
+  vaultInventory: (limit = 500, q = '') => getJson<VaultInventory>(`/api/v1/vault/inventory${qs({ limit, q })}`),
   policyTable: () => getJson<PolicyTable>('/api/v1/policy/table'),
   restoreFromDetection: (detectionId: number) =>
     send<RestoreResult>('POST', `/api/v1/detections/${detectionId}/restore`),
@@ -537,6 +552,8 @@ export interface VaultInventory {
   files: number
   versions: number
   total_bytes: number
+  /** How many files the search matches; `items` holds the first of them. */
+  matching: number
   items: VaultItem[]
 }
 

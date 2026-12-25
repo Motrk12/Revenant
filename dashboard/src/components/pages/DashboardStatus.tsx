@@ -12,6 +12,7 @@ import {
   type SystemStatus,
 } from '../../api'
 import { Empty, Led, endpointLevel } from '../Appliance'
+import { BackupState } from '../BackupState'
 import type { Page } from '../Shell'
 import {
   BarCell,
@@ -277,8 +278,8 @@ export function DashboardStatus({
               <tr>
                 <th>Host</th>
                 <th>Status</th>
-                <th>OS</th>
                 <th>Agent</th>
+                <th>Backup of its files</th>
                 <th>Last seen</th>
               </tr>
             </thead>
@@ -289,8 +290,10 @@ export function DashboardStatus({
                   <td>
                     <Led level={endpointLevel(e.status)}>{e.status}</Led>
                   </td>
-                  <td>{e.os_version || '—'}</td>
                   <td className="mono">{e.agent_version || '—'}</td>
+                  <td className="wrap">
+                    <BackupState endpoint={e} />
+                  </td>
                   <td className="mono">{ago(e.last_seen)}</td>
                 </tr>
               ))}

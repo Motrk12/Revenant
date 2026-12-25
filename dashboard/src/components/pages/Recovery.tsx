@@ -1,6 +1,6 @@
 /** Recovery — the self-healing half: each recovery run with its per-file outcome, and what the
  *  vault holds (metadata only — the console never sees the bytes). */
-import { Fragment, useState, type MouseEvent } from 'react'
+import { Fragment, useEffect, useState, type MouseEvent } from 'react'
 import { api, type RecoveryFileRow, type RecoveryJobRow, type VaultStatus } from '../../api'
 import { Empty, Led, type Level } from '../Appliance'
 import { Kpi, PageTitle, Widget, WidgetGrid, ago, bytes, clock, shortHash, useApi } from '../Widget'
@@ -206,15 +206,20 @@ export function vaultProblem(v: VaultStatus | null): { level: 'warn' | 'bad'; te
 }
 
 export function VaultInventory({ tick }: { tick: number }) {
-  const { data: inv, error } = useApi(() => api.vaultInventory(1000), [tick])
-  const { data: vault } = useApi(() => api.vaultStatus(), [tick])
   const [filter, setFilter] = useState('')
-  const needle = filter.trim().toLowerCase()
-  const items = (inv?.items ?? []).filter((i) => !needle || i.path.toLowerCase().includes(needle) || i.hostname.toLowerCase().includes(needle))
+  const [asked, setAsked] = useState('')
+  useEffect(() => {
+    const typed = setTimeout(() => setAsked(filter.trim()), 300) // not on every key
+    return () => clearTimeout(typed)
+  }, [filter])
+  const { data: inv, error } = useApi(() => api.vaultInventory(500, asked), [tick, asked])
+  const { data: vault } = useApi(() => api.vaultStatus(), [tick])
+  const items = inv?.items ?? []
+  const matching = inv?.matching ?? 0
 
   return (
     <>
-      <PageTitle title="Vault inventory" sub="pre-change versions the agent pushed — metadata only" />
+      <PageTitle title="Vault inventory" sub="every version of the protected files — metadata only" />
       <WidgetGrid>
         <div className="fx-kpis fx-span-12">
           <Kpi label="Protected files" value={inv?.files ?? '—'} />
@@ -230,14 +235,14 @@ export function VaultInventory({ tick }: { tick: number }) {
         </div>
         <Widget
           title="Files"
-          sub={`${items.length}`}
+          sub={items.length < matching ? `the latest ${items.length} of ${matching}` : `${matching}`}
           span={12}
           flush
           actions={
             <input
               className="fx-filter"
               type="text"
-              placeholder="filter path or host…"
+              placeholder="search all files…"
               aria-label="Filter vault"
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
@@ -247,7 +252,7 @@ export function VaultInventory({ tick }: { tick: number }) {
           {error ? (
             <Empty>Could not load the inventory ({error}).</Empty>
           ) : items.length === 0 ? (
-            <Empty>{inv ? 'The vault holds no versions yet.' : 'Loading…'}</Empty>
+            <Empty>{!inv ? 'Loading…' : asked ? 'No stored file matches.' : 'The vault holds no versions yet.'}</Empty>
           ) : (
             <table className="ap-table">
               <thead>
@@ -257,8 +262,8 @@ export function VaultInventory({ tick }: { tick: number }) {
                   <th className="num">Versions</th>
                   <th>Latest SHA-256</th>
                   <th className="num">Size</th>
-                  <th>Last backed up</th>
-                  <th>First backed up</th>
+                  <th>Latest version</th>
+                  <th>Oldest version</th>
                 </tr>
               </thead>
               <tbody>
@@ -279,7 +284,8 @@ export function VaultInventory({ tick }: { tick: number }) {
           <div className="ap-panel-note">
             Listed from the backend's own record of every version pushed. The vault itself refuses the
             agent's token for every list, read and delete request; only the backend can read a version
-            back, to restore it.
+            back, to restore it. The copy of a file that was there before protection began is dated by
+            when that file was last changed.
           </div>
         </Widget>
       </WidgetGrid>

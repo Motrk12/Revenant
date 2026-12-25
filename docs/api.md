@@ -26,7 +26,7 @@ under `/api/v1` unless noted.
 | Method | Path | Description |
 | --- | --- | --- |
 | POST | `/api/v1/events` | Submit a batch of events and feature samples. Persists events, records `file_version` metadata, classifies each feature sample through the inference host, and stores a detection (verdict + threat score + ATT&CK technique) per sample. Auto-registers the endpoint on first contact and stamps `last_seen`. |
-| GET | `/api/v1/commands` | Fetch the signed commands this endpoint has to carry out: the new ones, and those it was given before whose answer never arrived (see *Delivery* below). `?wait=true` long-polls until a command is available or the poll window elapses (25 s). The agent runs a dedicated loop on `?wait=true`, so a command is collected as soon as it is issued. |
+| GET | `/api/v1/commands` | Fetch the signed commands this endpoint has to carry out: the new ones, and those it was given before whose answer never arrived (see *Delivery* below). `?wait=true` long-polls until a command is available or the poll window elapses (25 s). The agent runs a dedicated loop on `?wait=true`, so a command is collected as soon as it is issued. `?working=12,13` names the commands the agent has and is still carrying out, so that they are not sent again. |
 | GET | `/api/v1/commands/{id}/content` | The bytes a `restore` tells this PC to write back, as a stream. Answers only for a restore that was signed for the calling PC and that it has not acknowledged yet (`404` otherwise, `409` when the vault's copy is damaged, `503` when the vault is down). It is not a way to read the vault. |
 | POST | `/api/v1/commands/ack` | Acknowledge a command's result (`{command_id, success, result}`). |
 
@@ -46,13 +46,29 @@ under `/api/v1` unless noted.
     {"kind": "network", "values": ["… 83 flow features …"]}
   ],
   "suspect": {"pid": 4321, "image": "evil.exe", "path": "C:/tmp/evil.exe", "write_bytes": 9000000},
+  "found": [
+    {"path": "C:/docs/old.docx", "sha256": "…", "size_bytes": 20480, "high_entropy_ratio": 1.0,
+     "format": "zip", "changed_at": "2024-03-01T09:00:00Z"}
+  ],
+  "backup": {"state": "copying", "files_total": 12000, "files_stored": 3400, "bytes_total": 9000000000,
+             "bytes_stored": 2000000000, "unreadable": 0, "cloud_only": 0, "problem": null},
   "captured_at": "2026-01-01T00:00:00Z",
   "age_seconds": 0.4
 }
 ```
 
-Response: `{endpoint_id, accepted_events, detections: [{id, model_kind, verdict, score, technique}]}`.
+Response: `{endpoint_id, accepted_events, detections: [{id, model_kind, verdict, score, technique}],
+backup_set}`.
 A non-benign detection at or above the alert threshold also raises an alert.
+
+**First backup.** `found` (at most 5,000 per batch) lists files the agent copied because they were
+there, not because it saw them change. They become versions with `first_backup` set, dated by
+`changed_at`, the time the file was last written: a file last saved a year ago is older than an attack
+today, even if it was copied a minute before. The encryption rule leaves them out; executables among
+them are scanned like any other. `backup` says how far the PC is: `state` is `checking`, `copying`,
+`waiting` (`problem` says for what) or `done`. `backup_set` in the answer names the database and the
+vault; when it changes, the agent copies everything again
+([`services/first_backup.py`](../backend/src/revenant_backend/services/first_backup.py)).
 
 **Static scanning.** A `file_version` event whose path is an executable (`.exe`, `.dll`, `.sys`,
 `.scr`, `.cpl`, `.ocx`, `.drv`, `.efi`, `.com`) of at most 50 MB is also judged by the `static`
@@ -230,7 +246,7 @@ command, change a setting or edit a row.
 | GET | `/api/v1/recovery-jobs?limit` | Each recovery run with how many of its files are in which state (table above) and how many are hash-verified. |
 | GET | `/api/v1/recovery-jobs/{id}/files?limit` | One run's files, the ones that need attention first: clean version, hashes, a `verified` flag, `detail`, `attempts` and `next_try_at`. |
 | GET | `/api/v1/vault/status` | Whether the vault answers, how much it holds, and the free space on its disk. |
-| GET | `/api/v1/vault/inventory?limit` | Per-file vault metadata from the backend's own record of pushed versions (versions, latest SHA-256, size, first/last backup). No bytes. |
+| GET | `/api/v1/vault/inventory?limit&q` | Per-file vault metadata from the backend's own record of pushed versions (versions, latest SHA-256, size, dates of the oldest and latest version). The totals are of everything, `items` are the files stored last whose path or PC contains `q`, and `matching` says how many there are. No bytes. |
 
 ## Certificate & key rotation
 

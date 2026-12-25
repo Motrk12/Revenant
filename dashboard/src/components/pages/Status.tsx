@@ -1,6 +1,7 @@
 /** Status — the landing page of any appliance: what is running, what is connected, what is wrong. */
 import type { AppConfig, Endpoint, OperationalMetrics } from '../../api'
 import { Empty, Led, Panel, endpointLevel, when } from '../Appliance'
+import { BackupState } from '../BackupState'
 
 function yesNo(ok: boolean, good = 'enabled', bad = 'disabled') {
   return <Led level={ok ? 'ok' : 'bad'}>{ok ? good : bad}</Led>
@@ -134,6 +135,7 @@ export function Status({
                 <th>Status</th>
                 <th>Operating system</th>
                 <th>Agent</th>
+                <th>Backup of its files</th>
                 <th>Last seen</th>
               </tr>
             </thead>
@@ -146,6 +148,9 @@ export function Status({
                   </td>
                   <td>{e.os_version || '—'}</td>
                   <td className="mono">{e.agent_version || '—'}</td>
+                  <td className="wrap">
+                    <BackupState endpoint={e} />
+                  </td>
                   <td className="mono">{when(e.last_seen)}</td>
                 </tr>
               ))}
