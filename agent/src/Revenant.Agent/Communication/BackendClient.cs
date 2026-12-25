@@ -11,7 +11,7 @@ namespace Revenant.Agent.Communication;
 /// Talks to the backend's agent API over mutual TLS. The agent presents its client certificate and
 /// pins the backend to the local CA; without a valid certificate the connection cannot be made.
 /// </summary>
-public sealed class BackendClient : IDisposable
+public sealed class BackendClient : Execution.IRestoreSource, IDisposable
 {
     /// <summary>The CN gen-certs gives the management server's TLS certificate.</summary>
     public const string ServerCommonName = "revenant-backend";
@@ -26,6 +26,10 @@ public sealed class BackendClient : IDisposable
     // slow link before calling the server unreachable.
     private static readonly TimeSpan LongPollTimeout = TimeSpan.FromSeconds(40);
 
+    // For the content of a restore: how long nothing may arrive, not how long all of it may take. The
+    // server first re-reads the whole stored file to verify it, which takes a while for a large one.
+    private static readonly TimeSpan LongestSilence = TimeSpan.FromMinutes(5);
+
     // The batch loop and the command loop share this client, so its health fields change from two
     // tasks at once.
     private readonly object _state = new();
@@ -39,6 +43,9 @@ public sealed class BackendClient : IDisposable
     /// first one). Vault versions are filed under it, so recovery can find them.
     /// </summary>
     public int AssignedEndpointId { get; private set; }
+
+    /// <summary>Names the database and the vault this PC's backups are in, once the server has said so.</summary>
+    public string? BackupSet { get; private set; }
 
     public string BaseUrl => _http.BaseAddress?.ToString().TrimEnd('/') ?? "";
 
@@ -119,7 +126,9 @@ public sealed class BackendClient : IDisposable
             }
 
             Answered(null);
-            var assigned = ParseAssignedEndpointId(await resp.Content.ReadAsStringAsync(ct));
+            var reply = await resp.Content.ReadAsStringAsync(ct);
+            BackupSet = ParseBackupSet(reply) ?? BackupSet;
+            var assigned = ParseAssignedEndpointId(reply);
             if (assigned > 0 && assigned != AssignedEndpointId)
             {
                 AssignedEndpointId = assigned;
@@ -153,18 +162,38 @@ public sealed class BackendClient : IDisposable
         }
     }
 
+    /// <summary>The backup_set of a batch reply; null when it does not carry one (yet).</summary>
+    public static string? ParseBackupSet(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("backup_set", out var set)
+                && set.ValueKind == JsonValueKind.String
+                    ? set.GetString()
+                    : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>
     /// The server's pending commands for this agent, or null when the check failed (unreachable or
     /// refused), so a caller looping on it knows to back off. With <paramref name="wait"/> the server
     /// holds the request open until a command is issued (up to its long-poll limit), so commands are
     /// collected the moment they exist rather than on the next cycle.
     /// </summary>
-    public async Task<IReadOnlyList<AgentCommand>?> GetCommandsAsync(bool wait, CancellationToken ct)
+    /// <param name="working">Orders this agent was given and is still carrying out: without this the
+    /// server would take their answers for lost and send them again.</param>
+    public async Task<IReadOnlyList<AgentCommand>?> GetCommandsAsync(bool wait, IReadOnlyCollection<int> working, CancellationToken ct)
     {
         try
         {
             using var timeout = Deadline(ct, wait ? LongPollTimeout : RequestTimeout);
-            var resp = await _http.GetAsync(wait ? "/api/v1/commands?wait=true" : "/api/v1/commands", timeout.Token);
+            var resp = await _http.GetAsync(CommandsRoute(wait, working), timeout.Token);
             if (!resp.IsSuccessStatusCode)
             {
                 Answered($"the server refused the command check ({(int)resp.StatusCode} {resp.ReasonPhrase})");
@@ -178,6 +207,42 @@ public sealed class BackendClient : IDisposable
         catch (Exception ex) when (Unreachable(ex, ct) || ex is JsonException)
         {
             return null;
+        }
+    }
+
+    public static string CommandsRoute(bool wait, IReadOnlyCollection<int> working) =>
+        $"/api/v1/commands?wait={(wait ? "true" : "false")}"
+        + (working.Count > 0 ? $"&working={string.Join(',', working)}" : "");
+
+    /// <summary>The content of a restore order, straight to <paramref name="to"/>. The caller checks it
+    /// against the hash in the signed order.</summary>
+    public async Task<string?> DownloadAsync(int commandId, Stream to, CancellationToken ct)
+    {
+        try
+        {
+            using var silence = Deadline(ct, LongestSilence);
+            using var response = await _http.GetAsync(
+                $"/api/v1/commands/{commandId}/content", HttpCompletionOption.ResponseHeadersRead, silence.Token);
+            if (!response.IsSuccessStatusCode)
+            {
+                return $"the server did not hand out the clean version (answer {(int)response.StatusCode})";
+            }
+
+            await using var content = await response.Content.ReadAsStreamAsync(silence.Token);
+            var buffer = new byte[64 * 1024];
+            int read;
+            while ((read = await content.ReadAsync(buffer, silence.Token)) > 0)
+            {
+                silence.CancelAfter(LongestSilence);
+                await to.WriteAsync(buffer.AsMemory(0, read), ct);
+            }
+
+            return null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or HttpIOException
+            || (ex is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            return "the connection to the server broke while the clean version was on its way";
         }
     }
 

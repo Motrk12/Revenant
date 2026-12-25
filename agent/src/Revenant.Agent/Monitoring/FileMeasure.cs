@@ -3,7 +3,17 @@ using System.Security.Cryptography;
 namespace Revenant.Agent.Monitoring;
 
 /// <summary>A file's SHA-256, length, write profile (4 KB blocks with their entropy) and format.</summary>
-public readonly record struct FileMeasurement(string Sha256, long Size, WriteProfile Write, string Format = "");
+public readonly record struct FileMeasurement(string Sha256, long Size, WriteProfile Write, string Format = "")
+{
+    /// <summary>The share of its 4 KB blocks that look random. Lets the server tell an attacker's
+    /// encrypted output from a clean version. A few last bytes, too short to look random even when
+    /// they are, are left out: a small file with every full block encrypted is encrypted.</summary>
+    public double HighEntropyRatio { get; init; }
+
+    /// <summary>Whether this is what a person's file looks like: something in it, and either readable or
+    /// of a known format. The server judges the same way (recovery.looks_encrypted).</summary>
+    public bool LooksOrdinary => Size > 0 && (Format.Length > 0 || HighEntropyRatio < 0.9);
+}
 
 /// <summary>
 /// Measures a file in one streaming pass: the SHA-256 for the vault and duplicate check, and the
@@ -14,20 +24,37 @@ public readonly record struct FileMeasurement(string Sha256, long Size, WritePro
 /// </summary>
 public static class FileMeasure
 {
+    // Fewer random bytes than this do not contain every byte value equally often.
+    private const int LongEnoughToTell = 1024;
+
     /// <summary>
     /// Opens a protected file for reading without getting in its owner's way: while the agent hashes
-    /// or uploads it, other programs can still rename or delete it. Many programs save by writing a
-    /// temporary file and renaming it over the original, which failed while the agent held it open.
-    /// A file another program still has open for writing stays unreadable, so a half-written file is
-    /// not backed up; its next change event is.
+    /// or uploads it, other programs can still save, rename or delete it. Uploading a large file
+    /// takes minutes, and nobody wants to be told that their document is in use. What was read in
+    /// two halves is never stored: the vault compares the bytes with the hash measured before.
+    /// A file another program has open for writing at this moment is refused, so a half-written file
+    /// is not backed up; it is tried again.
     /// </summary>
-    public static FileStream Open(string path, FileOptions options = FileOptions.None) =>
-        new(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete,
-            bufferSize: 64 * 1024, options | FileOptions.SequentialScan);
+    public static FileStream Open(string path, FileOptions options = FileOptions.None)
+    {
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, bufferSize: 0))
+        {
+            // nobody is writing to it
+        }
 
-    public static FileMeasurement Measure(string path, double highThreshold)
+        return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete,
+            bufferSize: 64 * 1024, options | FileOptions.SequentialScan);
+    }
+
+    public static FileMeasurement Measure(string path, double highThreshold) =>
+        Measure(path, highThreshold, out _);
+
+    /// <param name="writtenUtc">When the file had last been written before it was read. If it changes
+    /// meanwhile, this no longer matches the file, which is then looked at again.</param>
+    public static FileMeasurement Measure(string path, double highThreshold, out DateTime writtenUtc)
     {
         using var stream = Open(path);
+        writtenUtc = File.GetLastWriteTimeUtc(stream.SafeFileHandle);
         return Measure(stream, highThreshold);
     }
 
@@ -35,7 +62,7 @@ public static class FileMeasure
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var block = new byte[Entropy.BlockSize];
-        int blocks = 0, high = 0;
+        int blocks = 0, high = 0, tail = 0, highTail = 0;
         double sum = 0.0;
         var format = "";
         long size = 0;
@@ -66,6 +93,11 @@ public static class FileMeasure
 
             if (read < block.Length)
             {
+                if (read < LongEnoughToTell && blocks > 1)
+                {
+                    (tail, highTail) = (1, e >= highThreshold ? 1 : 0);
+                }
+
                 break; // the short final block
             }
         }
@@ -74,7 +106,10 @@ public static class FileMeasure
             Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant(),
             size,
             new WriteProfile(blocks, sum, high),
-            format);
+            format)
+        {
+            HighEntropyRatio = blocks > 0 ? Math.Round((double)(high - highTail) / (blocks - tail), 3) : 0.0,
+        };
     }
 }
 

@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography.X509Certificates;
-using Microsoft.Extensions.Logging;
+using Revenant.Agent.Backup;
 using Revenant.Agent.Configuration;
 
 namespace Revenant.Agent.Communication;
@@ -15,16 +15,22 @@ namespace Revenant.Agent.Communication;
 /// <see cref="BackendClient"/> checks the agent API: chained to the pinned CA, issued for a server,
 /// named <c>revenant-backend</c>. File contents therefore never cross the network in the clear.
 /// </summary>
-public sealed class VaultClient : IDisposable
+public sealed class VaultClient : IBackupStore, IDisposable
 {
+    // The limit is on silence, not on the whole upload: a large file over a slow network takes as
+    // long as it takes.
+    private static readonly TimeSpan LongestSilence = TimeSpan.FromMinutes(5);
+
+    // Ask first before sending more than this, so that a vault with no room says so before the
+    // bytes are on their way.
+    private const long AskFirst = 64 * 1024;
+
     private readonly string _token;
-    private readonly ILogger<VaultClient> _logger;
     private readonly HttpClientHandler _handler;
     private HttpClient _http;
 
-    public VaultClient(AgentOptions options, ILogger<VaultClient> logger)
+    public VaultClient(AgentOptions options)
     {
-        _logger = logger;
         _token = options.VaultToken;
         X509Certificate2? ca = File.Exists(options.CaCertPath) ? new X509Certificate2(options.CaCertPath) : null;
         _handler = new HttpClientHandler
@@ -42,7 +48,7 @@ public sealed class VaultClient : IDisposable
     public void Retarget(string vaultUrl) => _http = NewClient(vaultUrl); // old one may still be pushing
 
     private HttpClient NewClient(string baseUrl) =>
-        new(_handler, disposeHandler: false) { BaseAddress = new Uri(Secure(baseUrl)), Timeout = TimeSpan.FromMinutes(10) };
+        new(_handler, disposeHandler: false) { BaseAddress = new Uri(Secure(baseUrl)), Timeout = Timeout.InfiniteTimeSpan };
 
     /// <summary>
     /// The vault's address as it must be dialled. Across the network the vault only speaks TLS, so an
@@ -61,47 +67,138 @@ public sealed class VaultClient : IDisposable
     }
 
     /// <summary>The upload route for one version: the metadata in the query, the bytes as the body.</summary>
-    public static string StreamRoute(int endpointId, string path, string sha256) =>
-        $"/v1/versions/stream?endpoint_id={endpointId}&path={Uri.EscapeDataString(path)}&sha256={sha256}";
+    public static string StreamRoute(int endpointId, string path, string sha256, bool canWait = false) =>
+        $"/v1/versions/stream?endpoint_id={endpointId}&path={Uri.EscapeDataString(path)}&sha256={sha256}"
+        + (canWait ? "&can_wait=true" : "");
 
     /// <summary>
     /// Stream a file to the vault as a new version, read straight from disk so a large file never
     /// sits in memory. The vault re-hashes what it receives and refuses it unless it matches
     /// <paramref name="sha256"/>, which also catches a file that changed after it was measured.
     /// </summary>
-    public async Task<bool> PushVersionAsync(int endpointId, string path, string sha256, CancellationToken ct)
+    public async Task<PushResult> PushAsync(int endpointId, string path, string sha256, bool canWait, CancellationToken ct)
     {
+        FileStream file;
         try
         {
-            await using var file = Monitoring.FileMeasure.Open(path, FileOptions.Asynchronous);
-            using var request = new HttpRequestMessage(HttpMethod.Post, StreamRoute(endpointId, path, sha256))
+            file = Monitoring.FileMeasure.Open(path, FileOptions.Asynchronous);
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return new PushResult(PushOutcome.Gone);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return new PushResult(PushOutcome.Unreadable, ex.Message);
+        }
+
+        await using (file)
+        {
+            using var silence = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            silence.CancelAfter(LongestSilence);
+            var reading = new WatchedFile(file, onRead: () => silence.CancelAfter(LongestSilence));
+            using var request = new HttpRequestMessage(HttpMethod.Post, StreamRoute(endpointId, path, sha256, canWait))
             {
-                Content = new StreamContent(file, 64 * 1024),
+                Content = new StreamContent(reading, 64 * 1024),
             };
             request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
-
-            var resp = await _http.SendAsync(request, ct);
-            if (resp.StatusCode == HttpStatusCode.BadRequest)
+            request.Headers.ExpectContinue = reading.Length > AskFirst;
+            try
             {
-                _logger.LogDebug("vault refused {Path}: it changed while being uploaded", path);
+                using var response = await _http.SendAsync(request, silence.Token);
+                return Judge(response.StatusCode);
             }
-            else if (!resp.IsSuccessStatusCode)
+            catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException && !ct.IsCancellationRequested)
             {
-                _logger.LogWarning("vault push failed for {Path}: {Status}", path, resp.StatusCode);
-            }
+                if (reading.Failure is { } failure)
+                {
+                    return new PushResult(PushOutcome.Unreadable, failure);
+                }
 
-            return resp.IsSuccessStatusCode;
+                return reading.LengthChanged()
+                    ? new PushResult(PushOutcome.Changed)
+                    : new PushResult(PushOutcome.Unreachable, ex is OperationCanceledException ? "it stopped answering" : ex.Message);
+            }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && !ct.IsCancellationRequested)
+    }
+
+    public async Task<bool> AnswersAsync(CancellationToken ct)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(TimeSpan.FromSeconds(15));
+        try
         {
-            return false; // the file was deleted, renamed or locked before it could be read
+            using var response = await _http.GetAsync("/health", limit.Token);
+            return response.IsSuccessStatusCode;
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException && !ct.IsCancellationRequested)
         {
-            _logger.LogWarning("vault unreachable while pushing {Path}: {Reason}", path, ex.Message);
             return false;
         }
+    }
+
+    /// <summary>What an answer of the vault means for the file that was sent.</summary>
+    public static PushResult Judge(HttpStatusCode status) => status switch
+    {
+        >= HttpStatusCode.OK and < HttpStatusCode.MultipleChoices => new PushResult(PushOutcome.Stored),
+        HttpStatusCode.BadRequest => new PushResult(PushOutcome.Changed), // not the bytes that were measured
+        HttpStatusCode.InsufficientStorage => new PushResult(PushOutcome.NoRoom, "answer 507"),
+        HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => new PushResult(PushOutcome.Refused, $"answer {(int)status}"),
+        HttpStatusCode.TooManyRequests or HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable
+            or HttpStatusCode.GatewayTimeout => new PushResult(PushOutcome.Unreachable, $"answer {(int)status}"),
+        _ => new PushResult(PushOutcome.Rejected, $"answer {(int)status}"),
+    };
+
+    /// <summary>The file being sent. Tells every time some of it was read, and keeps a problem with the
+    /// file apart from one with the network, which HttpClient reports in the same way.</summary>
+    private sealed class WatchedFile(FileStream file, Action onRead) : Stream
+    {
+        private readonly long _length = file.Length;
+
+        public string? Failure { get; private set; }
+
+        public bool LengthChanged()
+        {
+            try
+            {
+                return file.Length != _length;
+            }
+            catch (IOException)
+            {
+                return true;
+            }
+        }
+
+        public override bool CanRead => true;
+        public override bool CanSeek => true;
+        public override bool CanWrite => false;
+        public override long Length => _length;
+        public override long Position { get => file.Position; set => file.Position = value; }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                var read = await file.ReadAsync(buffer, cancellationToken);
+                onRead();
+                return read;
+            }
+            catch (IOException ex)
+            {
+                Failure = ex.Message;
+                throw;
+            }
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+        public override int Read(byte[] buffer, int offset, int count) => file.Read(buffer, offset, count);
+        public override long Seek(long offset, SeekOrigin origin) => file.Seek(offset, origin);
+        public override void Flush() { }
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
     public void Dispose()

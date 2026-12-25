@@ -1,27 +1,37 @@
 using System.Collections.Concurrent;
-using System.Security.Cryptography;
+using System.Threading.Channels;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Revenant.Agent.Backup;
 using Revenant.Agent.Communication;
 using Revenant.Agent.Configuration;
 using Revenant.Agent.Execution;
 using Revenant.Agent.Monitoring;
+using Revenant.Agent.Security;
 
 namespace Revenant.Agent;
 
 /// <summary>
-/// The endpoint agent. Watches protected folders, pushes a vault version of each changed file, streams
-/// events + the behaviour model's write sequence to the backend over mutual TLS, and executes signed
-/// backend commands.
+/// The endpoint agent. Watches protected folders, has every file in them copied to the vault (those
+/// that change first, the others one by one), streams events + the behaviour model's write sequence
+/// to the backend over mutual TLS, and executes signed backend commands.
 /// It observes and obeys; it never decides.
 /// </summary>
 public sealed class Worker(
     IOptions<AgentOptions> options,
     BackendClient backend,
     VaultClient vault,
+    ProtectedFolders folders,
+    BackupRecord record,
+    BackupReports reports,
+    ChangedFiles changed,
+    FirstBackup firstBackup,
     CommandExecutor executor,
+    FileRestore restore,
+    OwnWrites own,
+    CommandJournal journal,
     CommandVerification verification,
-    Security.CommandGuard guard,
+    CommandGuard guard,
     ProcessMonitor processMonitor,
     NetworkMonitor networkMonitor,
     ILogger<Worker> logger) : BackgroundService
@@ -31,6 +41,14 @@ public sealed class Worker(
     private readonly string _statusPath = Path.Combine(AppContext.BaseDirectory, AgentStatus.FileName);
 
     private const int ResendPerCycle = 25;
+    private const int StoredFilesPerBatch = 2000;
+    private const int RestoresAtOnce = 3;
+
+    // A PC on which nothing happens still reports now and then: the answer says whether its backups
+    // are still there.
+    private static readonly TimeSpan LongestQuiet = TimeSpan.FromMinutes(5);
+    private DateTimeOffset _lastBatch = DateTimeOffset.MinValue;
+    private BackupStatus? _reportedBackup;
 
     // Re-finding the server after its address changes: only servers carrying this agent's own CA.
     private static readonly TimeSpan SearchInterval = TimeSpan.FromSeconds(30);
@@ -40,8 +58,14 @@ public sealed class Worker(
     private string? _note;
 
     private readonly ConcurrentQueue<FileChange> _changes = new();
-    private readonly ConcurrentQueue<AgentEvent> _events = new();
-    private readonly List<FileSystemWatcher> _watchers = [];
+    private readonly Dictionary<string, FileSystemWatcher> _watchers = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _missing = new(StringComparer.OrdinalIgnoreCase);
+
+    // Restores, which download, have their own lane: a stop order must not wait behind one.
+    private readonly Channel<(int Id, VerifiedCommand Command)> _restores =
+        Channel.CreateUnbounded<(int, VerifiedCommand)>();
+    private readonly ConcurrentDictionary<int, byte> _working = new();
+
     private readonly BehaviourSequence _behaviour = new();
 
     // Who did the writing: every process's write counter over the behaviour model's window.
@@ -68,9 +92,11 @@ public sealed class Worker(
         // Learn the endpoint id before anything is backed up: versions filed under the wrong id are
         // invisible to recovery. If the backend is unreachable, the first batch that lands teaches it.
         await backend.SendBatchAsync(NewBatch(), stoppingToken);
+        CheckBackupsAreStillThere();
         WriteStatus();
 
-        StartFileWatchers();
+        WatchFolders();
+        restore.CleanUp();
         processMonitor.Start();
         networkMonitor.Start();
 
@@ -79,6 +105,8 @@ public sealed class Worker(
         // Commands have their own loop, long-polling the server, so a command is collected the moment
         // it is issued instead of waiting for the next batch cycle.
         var commandLoop = RunCommandLoopAsync(interval, stoppingToken);
+        var copying = Task.WhenAll(changed.RunAsync(stoppingToken), firstBackup.RunAsync(stoppingToken));
+        var restoring = Task.WhenAll(Enumerable.Range(0, RestoresAtOnce).Select(_ => RunRestoresAsync(stoppingToken)));
 
         using var timer = new PeriodicTimer(interval);
         try
@@ -87,6 +115,7 @@ public sealed class Worker(
             {
                 try
                 {
+                    WatchFolders();
                     await FlushAsync(processMonitor, stoppingToken);
                     await FindServerIfLostAsync(stoppingToken);
                 }
@@ -103,9 +132,9 @@ public sealed class Worker(
             // stopping
         }
 
-        await commandLoop;
+        await Task.WhenAll(commandLoop, copying, restoring);
 
-        foreach (var watcher in _watchers)
+        foreach (var watcher in _watchers.Values)
         {
             watcher.Dispose();
         }
@@ -113,33 +142,101 @@ public sealed class Worker(
         networkMonitor.Dispose();
     }
 
-    private void StartFileWatchers()
+    /// <summary>
+    /// Watch every protected folder that is there. Called every cycle: a folder on a drive that is
+    /// plugged in later, or one that was removed and made again, is picked up then.
+    /// </summary>
+    private void WatchFolders()
     {
-        foreach (var folder in _options.ProtectedFolders)
+        foreach (var folder in folders.Roots)
         {
-            if (!Directory.Exists(folder))
+            try
             {
-                logger.LogWarning("protected folder does not exist: {Folder}", folder);
-                continue;
+                WatchFolder(folder);
             }
-
-            var watcher = new FileSystemWatcher(folder)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
             {
-                IncludeSubdirectories = true,
-                NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size,
-                // The largest buffer Windows allows (64 KB, the default is 8 KB): a burst of changes
-                // that outruns it makes Windows drop notifications.
-                InternalBufferSize = 64 * 1024,
-            };
-            watcher.Created += (_, e) => OnChanged(FileChangeKind.Created, e.FullPath);
-            watcher.Changed += (_, e) => OnChanged(FileChangeKind.Modified, e.FullPath);
-            watcher.Deleted += (_, e) => OnChanged(FileChangeKind.Deleted, e.FullPath);
-            watcher.Renamed += (_, e) => OnRenamed(e.OldFullPath, e.FullPath);
-            watcher.Error += (_, e) => OnWatcherError(watcher, folder, e.GetException());
-            watcher.EnableRaisingEvents = true;
-            _watchers.Add(watcher);
+                if (_missing.Add(folder)) // tried again every cycle, said once
+                {
+                    logger.LogWarning("cannot watch {Folder}: {Reason}", folder, ex.Message);
+                }
+            }
         }
     }
+
+    private void WatchFolder(string folder)
+    {
+        if (!Directory.Exists(folder))
+        {
+            if (_missing.Add(folder))
+            {
+                logger.LogWarning("protected folder does not exist: {Folder}", folder);
+            }
+
+            return;
+        }
+
+        if (_watchers.Remove(folder, out var known))
+        {
+            if (known.EnableRaisingEvents)
+            {
+                _watchers[folder] = known;
+                return;
+            }
+
+            known.Dispose(); // what it was watching is gone
+            _missing.Add(folder);
+        }
+
+        var watcher = new FileSystemWatcher(folder)
+        {
+            IncludeSubdirectories = true,
+            NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName
+                | NotifyFilters.LastWrite | NotifyFilters.Size,
+            // The largest buffer Windows allows (64 KB, the default is 8 KB): a burst of changes
+            // that outruns it makes Windows drop notifications.
+            InternalBufferSize = 64 * 1024,
+        };
+        watcher.Created += (_, e) => OnChanged(FileChangeKind.Created, e.FullPath);
+        watcher.Changed += (_, e) => OnChanged(FileChangeKind.Modified, e.FullPath);
+        watcher.Deleted += (_, e) => OnChanged(FileChangeKind.Deleted, e.FullPath);
+        watcher.Renamed += (_, e) => OnRenamed(e.OldFullPath, e.FullPath);
+        watcher.Error += (_, e) => OnWatcherError(watcher, folder, e.GetException());
+        watcher.EnableRaisingEvents = true;
+        _watchers[folder] = watcher;
+        if (_missing.Remove(folder))
+        {
+            logger.LogInformation("protected folder is there now: {Folder}", folder);
+            firstBackup.StartOver();
+        }
+
+        FindChangesFromJustBefore(folder);
+    }
+
+    /// <summary>
+    /// Files written in the last half minute, before the agent was watching, are treated as changes it
+    /// saw: when somebody stops the agent in the middle of an attack, the files encrypted until
+    /// Windows has started it again are part of that attack.
+    /// </summary>
+    private void FindChangesFromJustBefore(string folder) => _ = Task.Run(() =>
+    {
+        try
+        {
+            var since = DateTimeOffset.UtcNow - TimeSpan.FromSeconds(BehaviourSequence.Length);
+            foreach (var (path, writtenAt) in MissedChanges.Find(folder, since))
+            {
+                // One the agent stored and reported before it was restarted is no news.
+                if (!record.TryGet(path, out var stored) || stored.WrittenUtc != writtenAt.UtcDateTime)
+                {
+                    OnChanged(FileChangeKind.Modified, path, writtenAt, rescan: true);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            logger.LogWarning(ex, "looking for recent changes in {Folder} failed", folder);
+        }
+    });
 
     /// <summary>
     /// The watcher lost events: its buffer overflowed in a burst, or the folder became unreachable.
@@ -191,29 +288,59 @@ public sealed class Worker(
 
     private void OnChanged(FileChangeKind kind, string path, DateTimeOffset? writtenAt, bool rescan)
     {
+        if (folders.IsOurOwn(path))
+        {
+            return;
+        }
+
+        if (kind is not FileChangeKind.Deleted && Directory.Exists(path))
+        {
+            // A folder that was moved in is reported once, not file by file. A new one is empty.
+            if (kind is FileChangeKind.Created && HasFiles(path))
+            {
+                firstBackup.LookSoon();
+            }
+
+            return;
+        }
+
         var now = DateTimeOffset.UtcNow;
         long size = 0;
         WriteProfile write = default;
-        if (kind is FileChangeKind.Created or FileChangeKind.Modified && File.Exists(path))
+        if (kind is not FileChangeKind.Deleted)
         {
             try
             {
+                if (ProtectedFolders.IsCloudOnly(File.GetAttributes(path)))
+                {
+                    return; // reading it would download it
+                }
+
                 // One streaming pass: hash and per-block entropy, never the whole file in memory.
-                var measured = FileMeasure.Measure(path, BehaviourSequence.HighEntropyThreshold);
+                var measured = FileMeasure.Measure(path, BehaviourSequence.HighEntropyThreshold, out var writtenUtc);
                 if (IsDuplicate(path, measured.Sha256, now, rescan))
                 {
                     return;
                 }
 
+                // The current content becomes a new vault version (write-once; recovery picks an older
+                // clean one). Uploaded elsewhere, so the watcher's thread is not held up.
+                changed.Add(path, (measured, writtenUtc));
+                if (own.Is(path, measured.Sha256))
+                {
+                    return; // the agent's own repair, not somebody rewriting files
+                }
+
                 size = measured.Size;
                 write = measured.Write;
-                // Push the current content as a new vault version (write-once; recovery picks an older
-                // clean version). Fire-and-forget so the watcher thread is not blocked.
-                _ = PushVersionAsync(path, measured);
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            {
+                // gone again already
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                // File locked mid-write or gone; skip this event's content capture.
+                changed.Add(path, null); // somebody is still writing to it: read once they are done
             }
         }
 
@@ -228,14 +355,30 @@ public sealed class Worker(
     /// </summary>
     private void OnRenamed(string oldPath, string path)
     {
+        if (folders.IsOurOwn(path))
+        {
+            return;
+        }
+
+        if (Directory.Exists(path))
+        {
+            firstBackup.LookSoon(); // every file in it has a new path
+            return;
+        }
+
         var now = DateTimeOffset.UtcNow;
         var change = new FileChange(FileChangeKind.Renamed, path, now, PreviousPath: oldPath);
         if (File.Exists(path))
         {
             try
             {
-                var measured = FileMeasure.Measure(path, BehaviourSequence.HighEntropyThreshold);
-                var writtenAt = new DateTimeOffset(File.GetLastWriteTimeUtc(path), TimeSpan.Zero);
+                if (ProtectedFolders.IsCloudOnly(File.GetAttributes(path)))
+                {
+                    return; // reading it would download it
+                }
+
+                var measured = FileMeasure.Measure(path, BehaviourSequence.HighEntropyThreshold, out var writtenUtc);
+                var writtenAt = new DateTimeOffset(writtenUtc, TimeSpan.Zero);
                 string? lastRead;
                 lock (_lastContent)
                 {
@@ -248,15 +391,31 @@ public sealed class Worker(
                     change = change with { Timestamp = writtenAt, SizeBytes = measured.Size, Write = measured.Write };
                 }
 
-                _ = PushVersionAsync(path, measured, oldPath);
+                changed.Add(path, (measured, writtenUtc), oldPath);
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            {
+                // gone again already
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                // Locked or gone again; the next change to it is seen on its own.
+                changed.Add(path, null, oldPath); // read once nobody is writing to it
             }
         }
 
         _changes.Enqueue(change);
+    }
+
+    private static bool HasFiles(string folder)
+    {
+        try
+        {
+            return Directory.EnumerateFileSystemEntries(folder).Any();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     private bool IsDuplicate(string path, string sha256, DateTimeOffset now, bool rescan = false)
@@ -284,34 +443,66 @@ public sealed class Worker(
         }
     }
 
-    private async Task PushVersionAsync(string path, FileMeasurement measured, string? previousPath = null)
+    /// <summary>Puts what was stored since the last report into this one, so the server knows which
+    /// versions there are and what they look like.</summary>
+    private static void Describe(EventBatch batch, List<BackupReport> stored)
     {
-        var endpointId = backend.AssignedEndpointId > 0 ? backend.AssignedEndpointId : _options.EndpointId;
-        // Streams the file to the vault, which refuses it if the bytes no longer hash to what was
-        // measured (the file changed again in between; that change raises its own event).
-        var pushed = await vault.PushVersionAsync(endpointId, path, measured.Sha256, CancellationToken.None);
-        if (pushed)
+        foreach (var file in stored)
         {
-            var write = measured.Write;
-            var payload = new Dictionary<string, object?>
+            if (file.Found)
             {
-                ["path"] = path,
-                ["sha256"] = measured.Sha256,
-                ["size_bytes"] = measured.Size,
-                // Lets the server tell the attacker's encrypted output from a clean version.
-                ["high_entropy_ratio"] = write.Blocks > 0
-                    ? Math.Round((double)write.HighEntropyBlocks / write.Blocks, 3)
-                    : 0.0,
-                // Photos and Office documents look random too; a lost format gives their encryption away.
-                ["format"] = measured.Format,
-            };
-            if (previousPath is not null)
-            {
-                payload["previous_path"] = previousPath;
+                batch.Found.Add(new FoundFileDto
+                {
+                    Path = file.Path,
+                    Sha256 = file.Content.Sha256,
+                    SizeBytes = file.Content.Size,
+                    HighEntropyRatio = file.Content.HighEntropyRatio,
+                    Format = file.Content.Format,
+                    ChangedAt = new DateTimeOffset(file.Copy.WrittenUtc, TimeSpan.Zero),
+                });
+                continue;
             }
 
-            _events.Enqueue(new AgentEvent { Type = "file_version", Ts = DateTimeOffset.UtcNow, Payload = payload });
+            var payload = new Dictionary<string, object?>
+            {
+                ["path"] = file.Path,
+                ["sha256"] = file.Content.Sha256,
+                ["size_bytes"] = file.Content.Size,
+                ["high_entropy_ratio"] = file.Content.HighEntropyRatio,
+                // Photos and Office documents look random too; a lost format gives their encryption away.
+                ["format"] = file.Content.Format,
+            };
+            if (file.PreviousPath is not null)
+            {
+                payload["previous_path"] = file.PreviousPath;
+            }
+
+            batch.Events.Add(new AgentEvent { Type = "file_version", Ts = file.At, Payload = payload });
         }
+    }
+
+    /// <summary>
+    /// The list of stored files is true for one database and one vault. The server names them with every
+    /// answer; if they are others than before, everything has to be copied again.
+    /// </summary>
+    /// <returns>False when the backups are gone.</returns>
+    private bool CheckBackupsAreStillThere()
+    {
+        if (backend.AssignedEndpointId <= 0 || !record.BelongTo(backend.AssignedEndpointId, backend.BackupSet))
+        {
+            return true;
+        }
+
+        logger.LogWarning("the server does not have this PC's earlier backups any more; copying every file again");
+        firstBackup.StartOver();
+        return false;
+    }
+
+    /// <summary>The state of the backups, for the console and the Revenant Agent window.</summary>
+    private BackupStatus BackupNow()
+    {
+        var status = firstBackup.Status;
+        return status.Problem is null && changed.Problem is { } problem ? status with { Problem = problem } : status;
     }
 
     private async Task FlushAsync(ProcessMonitor processMonitor, CancellationToken ct)
@@ -325,10 +516,8 @@ public sealed class Worker(
         var processStarts = processMonitor.Drain();
         var batch = NewBatch();
 
-        while (_events.TryDequeue(out var evt))
-        {
-            batch.Events.Add(evt);
-        }
+        var stored = reports.Take(StoredFilesPerBatch);
+        Describe(batch, stored);
 
         foreach (var change in changes)
         {
@@ -401,17 +590,39 @@ public sealed class Worker(
             batch.Features.Add(flowSample);
         }
 
-        if (batch.Events.Count == 0 && batch.Features.Count == 0)
+        var backup = BackupNow();
+        batch.Backup = backup != _reportedBackup ? backup : null;
+        if (batch.Events.Count == 0 && batch.Features.Count == 0 && batch.Found.Count == 0 && batch.Backup is null
+            && now - _lastBatch < LongestQuiet)
         {
             return;
         }
 
         var sent = await backend.SendBatchAsync(batch, ct);
-        if (!sent)
+        var known = true;
+        if (sent)
         {
-            Spool(batch);
+            _lastBatch = now;
+            _reportedBackup = backup;
+            known = CheckBackupsAreStillThere();
         }
-        else
+        else if (batch.Events.Count > 0 || batch.Features.Count > 0 || batch.Found.Count > 0)
+        {
+            batch.Backup = null; // by the time it is sent again, that is old
+            if (!Spool(batch))
+            {
+                stored.ForEach(reports.Add);
+                return;
+            }
+        }
+
+        // Only now: a file the server was never told about has to be reported again after a restart.
+        if (known)
+        {
+            record.Save([.. stored.Select(s => (s.Path, s.Copy))]);
+        }
+
+        if (sent)
         {
             await ResendSpooledAsync(ct);
         }
@@ -474,7 +685,7 @@ public sealed class Worker(
             }
         }
 
-        var commands = await backend.GetCommandsAsync(wait: true, ct);
+        var commands = await backend.GetCommandsAsync(wait: true, [.. _working.Keys], ct);
         if (commands is null)
         {
             return false;
@@ -484,6 +695,11 @@ public sealed class Worker(
         ManagementServer? server = null; // listed once per batch, when the first command is carried out
         foreach (var command in commands)
         {
+            if (_working.ContainsKey(command.Id))
+            {
+                continue; // answered once it is done
+            }
+
             if (verifier is null)
             {
                 logger.LogWarning("no command public key installed; rejecting command {Id}", command.Id);
@@ -504,13 +720,27 @@ public sealed class Worker(
                     continue;
                 }
 
-                server ??= ManagementServerHere();
-                var result = executor.Execute(verified, server);
+                // Sent again because the answer was lost: say what came of it, do not do it twice.
+                var result = journal.ResultOf(command.Id, verified);
+                if (result is null && verified.Kind == "restore" && !_options.SandboxMode)
+                {
+                    _working[command.Id] = 0;
+                    _restores.Writer.TryWrite((command.Id, verified));
+                    continue;
+                }
+
+                if (result is null)
+                {
+                    server ??= ManagementServerHere();
+                    result = executor.Execute(verified, server);
+                    journal.Note(command.Id, verified, result);
+                }
+
                 await backend.AckAsync(
                     new CommandAck { CommandId = command.Id, Success = result.Success, Result = result.Detail },
                     ct);
             }
-            catch (Security.SignatureVerificationException ex)
+            catch (SignatureVerificationException ex)
             {
                 logger.LogWarning("rejected unsigned/altered command {Id}: {Reason}", command.Id, ex.Message);
                 await backend.AckAsync(
@@ -520,6 +750,36 @@ public sealed class Worker(
         }
 
         return true;
+    }
+
+    /// <summary>Carries out restores as they come, several beside each other.</summary>
+    private async Task RunRestoresAsync(CancellationToken ct)
+    {
+        try
+        {
+            await foreach (var (id, command) in _restores.Reader.ReadAllAsync(ct))
+            {
+                ExecutionResult result;
+                try
+                {
+                    result = await restore.RestoreAsync(id, command.Target, command.Args, ct);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger.LogError(ex, "restoring {Path} failed", command.Target);
+                    result = new ExecutionResult(false, ex.Message);
+                }
+
+                logger.LogInformation("restore {Path}: {Result}", command.Target, result.Success ? "done" : result.Detail);
+                journal.Note(id, command, result);
+                await backend.AckAsync(new CommandAck { CommandId = id, Success = result.Success, Result = result.Detail }, ct);
+                _working.TryRemove(id, out _);
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // stopping; the server sends unanswered orders again
+        }
     }
 
     /// <summary>
@@ -615,6 +875,7 @@ public sealed class Worker(
                     ? Directory.EnumerateFiles(_options.SpoolDirectory, "*.json").Count()
                     : 0,
                 Note = backend.UnreachableInARow > 0 ? _note : null,
+                Backup = BackupNow(),
             });
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -623,17 +884,19 @@ public sealed class Worker(
         }
     }
 
-    private void Spool(EventBatch batch)
+    private bool Spool(EventBatch batch)
     {
         try
         {
             Directory.CreateDirectory(_options.SpoolDirectory);
             var file = Path.Combine(_options.SpoolDirectory, $"{Guid.NewGuid():N}.json");
             File.WriteAllText(file, System.Text.Json.JsonSerializer.Serialize(batch));
+            return true;
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             logger.LogWarning(ex, "failed to spool batch");
+            return false;
         }
     }
 

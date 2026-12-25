@@ -56,6 +56,7 @@ internal sealed class MainForm : Form
     private readonly Label _nameValue = Words("");
     private readonly Label _contactValue = Words("");
     private readonly Label _waitingValue = Words("");
+    private readonly Label _backupValue = Words("");
     private readonly RadioButton _simulation = new() { AutoSize = true, Text = "Simulation", Margin = new Padding(0, S(4), 0, 0) };
     private readonly RadioButton _active = new() { AutoSize = true, Text = "Active", Margin = new Padding(0, S(4), 0, 0) };
     private readonly ListBox _folders = new() { Width = S(400), Height = S(64), IntegralHeight = false };
@@ -161,7 +162,7 @@ internal sealed class MainForm : Form
         page.Controls.Add(Gap());
         page.Controls.Add(Words("Folder to protect", 9.75f, FontStyle.Bold));
         page.Controls.Add(Row(_folder, browse));
-        page.Controls.Add(Hint("Every change to a file in this folder is backed up to the server, so damaged files can be restored. You can add more folders later."));
+        page.Controls.Add(Hint("Every file in this folder is copied to the server, and again whenever it changes, so damaged files can be restored. You can add more folders later."));
         page.Controls.Add(Gap());
         page.Controls.Add(Row(_connect, _back));
         page.Controls.Add(_connectMessage);
@@ -317,6 +318,8 @@ internal sealed class MainForm : Form
         Fact("This PC in the console", _nameValue);
         Fact("Last contact", _contactValue);
         Fact("Waiting to send", _waitingValue);
+        _backupValue.MaximumSize = new Size(ContentWidth - S(190), 0);
+        Fact("Backup of your files", _backupValue);
         page.Controls.Add(facts);
         page.Controls.Add(Gap());
 
@@ -419,6 +422,7 @@ internal sealed class MainForm : Form
         _serverValue.Text = host;
         _contactValue.Text = status?.LastContactUtc is { } contact ? Ago(contact) : "never";
         _waitingValue.Text = status is null ? "—" : status.WaitingBatches == 1 ? "1 report" : $"{status.WaitingBatches} reports";
+        _backupValue.Text = status?.Backup?.Describe() ?? "—";
     }
 
     private void Headline(Color color, string headline, string detail)

@@ -32,6 +32,20 @@ public sealed class AgentEvent
     [JsonPropertyName("payload")] public Dictionary<string, object?> Payload { get; set; } = new();
 }
 
+/// <summary>
+/// A file that was copied because it was there, not because it was seen changing: from before
+/// protection began, or changed while the agent was not running. The server tells which.
+/// </summary>
+public sealed class FoundFileDto
+{
+    [JsonPropertyName("path")] public string Path { get; set; } = "";
+    [JsonPropertyName("sha256")] public string Sha256 { get; set; } = "";
+    [JsonPropertyName("size_bytes")] public long SizeBytes { get; set; }
+    [JsonPropertyName("high_entropy_ratio")] public double HighEntropyRatio { get; set; }
+    [JsonPropertyName("format")] public string Format { get; set; } = "";
+    [JsonPropertyName("changed_at")] public DateTimeOffset? ChangedAt { get; set; }
+}
+
 public sealed class EventBatch
 {
     [JsonPropertyName("hostname")] public string? Hostname { get; set; }
@@ -39,6 +53,10 @@ public sealed class EventBatch
     [JsonPropertyName("agent_version")] public string? AgentVersion { get; set; }
     [JsonPropertyName("events")] public List<AgentEvent> Events { get; set; } = new();
     [JsonPropertyName("features")] public List<FeatureSample> Features { get; set; } = new();
+    [JsonPropertyName("found")] public List<FoundFileDto> Found { get; set; } = new();
+
+    /// <summary>How far the first backup is; null when nothing about it changed.</summary>
+    [JsonPropertyName("backup")] public Configuration.BackupStatus? Backup { get; set; }
 
     /// <summary>
     /// The process that wrote the most since the files began to change. Always sent, also as null:

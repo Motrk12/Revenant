@@ -1,4 +1,5 @@
 using Revenant.Agent;
+using Revenant.Agent.Backup;
 using Revenant.Agent.Communication;
 using Revenant.Agent.Enrollment;
 using Revenant.Agent.Configuration;
@@ -29,6 +30,23 @@ builder.Services.AddSingleton(sp =>
 builder.Services.AddSingleton<BackendClient>();
 builder.Services.AddSingleton<VaultClient>();
 builder.Services.AddSingleton<CommandExecutor>();
+
+// Copies of the protected files: the ones that change, and the ones that were there already.
+builder.Services.AddSingleton<IBackupStore>(sp => sp.GetRequiredService<VaultClient>());
+builder.Services.AddSingleton<BackupReports>();
+builder.Services.AddSingleton<Func<int>>(sp => () => sp.GetRequiredService<BackendClient>().AssignedEndpointId);
+builder.Services.AddSingleton(sp => new ProtectedFolders(
+    sp.GetRequiredService<AgentOptions>().ProtectedFolders, AppContext.BaseDirectory));
+builder.Services.AddSingleton(sp => new BackupRecord(
+    Path.Combine(AppContext.BaseDirectory, "stored-files.jsonl"), sp.GetRequiredService<ILogger<BackupRecord>>()));
+builder.Services.AddSingleton<ChangedFiles>();
+builder.Services.AddSingleton<FirstBackup>();
+
+// Restores, and what came of the orders carried out, for one whose answer was lost.
+builder.Services.AddSingleton<OwnWrites>();
+builder.Services.AddSingleton(sp => new FileRestore(
+    sp.GetRequiredService<BackendClient>(), sp.GetRequiredService<OwnWrites>(), Path.Combine(AppContext.BaseDirectory, "restoring")));
+builder.Services.AddSingleton(new CommandJournal(Path.Combine(AppContext.BaseDirectory, "done-commands.json")));
 builder.Services.AddSingleton<ProcessMonitor>();
 builder.Services.AddSingleton<NetworkMonitor>();
 

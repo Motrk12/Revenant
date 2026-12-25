@@ -14,7 +14,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>Revenant.Agent.App</RootNamespace>
     <AssemblyName>RevenantAgent</AssemblyName>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>revenant.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
@@ -31,6 +31,7 @@
     <Compile Include="..\Revenant.Agent\Configuration\AgentOptions.cs" Link="Shared\AgentOptions.cs" />
     <Compile Include="..\Revenant.Agent\Configuration\AgentSettingsFile.cs" Link="Shared\AgentSettingsFile.cs" />
     <Compile Include="..\Revenant.Agent\Configuration\AgentStatus.cs" Link="Shared\AgentStatus.cs" />
+    <Compile Include="..\Revenant.Agent\Configuration\BackupStatus.cs" Link="Shared\BackupStatus.cs" />
   </ItemGroup>
 
   <ItemGroup>

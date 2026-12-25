@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Net;
-using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Revenant.Agent.Configuration;
@@ -13,7 +12,8 @@ public sealed record ExecutionResult(bool Success, string Detail);
 /// <summary>
 /// Executes verified backend commands. The agent holds NO authority of its own — this only ever runs
 /// after <see cref="SignedCommandVerifier"/> has accepted the signature. In sandbox mode every action
-/// is logged but not performed, so the agent can be exercised safely.
+/// is logged but not performed, so the agent can be exercised safely. A restore, which can take
+/// minutes, is carried out by <see cref="FileRestore"/> beside the other orders.
 /// </summary>
 public sealed class CommandExecutor(AgentOptions options, ILogger<CommandExecutor> logger)
 {
@@ -37,7 +37,6 @@ public sealed class CommandExecutor(AgentOptions options, ILogger<CommandExecuto
                 "quarantine" => Quarantine(command.Target, server),
                 "isolate" => Isolate(),
                 "delete" => Delete(command.Target),
-                "restore" => Restore(command.Target, command.Args),
                 "block_ip" => BlockIp(command.Target),
                 _ => new ExecutionResult(false, $"unknown command kind: {command.Kind}"),
             };
@@ -176,28 +175,6 @@ public sealed class CommandExecutor(AgentOptions options, ILogger<CommandExecuto
         var ok = Netsh($"advfirewall firewall add rule name={name} dir=in action=block remoteip={ip}")
             & Netsh($"advfirewall firewall add rule name={name} dir=out action=block remoteip={ip}");
         return new ExecutionResult(ok, ok ? $"blocked {ip} (in and out)" : "netsh refused the block rules (is the agent elevated?)");
-    }
-
-    private ExecutionResult Restore(string path, JsonElement args)
-    {
-        if (args.ValueKind != JsonValueKind.Object ||
-            !args.TryGetProperty("content_base64", out var contentProp))
-        {
-            return new ExecutionResult(false, "restore command missing content");
-        }
-
-        var bytes = Convert.FromBase64String(contentProp.GetString() ?? "");
-        var directory = Path.GetDirectoryName(path);
-        if (!string.IsNullOrEmpty(directory))
-        {
-            Directory.CreateDirectory(directory);
-        }
-
-        File.WriteAllBytes(path, bytes);
-        // Read back from the disk, not from the bytes in memory: the hash is the proof of the repair.
-        using var written = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        var sha = Convert.ToHexString(SHA256.HashData(written)).ToLowerInvariant();
-        return new ExecutionResult(true, sha); // backend compares this to the clean version's hash
     }
 
     private static int? ParsePid(string target)
