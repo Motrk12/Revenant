@@ -88,9 +88,17 @@ public sealed class PathGuard(ProtectedFolders folders, FolderHistory history)
                 ? Path.TrimEndingDirectorySeparator(Path.Join(place.Real, Path.GetRelativePath(place.Root, f) is var rest && rest != "." ? rest : ""))
                 : place.Real.Equals(place.Root, StringComparison.OrdinalIgnoreCase) ? f : null;
 
-        if (Expected(there) is not { } expected || !Same(RealPath.Of(there), expected))
+        var at = RealPath.Of(there);
+        if (Expected(there) is not { } expected || !Same(at, expected))
         {
             why = $"refused: {there} leads to another place than when it was protected";
+            return null;
+        }
+
+        // Also under a short name (REVENA~1), or when the protected folder is a link to Revenant's.
+        if (folders.IsOurOwn(Path.Join(at, Path.GetRelativePath(there, full))))
+        {
+            why = $"refused: {full} belongs to Revenant itself";
             return null;
         }
 

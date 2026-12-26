@@ -139,6 +139,13 @@ public sealed class PathGuardTests : IDisposable, IRestoreSource
         var settings = Put(_lab.Agent, "appsettings.json");
         Assert.Contains("belongs to Revenant", (await Restore(paths, settings)).Detail);
         Assert.Contains("belongs to Revenant", Delete(paths, settings).Detail);
+
+        var link = Path.Combine(_lab.Home, "way-in");
+        GuardLab.Link(link, _lab.Agent);
+        paths = _lab.Guard(link);
+        Assert.Contains("belongs to Revenant", (await Restore(paths, Path.Combine(link, "new", "evil.dll"))).Detail);
+        Assert.Contains("belongs to Revenant", Delete(paths, Path.Combine(link, "appsettings.json")).Detail);
+        Assert.False(Directory.Exists(Path.Combine(_lab.Agent, "new")));
         Assert.True(File.Exists(settings));
     }
 
