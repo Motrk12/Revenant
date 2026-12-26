@@ -168,7 +168,7 @@ internal sealed class MainForm : Form
 
         var page = Column();
         page.Controls.Add(Words("Connect this PC to your Revenant server", 13f, FontStyle.Bold));
-        page.Controls.Add(Hint("On the management server, open the Revenant console, go to System → Endpoints and choose \"Enroll a new endpoint\". It shows a one-time code to type below."));
+        page.Controls.Add(Hint("On the management server, open the Revenant console, go to System → Endpoints and choose \"Enroll an endpoint\". It shows a one-time code to type below."));
         page.Controls.Add(Gap());
         page.Controls.Add(Words("Server", 9.75f, FontStyle.Bold));
         page.Controls.Add(Row(_server, find));
