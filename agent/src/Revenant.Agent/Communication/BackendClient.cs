@@ -30,13 +30,19 @@ public sealed class BackendClient : Execution.IRestoreSource, IDisposable
     // server first re-reads the whole stored file to verify it, which takes a while for a large one.
     private static readonly TimeSpan LongestSilence = TimeSpan.FromMinutes(5);
 
+    // A server that has disconnected this PC does not change its mind by itself: it takes a new code,
+    // and that restarts the agent. So it is asked again only now and then.
+    private static readonly TimeSpan PauseWhenRefused = TimeSpan.FromMinutes(1);
+
     // The batch loop and the command loop share this client, so its health fields change from two
     // tasks at once.
     private readonly object _state = new();
 
     private readonly HttpClientHandler _handler;
     private readonly ILogger<BackendClient> _logger;
+    private readonly VaultKey _vaultKey;
     private HttpClient _http;
+    private DateTimeOffset _askAgain;
 
     /// <summary>
     /// The endpoint id the backend assigned this agent, learned from its batch replies (0 until the
@@ -58,12 +64,17 @@ public sealed class BackendClient : Execution.IRestoreSource, IDisposable
     /// <summary>Why the last call failed, in words for the Revenant Agent window; null after a success.</summary>
     public string? LastError { get; private set; }
 
+    /// <summary>Why the server does not accept this PC any more, in its own words; null while it does.
+    /// Until that changes, reports and command checks fail without being sent, except once a minute.</summary>
+    public string? Refused { get; private set; }
+
     /// <summary>Calls in a row that could not reach the server at all (an HTTP error answer is not counted).</summary>
     public int UnreachableInARow { get; private set; }
 
-    public BackendClient(AgentOptions options, ILogger<BackendClient> logger)
+    public BackendClient(AgentOptions options, VaultKey vaultKey, ILogger<BackendClient> logger)
     {
         _logger = logger;
+        _vaultKey = vaultKey;
         _handler = new HttpClientHandler
         {
             ClientCertificateOptions = ClientCertificateOption.Manual,
@@ -117,14 +128,20 @@ public sealed class BackendClient : Execution.IRestoreSource, IDisposable
 
     public async Task<bool> SendBatchAsync(EventBatch batch, CancellationToken ct)
     {
+        if (HoldsBack())
+        {
+            return false;
+        }
+
         batch.AgeSeconds = batch.AgeAt(DateTimeOffset.UtcNow);
+        batch.VaultKey = _vaultKey.Fingerprint;
         try
         {
             using var timeout = Deadline(ct);
-            var resp = await _http.PostAsJsonAsync("/api/v1/events", batch, timeout.Token);
+            using var resp = await _http.PostAsJsonAsync("/api/v1/events", batch, timeout.Token);
             if (!resp.IsSuccessStatusCode)
             {
-                Answered($"the server refused a report ({(int)resp.StatusCode} {resp.ReasonPhrase})");
+                await NoteErrorAsync("a report", resp, timeout.Token);
                 return false;
             }
 
@@ -132,6 +149,11 @@ public sealed class BackendClient : Execution.IRestoreSource, IDisposable
             var reply = await resp.Content.ReadAsStringAsync(ct);
             BackupSet = ParseText(reply, "backup_set") ?? BackupSet;
             ServerData = ParseText(reply, "server_data");
+            if (ParseText(reply, "vault_token") is { Length: > 0 } key)
+            {
+                _vaultKey.Replace(key);
+            }
+
             var assigned = ParseAssignedEndpointId(reply);
             if (assigned > 0 && assigned != AssignedEndpointId)
             {
@@ -166,7 +188,7 @@ public sealed class BackendClient : Execution.IRestoreSource, IDisposable
         }
     }
 
-    /// <summary>A text field of a batch reply; null when the reply does not carry it (yet).</summary>
+    /// <summary>A text field of an answer; null when it does not carry it (yet).</summary>
     public static string? ParseText(string json, string field)
     {
         try
@@ -194,13 +216,18 @@ public sealed class BackendClient : Execution.IRestoreSource, IDisposable
     /// server would take their answers for lost and send them again.</param>
     public async Task<IReadOnlyList<AgentCommand>?> GetCommandsAsync(bool wait, IReadOnlyCollection<int> working, CancellationToken ct)
     {
+        if (HoldsBack())
+        {
+            return null;
+        }
+
         try
         {
             using var timeout = Deadline(ct, wait ? LongPollTimeout : RequestTimeout);
-            var resp = await _http.GetAsync(CommandsRoute(wait, working), timeout.Token);
+            using var resp = await _http.GetAsync(CommandsRoute(wait, working), timeout.Token);
             if (!resp.IsSuccessStatusCode)
             {
-                Answered($"the server refused the command check ({(int)resp.StatusCode} {resp.ReasonPhrase})");
+                await NoteErrorAsync("the command check", resp, timeout.Token);
                 return null;
             }
 
@@ -276,8 +303,31 @@ public sealed class BackendClient : Execution.IRestoreSource, IDisposable
         return source;
     }
 
+    private bool HoldsBack()
+    {
+        lock (_state)
+        {
+            return Refused is not null && DateTimeOffset.UtcNow < _askAgain;
+        }
+    }
+
+    /// <summary>403 is the answer for this PC, whatever it asks: it was disconnected, or its certificate
+    /// has been replaced. The server says which, and the window shows that.</summary>
+    private async Task NoteErrorAsync(string what, HttpResponseMessage response, CancellationToken ct)
+    {
+        if (response.StatusCode != System.Net.HttpStatusCode.Forbidden)
+        {
+            Answered($"the server refused {what} ({(int)response.StatusCode} {response.ReasonPhrase})");
+            return;
+        }
+
+        var why = ParseText(await response.Content.ReadAsStringAsync(ct), "detail")
+            ?? "The server does not accept this PC. Connect it again with a new code.";
+        Answered($"the server does not accept this PC: {why}", refused: why);
+    }
+
     /// <summary>The server answered (an HTTP error still means it is there).</summary>
-    private void Answered(string? error)
+    private void Answered(string? error, string? refused = null)
     {
         lock (_state)
         {
@@ -294,6 +344,8 @@ public sealed class BackendClient : Execution.IRestoreSource, IDisposable
             }
 
             LastError = error;
+            Refused = refused;
+            _askAgain = DateTimeOffset.UtcNow + PauseWhenRefused;
         }
     }
 

@@ -143,15 +143,17 @@ public class AgentSettingsFileTests
         var path = Settings("""
             {"Logging":{"LogLevel":{"Default":"Information"}},
              "Agent":{"BackendUrl":"https://192.168.1.2:8443","VaultUrl":"http://192.168.1.2:8100",
-                      "VaultToken":"keep-me","SandboxMode":true,"ProtectedFolders":["C:\\ProtectedData"]}}
+                      "VaultToken":"the shared one","SandboxMode":true,"ProtectedFolders":["C:\\ProtectedData"]}}
             """);
 
         AgentSettingsFile.SetServer(path, "https://192.168.1.149:8443", "http://192.168.1.149:8100");
+        AgentSettingsFile.SetVaultToken(path, "rv1.5.0.mine");
 
         var root = JsonNode.Parse(File.ReadAllText(path))!;
         Assert.Equal("https://192.168.1.149:8443", (string?)root["Agent"]!["BackendUrl"]);
         Assert.Equal("http://192.168.1.149:8100", (string?)root["Agent"]!["VaultUrl"]);
-        Assert.Equal("keep-me", (string?)root["Agent"]!["VaultToken"]);
+        Assert.Equal("rv1.5.0.mine", (string?)root["Agent"]!["VaultToken"]);
+        Assert.True((bool)root["Agent"]!["SandboxMode"]!);
         Assert.Equal("Information", (string?)root["Logging"]!["LogLevel"]!["Default"]);
         Assert.False(File.Exists(path + ".tmp"));
     }
@@ -192,11 +194,12 @@ public class AgentSettingsFileTests
     public void StatusRoundTripsThroughItsFile()
     {
         var path = Path.Combine(Directory.CreateTempSubdirectory().FullName, AgentStatus.FileName);
-        AgentStatus.Write(path, new AgentStatus { Connected = true, BackendUrl = "https://192.168.1.149:8443", WaitingBatches = 3 });
+        AgentStatus.Write(path, new AgentStatus { Connected = true, BackendUrl = "https://192.168.1.149:8443", WaitingBatches = 3, Refused = "disconnected" });
 
         var read = AgentStatus.Read(path)!;
         Assert.True(read.Connected);
         Assert.Equal(3, read.WaitingBatches);
+        Assert.Equal("disconnected", read.Refused);
         Assert.Null(AgentStatus.Read(path + ".missing"));
     }
 }

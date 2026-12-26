@@ -45,6 +45,7 @@ internal sealed class MainForm : Form
     private readonly Button _connect = Primary("Connect and start protection");
     private readonly Button _back = Secondary("Back");
     private readonly Label _connectMessage = Hint("");
+    private readonly Label _keepsSettings = Hint("");
     private int _consolePort = 8000;
 
     // update page
@@ -60,6 +61,7 @@ internal sealed class MainForm : Form
     private readonly Dot _dot = new();
     private readonly Label _headline = Words("", 15f, FontStyle.Bold);
     private readonly Label _detail = Hint("");
+    private readonly Button _connectAgain = Primary("Connect again…");
     private readonly Label _serverValue = Words("");
     private readonly Label _nameValue = Words("");
     private readonly Label _contactValue = Words("");
@@ -144,7 +146,7 @@ internal sealed class MainForm : Form
         {
             ShowStatusPage();
         }
-        else if (AgentUpdate.Find(_dir, AgentService.InstalledExe()) is { } update)
+        else if (AgentUpdate.Find(_dir, InstalledAgent.Exe()) is { } update)
         {
             ShowUpdatePage(update);
         }
@@ -178,6 +180,7 @@ internal sealed class MainForm : Form
         page.Controls.Add(Words("Folder to protect", 9.75f, FontStyle.Bold));
         page.Controls.Add(Row(_folder, browse));
         page.Controls.Add(Hint("Every file in this folder is copied to the server, and again whenever it changes, so damaged files can be restored. You can add more folders later."));
+        page.Controls.Add(_keepsSettings);
         page.Controls.Add(Gap());
         page.Controls.Add(Row(_connect, _back));
         page.Controls.Add(_connectMessage);
@@ -189,12 +192,33 @@ internal sealed class MainForm : Form
         _timer.Stop();
         _back.Visible = canGoBack;
         _connectMessage.Text = "";
+        SuggestWhatThisPcHad();
         _statusPage.Visible = false;
         _updatePage.Visible = false;
         _connectPage.Visible = true;
         if (_server.Text.Length == 0)
         {
             await FindServerForConnectAsync();
+        }
+    }
+
+    /// <summary>A PC that was connected before is offered the folder it had, not the usual one.</summary>
+    private void SuggestWhatThisPcHad()
+    {
+        try
+        {
+            var had = AgentSettingsFile.Parse(PreviousInstallation.Find(_dir, InstalledAgent.Exe())?.Settings).ProtectedFolders;
+            _keepsSettings.Text = had.Length == 0
+                ? ""
+                : "This PC was connected before. If this server knows it, its backups go on, and all its folders and settings stay as they are.";
+            if (had.Length > 0 && !had.Contains(_folder.Text, StringComparer.OrdinalIgnoreCase))
+            {
+                _folder.Text = had[0];
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _keepsSettings.Text = "";
         }
     }
 
@@ -231,9 +255,14 @@ internal sealed class MainForm : Form
         var (csr, key) = Enroller.CreateRequest();
         try
         {
+            var previous = await Task.Run(() =>
+            {
+                Enroller.CheckThisPc(_dir, folder);
+                return PreviousInstallation.Find(_dir, InstalledAgent.Exe());
+            });
             EnrollResult result;
             using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) })
-            using (var body = new StringContent(Enroller.RequestBody(code, csr), Encoding.UTF8, "application/json"))
+            using (var body = new StringContent(Enroller.RequestBody(code, csr, previous?.Prove(csr)), Encoding.UTF8, "application/json"))
             {
                 var response = await http.PostAsync($"{server}/api/v1/enroll", body);
                 var text = await response.Content.ReadAsStringAsync();
@@ -249,16 +278,29 @@ internal sealed class MainForm : Form
             Say(_connectMessage, "Connected. Installing the protection service…", Muted);
             await Task.Run(() =>
             {
-                Directory.CreateDirectory(folder);
+                var running = _service.Status() is ServiceControllerStatus.Running or ServiceControllerStatus.StartPending;
                 if (_service.Status() is not null)
                 {
                     _service.Stop(); // it must not run on the old identity while the files change
                 }
 
-                Enroller.WriteBundle(_dir, key, result, folder);
+                try
+                {
+                    Enroller.WriteBundle(_dir, key, result, folder, previous);
+                }
+                catch when (running)
+                {
+                    _service.Start(); // the old connection counts until the new one is used
+                    throw;
+                }
+
                 InstallAndStart();
             });
             ShowStatusPage();
+            if (result.Reconnected)
+            {
+                Say(_busy, "The server knows this PC: its backups and its history go on.", Good);
+            }
         }
         catch (HttpRequestException ex)
         {
@@ -268,7 +310,7 @@ internal sealed class MainForm : Form
         {
             Say(_connectMessage, $"{server} did not answer. Is Revenant running on the management server?", Warning);
         }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or System.ServiceProcess.TimeoutException)
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or System.ComponentModel.Win32Exception or System.ServiceProcess.TimeoutException)
         {
             Say(_connectMessage, ex.Message, Warning);
         }
@@ -405,6 +447,9 @@ internal sealed class MainForm : Form
         headline.Controls.Add(_headline);
         page.Controls.Add(headline);
         page.Controls.Add(_detail);
+        _connectAgain.Visible = false;
+        _connectAgain.Click += async (_, _) => await ShowConnectPageAsync(canGoBack: true);
+        page.Controls.Add(_connectAgain);
         page.Controls.Add(Gap());
 
         var facts = new TableLayoutPanel { AutoSize = true, ColumnCount = 2, Margin = new Padding(0) };
@@ -498,6 +543,8 @@ internal sealed class MainForm : Form
             : "Active mode: the server's signed commands are carried out on this PC.";
 
         var running = service is ServiceControllerStatus.Running;
+        var refused = running && fresh && status!.Refused is not null;
+        _connectAgain.Visible = refused;
         _startStop.Text = running || service is ServiceControllerStatus.StartPending ? "Stop protection" : "Start protection";
         if (service is null)
         {
@@ -510,6 +557,11 @@ internal sealed class MainForm : Form
         else if (!fresh)
         {
             Headline(Warning, "Starting…", "The agent is starting up.");
+        }
+        else if (refused)
+        {
+            Headline(Warning, "Not protected: the server does not accept this PC",
+                $"{status!.Refused}\n\nChanged files are not backed up any more and no attack is stopped, until this PC is connected again with a code from the management server (System → Endpoints). What happens until then is kept on this PC and reported afterwards.");
         }
         else if (status!.Connected)
         {

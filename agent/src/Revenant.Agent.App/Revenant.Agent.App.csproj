@@ -14,7 +14,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>Revenant.Agent.App</RootNamespace>
     <AssemblyName>RevenantAgent</AssemblyName>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>revenant.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
@@ -27,10 +27,12 @@
   <!-- The same enrollment, discovery and settings code the agent service runs. -->
   <ItemGroup>
     <Compile Include="..\Revenant.Agent\Enrollment\Enroller.cs" Link="Shared\Enroller.cs" />
+    <Compile Include="..\Revenant.Agent\Enrollment\PreviousInstallation.cs" Link="Shared\PreviousInstallation.cs" />
     <Compile Include="..\Revenant.Agent\Communication\ServerDiscovery.cs" Link="Shared\ServerDiscovery.cs" />
     <Compile Include="..\Revenant.Agent\Configuration\AgentOptions.cs" Link="Shared\AgentOptions.cs" />
     <Compile Include="..\Revenant.Agent\Configuration\AgentSettingsFile.cs" Link="Shared\AgentSettingsFile.cs" />
     <Compile Include="..\Revenant.Agent\Configuration\AgentStatus.cs" Link="Shared\AgentStatus.cs" />
+    <Compile Include="..\Revenant.Agent\Configuration\InstalledAgent.cs" Link="Shared\InstalledAgent.cs" />
     <Compile Include="..\Revenant.Agent\Configuration\BackupStatus.cs" Link="Shared\BackupStatus.cs" />
   </ItemGroup>
 

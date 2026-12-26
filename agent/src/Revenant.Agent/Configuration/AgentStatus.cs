@@ -15,6 +15,9 @@ public sealed class AgentStatus
     [JsonPropertyName("connected")] public bool Connected { get; set; }
     [JsonPropertyName("last_contact_utc")] public DateTimeOffset? LastContactUtc { get; set; }
     [JsonPropertyName("last_error")] public string? LastError { get; set; }
+
+    /// <summary>Why the server does not accept this PC any more; null while it does.</summary>
+    [JsonPropertyName("refused")] public string? Refused { get; set; }
     [JsonPropertyName("backend_url")] public string BackendUrl { get; set; } = "";
     [JsonPropertyName("console_url")] public string? ConsoleUrl { get; set; }
     [JsonPropertyName("endpoint_id")] public int EndpointId { get; set; }

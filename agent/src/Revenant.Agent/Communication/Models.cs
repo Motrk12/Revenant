@@ -74,6 +74,10 @@ public sealed class EventBatch
     /// </summary>
     [JsonPropertyName("age_seconds")] public double? AgeSeconds { get; set; }
 
+    /// <summary>Which key this agent has for the vault (<see cref="VaultKey.Fingerprint"/>), as of the
+    /// moment of sending. When it is not the one the server wants used, the answer brings that one.</summary>
+    [JsonPropertyName("vault_key")] public string? VaultKey { get; set; }
+
     public double? AgeAt(DateTimeOffset now) =>
         CapturedAt is { } at ? Math.Max(0, (now - at).TotalSeconds) : null;
 }

@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using System.ServiceProcess;
-using Microsoft.Win32;
+using Revenant.Agent.Configuration;
 
 namespace Revenant.Agent.App;
 
@@ -10,7 +10,7 @@ namespace Revenant.Agent.App;
 /// </summary>
 internal sealed class AgentService(string programDir)
 {
-    public const string Name = "RevenantAgent";
+    public const string Name = InstalledAgent.ServiceName;
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(30);
 
     public string AgentExe => Path.Combine(programDir, "Revenant.Agent.exe");
@@ -46,14 +46,7 @@ internal sealed class AgentService(string programDir)
 
     /// <summary>True when the installed service runs the agent from another folder (or is missing).</summary>
     public bool NeedsInstall() =>
-        InstalledExe() is not { } image || !string.Equals(Path.GetFullPath(image), Path.GetFullPath(AgentExe), StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>The program the installed service runs, or null when there is no service.</summary>
-    public static string? InstalledExe()
-    {
-        using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\{Name}");
-        return (key?.GetValue("ImagePath") as string)?.Trim().Trim('"') is { Length: > 0 } image ? image : null;
-    }
+        InstalledAgent.Exe() is not { } image || !string.Equals(Path.GetFullPath(image), Path.GetFullPath(AgentExe), StringComparison.OrdinalIgnoreCase);
 
     public void Start()
     {
