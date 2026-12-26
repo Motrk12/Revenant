@@ -14,7 +14,7 @@ internal sealed class AgentUpdate
     private const string Previous = "update.old";
 
     private static readonly string[] KeptFiles =
-        ["appsettings.json", "status.json", "stored-files.jsonl", "done-commands.json", "seen-commands.json"];
+        ["appsettings.json", "status.json", "stored-files.jsonl", "done-commands.json", "seen-commands.json", "protected-folders.json", "isolated.json"];
 
     private static readonly string[] KeptFolders = ["certs", "logs", "spool", "quarantine", "restoring", Staging];
 

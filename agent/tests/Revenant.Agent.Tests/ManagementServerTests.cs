@@ -1,9 +1,6 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
-using System.Text.Json;
-using Microsoft.Extensions.Logging.Abstractions;
-using Revenant.Agent.Configuration;
 using Revenant.Agent.Execution;
 using Revenant.Agent.Security;
 using Xunit;
@@ -94,7 +91,8 @@ public class ManagementServerTests
         const int vault = 999_999; // not running: without the guard the kill would fail differently
         var server = new ManagementServer(new HashSet<int> { vault }, new HashSet<string>());
 
-        var result = Executor().Execute(Command("terminate", $"pid:{vault}"), server);
+        using var lab = new GuardLab();
+        var result = GuardLab.Executor(lab.Guard()).Execute(Command("terminate", $"pid:{vault}"), server);
 
         Assert.False(result.Success);
         Assert.Contains("management server", result.Detail);
@@ -103,11 +101,11 @@ public class ManagementServerTests
     [Fact]
     public void AnInterpreterIsNeverQuarantined()
     {
-        using var dir = new TempDir();
-        var python = Path.Combine(dir.Path, "python.exe");
+        using var lab = new GuardLab();
+        var python = Path.Combine(lab.Elsewhere, "python.exe");
         File.WriteAllText(python, "stand-in for the interpreter");
 
-        var result = Executor().Execute(Command("quarantine", python));
+        var result = GuardLab.Executor(lab.Guard()).Execute(Command("quarantine", python));
 
         Assert.False(result.Success);
         Assert.Contains("interpreter", result.Detail);
@@ -117,28 +115,17 @@ public class ManagementServerTests
     [Fact]
     public void TheServersOwnProgramIsNeverQuarantined()
     {
-        using var dir = new TempDir();
-        var launcher = Path.Combine(dir.Path, "Revenant.exe");
+        using var lab = new GuardLab();
+        var launcher = Path.Combine(lab.Elsewhere, "Revenant.exe");
         File.WriteAllText(launcher, "stand-in for the launcher");
         var server = new ManagementServer(new HashSet<int>(), new HashSet<string>(StringComparer.OrdinalIgnoreCase) { launcher });
 
-        var result = Executor().Execute(Command("quarantine", launcher.ToUpperInvariant()), server);
+        var result = GuardLab.Executor(lab.Guard()).Execute(Command("quarantine", launcher.ToUpperInvariant()), server);
 
         Assert.False(result.Success);
         Assert.Contains("management server", result.Detail);
         Assert.True(File.Exists(launcher));
     }
 
-    private static CommandExecutor Executor() =>
-        new(new AgentOptions { SandboxMode = false }, NullLogger<CommandExecutor>.Instance);
-
-    private static VerifiedCommand Command(string kind, string target) =>
-        new(7, kind, target, "nonce", "2026-12-18T11:01:45+00:00", JsonDocument.Parse("{}").RootElement);
-
-    private sealed class TempDir : IDisposable
-    {
-        public string Path { get; } = Directory.CreateTempSubdirectory("revenant-guard-").FullName;
-
-        public void Dispose() => Directory.Delete(Path, recursive: true);
-    }
+    private static VerifiedCommand Command(string kind, string target) => GuardLab.Command(kind, target);
 }

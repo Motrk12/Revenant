@@ -22,6 +22,12 @@ public class FileRestoreTests : IRestoreSource
 
     private string Work => Path.Combine(_folder, "work");
 
+    private FileRestore Restorer()
+    {
+        var folders = new ProtectedFolders([_folder], Path.Combine(Path.GetTempPath(), "agent"));
+        return new FileRestore(this, _own, Work, new PathGuard(folders, new FolderHistory(Path.Combine(_folder, "folders.json"), folders.Roots)));
+    }
+
     private string Damaged => Path.Combine(_folder, "report.txt");
 
     public async Task<string?> DownloadAsync(int commandId, Stream to, CancellationToken ct)
@@ -36,7 +42,7 @@ public class FileRestoreTests : IRestoreSource
     private static JsonElement Args(object args) => JsonSerializer.SerializeToElement(args);
 
     private Task<ExecutionResult> Restore(string path, object? args = null) =>
-        new FileRestore(this, _own, Work).RestoreAsync(5, path, Args(args ?? new { version = 3, sha256 = Hash(Clean) }), default);
+        Restorer().RestoreAsync(5, path, Args(args ?? new { version = 3, sha256 = Hash(Clean) }), default);
 
     [Fact]
     public async Task TheCleanVersionReplacesTheDamagedFile()
@@ -141,7 +147,7 @@ public class FileRestoreTests : IRestoreSource
     {
         Directory.CreateDirectory(Work);
         File.WriteAllText(Path.Combine(Work, "x.part"), "half");
-        new FileRestore(this, _own, Work).CleanUp();
+        Restorer().CleanUp();
         Assert.Empty(Directory.GetFiles(Work));
     }
 }

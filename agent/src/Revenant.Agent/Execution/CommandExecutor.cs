@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Revenant.Agent.Configuration;
@@ -15,14 +14,17 @@ public sealed record ExecutionResult(bool Success, string Detail);
 /// is logged but not performed, so the agent can be exercised safely. A restore, which can take
 /// minutes, is carried out by <see cref="FileRestore"/> beside the other orders.
 /// </summary>
-public sealed class CommandExecutor(AgentOptions options, ILogger<CommandExecutor> logger)
+public sealed class CommandExecutor(AgentOptions options, Firewall firewall, PathGuard paths, ILogger<CommandExecutor> logger)
 {
     /// <param name="command">A command whose signature, target PC, age and nonce have been checked.</param>
     /// <param name="server">The management server's processes on this PC, which no command may stop
     /// or move aside; <see cref="ManagementServer.None"/> when the server runs elsewhere.</param>
-    public ExecutionResult Execute(VerifiedCommand command, ManagementServer? server = null)
+    /// <param name="serverUrls">Where the agent reaches the server now, which may not be where the
+    /// settings said when it started.</param>
+    public ExecutionResult Execute(VerifiedCommand command, ManagementServer? server = null, IReadOnlyList<string>? serverUrls = null)
     {
         server ??= ManagementServer.None;
+        serverUrls ??= [options.BackendUrl, options.VaultUrl];
         if (options.SandboxMode)
         {
             logger.LogInformation("[sandbox] would {Kind} {Target}", command.Kind, command.Target);
@@ -35,9 +37,9 @@ public sealed class CommandExecutor(AgentOptions options, ILogger<CommandExecuto
             {
                 "terminate" => Terminate(command.Target, command.Args, server),
                 "quarantine" => Quarantine(command.Target, server),
-                "isolate" => Isolate(),
+                "isolate" => firewall.Isolate(serverUrls),
                 "delete" => Delete(command.Target),
-                "block_ip" => BlockIp(command.Target),
+                "block_ip" => firewall.Block(command.Target, serverUrls),
                 _ => new ExecutionResult(false, $"unknown command kind: {command.Kind}"),
             };
         }
@@ -92,89 +94,58 @@ public sealed class CommandExecutor(AgentOptions options, ILogger<CommandExecuto
         Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
     ];
 
-    private ExecutionResult Quarantine(string path, ManagementServer server)
+    private static ExecutionResult Quarantine(string target, ManagementServer server)
     {
-        if (ProcessIdentity.IsUnderAny(path, InstalledSoftware))
+        if (PathGuard.Plain(target) is not { } path)
         {
-            return new ExecutionResult(false, $"refused: {path} is installed software (Windows or Program Files), not moved");
+            return new ExecutionResult(false, $"refused: {target} is not an ordinary file path");
         }
 
-        if (ProcessIdentity.IsScriptHost(path))
+        // Judged by its name and by where it really is: through a link in the user's own folder, a
+        // program of Windows would look like one of his.
+        var real = RealPath.Of(path);
+        if (new[] { path, real }.Select(p => WhyNotMoved(p, server)).FirstOrDefault(why => why is not null) is { } refused)
         {
-            return new ExecutionResult(false,
-                $"refused: {path} is an interpreter other programs run on; stopping the script is enough, and moving it would break them all");
-        }
-
-        if (server.RunsFrom(path))
-        {
-            return new ExecutionResult(false, $"refused: the management server on this PC runs from {path}");
+            return new ExecutionResult(false, refused);
         }
 
         var dir = Path.Combine(AppContext.BaseDirectory, "quarantine");
         Directory.CreateDirectory(dir);
-        var dest = Path.Combine(dir, $"{Guid.NewGuid():N}_{Path.GetFileName(path)}");
-        File.Move(path, dest, overwrite: true);
+        var dest = Path.Combine(dir, $"{Guid.NewGuid():N}_{Path.GetFileName(real)}");
+        var from = Path.GetDirectoryName(real)!;
+        using var held = RealPath.HoldFolder(from); // so that it is still there when the file is moved
+        if (!PathGuard.Same(RealPath.Of(held), from))
+        {
+            return new ExecutionResult(false, $"refused: {from} was replaced by a link just now");
+        }
+
+        File.Move(real, dest, overwrite: true);
         return new ExecutionResult(true, $"quarantined to {dest}");
     }
 
-    private ExecutionResult Isolate()
-    {
-        // Block all traffic, in and out, except to the management server: the agent must still reach
-        // the backend for the restore commands and the vault for its backups. Re-isolating replaces
-        // the rules rather than stacking copies. Undo: netsh advfirewall firewall delete rule
-        // name=RevenantIsolation (needs an elevated prompt, as adding the rules does).
-        var keep = Isolation.ManagementAddresses(options.BackendUrl, options.VaultUrl);
-        var ranges = Isolation.RemoteRangesExcept(keep);
-        Netsh($"advfirewall firewall delete rule name={Isolation.RuleName}");
-        var ok = Netsh($"advfirewall firewall add rule name={Isolation.RuleName} dir=out action=block remoteip={ranges}")
-            & Netsh($"advfirewall firewall add rule name={Isolation.RuleName} dir=in action=block remoteip={ranges}");
-        var detail = keep.Count > 0
-            ? $"isolated; still reachable: {string.Join(", ", keep)}"
-            : "isolated completely: the management address could not be resolved";
-        return new ExecutionResult(ok, ok ? detail : "netsh refused the isolation rules (is the agent elevated?)");
-    }
+    private static string? WhyNotMoved(string path, ManagementServer server) =>
+        ProcessIdentity.IsUnderAny(path, InstalledSoftware) ? $"refused: {path} is installed software (Windows or Program Files), not moved"
+        : ProcessIdentity.IsScriptHost(path)
+            ? $"refused: {path} is an interpreter other programs run on; stopping the script is enough, and moving it would break them all"
+        : server.RunsFrom(path) ? $"refused: the management server on this PC runs from {path}"
+        : ProcessIdentity.IsUnderAny(path, [AppContext.BaseDirectory]) ? $"refused: {path} belongs to Revenant itself"
+        : null;
 
-    private static bool Netsh(string arguments)
+    private ExecutionResult Delete(string target)
     {
-        var psi = new ProcessStartInfo("netsh", arguments)
+        using var file = paths.Hold(target, create: false, out var why);
+        if (file is null)
         {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-        };
-        using var p = Process.Start(psi);
-        if (p is null)
-        {
-            return false;
+            return new ExecutionResult(false, why!);
         }
 
-        p.StandardOutput.ReadToEnd();
-        p.WaitForExit();
-        return p.ExitCode == 0;
-    }
-
-    private ExecutionResult Delete(string path)
-    {
-        File.Delete(path);
-        return new ExecutionResult(true, $"deleted {path}");
-    }
-
-    private ExecutionResult BlockIp(string target)
-    {
-        // Only a literal IP address reaches netsh: anything else is refused, never passed through.
-        if (!IPAddress.TryParse(target, out var address))
+        if (!File.Exists(file.Path))
         {
-            return new ExecutionResult(false, $"refused: '{target}' is not an IP address");
+            return new ExecutionResult(true, $"{file.Path} is not there any more");
         }
 
-        // Block traffic both ways: inbound stops the attack reaching this PC, outbound stops this PC
-        // answering or calling back to it. Re-blocking the same address replaces its rules.
-        var ip = address.ToString();
-        var name = $"\"RevenantBlock {ip}\"";
-        Netsh($"advfirewall firewall delete rule name={name}");
-        var ok = Netsh($"advfirewall firewall add rule name={name} dir=in action=block remoteip={ip}")
-            & Netsh($"advfirewall firewall add rule name={name} dir=out action=block remoteip={ip}");
-        return new ExecutionResult(ok, ok ? $"blocked {ip} (in and out)" : "netsh refused the block rules (is the agent elevated?)");
+        File.Delete(file.Path);
+        return new ExecutionResult(true, $"deleted {file.Path}");
     }
 
     private static int? ParsePid(string target)
