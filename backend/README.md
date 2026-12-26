@@ -30,4 +30,8 @@ cd backend && REVENANT_DATABASE_URL=postgresql+psycopg://revenant:PW@127.0.0.1:5
 
 make run-backend                    # via docker compose, http://localhost:8000/health
 python -m pytest backend            # tests (uses a temporary SQLite database)
+
+# the same tests on PostgreSQL, as GitHub runs them; every table in that database is dropped
+REVENANT_TEST_DATABASE_URL=postgresql+psycopg://revenant:PW@127.0.0.1:5432/revenant_test \
+  python -m pytest backend
 ```
