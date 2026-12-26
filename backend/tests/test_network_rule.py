@@ -59,6 +59,13 @@ def test_a_dos_from_this_pc_itself_names_no_source_to_block():
     assert verdict.verdict == "dos" and verdict.source_ip is None
 
 
+def test_of_this_pcs_own_flows_only_probes_count():
+    # A browser that reopens its tabs finishes this many connections at once.
+    own = [flow(443, None, packets=40) for _ in range(150)]
+    assert network_rule.classify(own).verdicts == []
+    assert len(network_rule.classify([flow(443, packets=40) for _ in range(150)]).verdicts) == 1
+
+
 def test_a_dos_still_counts_with_some_other_traffic_in_the_burst():
     samples = flood(130) + [flow(443) for _ in range(20)]  # 87% to port 8000
     [verdict] = network_rule.classify(samples).verdicts
@@ -106,6 +113,9 @@ def test_it_reads_the_features_the_model_card_names():
     assert columns[network_rule.PROTOCOL] == "Protocol"
     assert columns[network_rule.FWD_PACKETS] == "Total Fwd Packet"
     assert columns[network_rule.BWD_PACKETS] == "Total Bwd packets"
+    assert columns[network_rule.SYN_FLAGS] == "SYN Flag Count"
+    assert columns[network_rule.RST_FLAGS] == "RST Flag Count"
+    assert columns[network_rule.ACK_FLAGS] == "ACK Flag Count"
 
 
 # ------------------------------------------------------------------------------ through the server
@@ -152,12 +162,12 @@ def test_a_web_dos_is_recorded_as_a_dos_not_the_models_port_scan(
     incident = session.scalars(select(Incident)).one()
     assert incident.title == "dos on PC-01"
 
-    # The same response the model's verdicts get: block the source, then isolate. The flood's
-    # source is blocked first; the fake model's "port scan" of the ordinary flow blocks its own.
+    # Block the source, then isolate. The model's lone "port scan" of the ordinary flow has nothing
+    # to back it (services/corroboration.py), so 1.1.1.1 is left alone.
     commands = list(session.scalars(select(Command).order_by(Command.id)))
     kinds = [c.kind for c in commands]
     assert kinds.index("block_ip") < kinds.index("isolate")
-    assert [c.target for c in commands if c.kind == "block_ip"] == ["192.168.1.50", "1.1.1.1"]
+    assert [c.target for c in commands if c.kind == "block_ip"] == ["192.168.1.50"]
 
 
 def test_a_port_scan_is_still_a_port_scan(app, client, session, agent_headers):

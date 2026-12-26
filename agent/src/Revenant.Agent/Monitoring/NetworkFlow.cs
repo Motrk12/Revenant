@@ -143,8 +143,16 @@ public sealed class FlowState
 
     public bool Finished { get; private set; }
 
-    public FlowState(FlowKey key, PacketObservation first, FlowDirection firstDirection, IPAddress forwardSource, int destinationPort)
+    /// <summary>False when this is the rest of a TCP connection and its first packet is not in it.</summary>
+    public bool BeginningSeen { get; }
+
+    /// <summary>A TCP connection both ends have sent something on.</summary>
+    public bool Established => Protocol == 6 && FwdPackets > 0 && BwdPackets > 0;
+
+    public FlowState(FlowKey key, PacketObservation first, FlowDirection firstDirection, IPAddress forwardSource, int destinationPort,
+        bool beginningSeen = true)
     {
+        BeginningSeen = beginningSeen;
         Protocol = key.Protocol;
         DestinationPort = destinationPort;
         ForwardSource = forwardSource;

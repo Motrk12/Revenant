@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from revenant_backend.models import RuntimeSetting
+from revenant_backend.services.corroboration import FlowWindow
 
 # Three-step escalation ladder. "semi_auto" sits between the other two: everything reversible
 # happens immediately, only irreversible destruction waits for a human. The per-action table
@@ -50,6 +51,7 @@ class Runtime:
     def __init__(self, mode: Mode = "autonomous") -> None:
         self.mode: Mode = mode
         self.hub = UpdateHub()
+        self.flows = FlowWindow()
 
     def set_mode(self, mode: Mode) -> None:
         self.mode = mode

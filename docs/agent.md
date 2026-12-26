@@ -55,6 +55,25 @@ The sequence is sent every batch while the last 30 seconds are active enough, an
 a mean `write_ops_log` of 1.0: the model learned from whole-disk traces and scores nearly idle
 sequences arbitrarily. See `docs/evaluation.md`, "The behaviour model on agent data".
 
+**Network flows.** With `CaptureNetwork` on (it needs administrator rights) the agent also sends one
+`{ "kind": "network", "values": [83 numbers], "source_ip": ... }` for each finished conversation of
+this PC, measured as CICFlowMeter does it (`FlowFeatureExtractor`). `source_ip` is the other end if it
+began the conversation, and `null` if this PC did. A flow is finished when the connection closes, after
+15 seconds of silence, or after two minutes. An established connection this PC opened may be silent for
+the whole two minutes; for one that came from outside the 15 seconds stay, so an attack is not
+reported later. For an hour the agent remembers who began a conversation, so what still comes of it is
+counted to the same side.
+
+Not reported, because to the network model each of these looks like one probe of a port scan
+(`docs/evaluation.md`, "What it takes to act on a verdict"):
+
+- packets for every device on the network: multicast and broadcast;
+- what follows the end of a connection, such as its last acknowledgement;
+- the rest of a connection this PC opened, when its beginning was not seen or was reported before.
+
+The rest of a connection to one of this PC's own services is reported: a flood can be made of such
+packets, and the server recognises one by their number.
+
 ## Backups
 
 **Changed files.** The watcher hands every created, changed or renamed file to four workers, which

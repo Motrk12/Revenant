@@ -160,16 +160,79 @@ does, and each row reports the highest score:
 | Simulator, 60–400 test files of 2–8 KB | 0.75–0.80 | alert (below the 0.85 response threshold) |
 | Simulator, 60–400 test files of 40 KB | 0.85–0.94 | respond |
 | One save, editing a document, unzipping 200 small files | — | never classified |
-| Copying 60 photos in, one a second | 0.86 | respond (false positive) |
-| Downloading for a minute at 5 MB/s | 0.92 | respond (false positive) |
-| A minute of build output, 20 small files a second | 0.90 | respond (false positive) |
+| Copying 60 photos in, one a second | 0.86 | alert: no file was harmed |
+| Downloading for a minute at 5 MB/s | 0.92 | alert: no file was harmed |
+| A minute of build output, 20 small files a second | 0.90 | alert: no file was harmed |
 
 **What to claim.** The live agent's detections are real model verdicts on its own measurements, and
 the simulator is caught. They are not as good as the RanSAP metrics, and sustained legitimate
-writing into the protected folder is indistinguishable from an attack. Part of that is the 8.8%
-per-sequence false-positive rate compounding: a minute of activity is about 17 sequences. Training
-on agent-collected data, or acting only when several sequences in a row agree, are the obvious next
-steps; neither has been done.
+writing into the protected folder is indistinguishable from an attack to the model. Part of that is
+the 8.8% per-sequence false-positive rate compounding: a minute of activity is about 17 sequences.
+Training on agent-collected data is the obvious next step and has not been done. What has been done is
+to stop acting on this model alone: see the next section.
+
+### What it takes to act on a verdict
+
+**What went wrong.** On 19 December 2026 the system watched one laptop in normal use for 38 minutes
+and opened 44 incidents, all of them wrong and all of them "portscan" from the network model. It had
+judged 992 flows and called 323 of them (33%) a port scan, every one at 0.85 or more. No report held
+more than two such flows, so nothing about them looked like a scan except the score. The database keeps
+no packets, but the exact scores could be reproduced by giving the model flows of known shape:
+
+| Flow | Score as "portscan" |
+| --- | --- |
+| A phone or television announcing itself (one mDNS packet to everybody, every five minutes) | 0.87–0.95 |
+| The PC's own first packet to a web server that did not answer | 0.975 |
+| The last acknowledgement of a connection that had just closed | 0.983 |
+| A late reset on a connection long over | 0.997 |
+
+The last two exist because the agent took what came after the end of a connection for a new one. The
+model is not broken: one probe of a port scan is one packet, and so is each of these. In a trial with
+made-up flows it calls 95–97% of refused connections, unanswered first packets and health checks a scan,
+and none of the ordinary browsing from another device. A scan is a property of many flows, and the
+model sees one.
+
+**What is required now** (`services/corroboration.py`). A verdict of the network model leads to a
+response only when the same address, within two minutes,
+
+- knocked on five different ports, each knock judged a scan, or
+- made five connections to one port, each judged the same attack, or
+- made a hundred connections to one port that were judged any attack (a flood looks like a scan to this
+  model), or
+- was already recognised by the network rule.
+
+Otherwise it is an alert, at most one in five minutes for the same verdict; and one knock on one port is
+only a line in the detection log. What this PC started itself is never answered by a response, and
+neither is an address no single machine has. A flow that is the rest of a connection, an announcement
+or a late answer is not given to the model at all. The network rule keeps deciding on floods and scans
+of a hundred flows in five seconds, except that a burst this PC started is an alert too: a browser that
+reopens its tabs does that.
+
+A verdict of the behaviour model leads to a response only when at least two files lost their content
+in the same 35 seconds: ordinary content became random-looking, a known format is gone, a file became
+clearly more random (attackers in a hurry encrypt only parts of each file), or random bytes appeared
+under a name such as `.docx` or `.jpg`. Copying photos, a zip, a download, a video export, a build, git
+and a sync do none of that. The encryption rule still acts by itself on five files. Where nothing says what
+the files hold now, because the agent is too old to measure it or the vault takes no copies, the
+model is believed as before.
+
+**Before and after**, on the stored verdicts of that day:
+
+| | Before | After |
+| --- | --- | --- |
+| Incidents | 44 | **0** |
+| Alerts | 323 | **0** |
+| Verdicts at 0.85 or more | 323 | 26 not judged, 297 in the log only |
+
+The database does not say which port a flow went to. If every one of them had gone to a different port,
+the worst case, it would have been 0 incidents and 7 alerts. The recorded attacks
+(`sim/fixtures/portscan_flows.json`, `dos_flows.json`), replayed one flow at a time with the real model,
+are still answered, now at the fifth flow instead of the first.
+
+**The price.** A scan of fewer than five ports in two minutes, a single web attack or a single suspicious
+connection from outside is now an alert, not a response. An attacker who encrypts one large file is
+answered when the second one is done; both can be restored. A PC that itself attacks others is
+reported, not isolated.
 
 ### The three models together
 
@@ -182,9 +245,9 @@ steps; neither has been done.
 Read together they support the design rather than undermine it. `static` is strong at "malicious or
 not" and weak at "which kind" — so it should raise, not conclude. `behaviour` is the one that answers
 the question the project is named for, and it does so while being tested against the hardest honest
-benign set the data offers. Neither model is asked to carry a decision alone: the control unit's
-threshold bands, the critical-process allow-list and the rate limit all sit between a score and an
-irreversible action.
+benign set the data offers. Neither model is asked to carry a decision alone: the evidence described
+above, the control unit's threshold bands, the critical-process allow-list and the rate limit all sit
+between a score and an irreversible action.
 
 ---
 

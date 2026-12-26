@@ -7,10 +7,24 @@ namespace Revenant.Agent.Monitoring;
 /// FIN/RST, after an idle gap, or after a hard cap on how long a flow may run. Bounded on purpose:
 /// a flood opens a flow per source, so the table caps how many it tracks and evicts the oldest
 /// rather than growing without limit.
+///
+/// It remembers for an hour who began a conversation it has handed back. What still comes of it later
+/// belongs to the same side, as CICFlowMeter counts it too, and is not mistaken for something new:
+/// every closed connection is followed by one last acknowledgement, which on its own looked like a
+/// port scan to the network model. An established connection this PC opened may also be silent until
+/// the hard cap. One that came from outside is still handed back after the short idle gap, so an
+/// attack is not reported later than before.
 /// </summary>
+/// <param name="isOurs">Whether an address is one of this PC's.</param>
 public sealed class FlowTable(
-    TimeSpan? idleTimeout = null, TimeSpan? flowTimeout = null, int maxFlows = 20_000)
+    TimeSpan? idleTimeout = null, TimeSpan? flowTimeout = null, int maxFlows = 20_000,
+    Func<IPAddress, bool>? isOurs = null)
 {
+    private const long RememberMicros = 3_600_000_000;
+
+    private readonly record struct Earlier(IPAddress Initiator, int DestinationPort, long LastMicros, bool Closed);
+
+    private readonly Dictionary<FlowKey, Earlier> _earlier = new();
     private readonly long _idleMicros = (long)(idleTimeout ?? TimeSpan.FromSeconds(15)).TotalMicroseconds;
     private readonly long _flowMicros = (long)(flowTimeout ?? TimeSpan.FromSeconds(120)).TotalMicroseconds;
     private readonly Dictionary<FlowKey, FlowState> _flows = new();
@@ -29,10 +43,25 @@ public sealed class FlowTable(
             if (flow.Finished)
             {
                 _flows.Remove(packet.Key);
+                Remember(packet.Key, flow);
                 return flow;
             }
 
             return null;
+        }
+
+        var tcp = packet.Key.Protocol == 6;
+        var (initiator, port) = (packet.SourceIp, packet.DestinationPort);
+        if (_earlier.Remove(packet.Key, out var earlier) && !(tcp && packet.Begins)
+            && packet.Observation.TimestampMicros - earlier.LastMicros < RememberMicros)
+        {
+            if (earlier.Closed)
+            {
+                _earlier[packet.Key] = earlier; // the last packets of a connection that is over
+                return null;
+            }
+
+            (initiator, port) = (earlier.Initiator, earlier.DestinationPort);
         }
 
         if (_flows.Count >= maxFlows)
@@ -41,9 +70,20 @@ public sealed class FlowTable(
         }
 
         _flows[packet.Key] = new FlowState(
-            packet.Key, packet.Observation, FlowDirection.Forward,
-            packet.SourceIp, packet.DestinationPort);
+            packet.Key, packet.Observation,
+            packet.SourceIp.Equals(initiator) ? FlowDirection.Forward : FlowDirection.Backward,
+            initiator, port, packet.Begins);
         return null;
+    }
+
+    private void Remember(FlowKey key, FlowState flow)
+    {
+        if (_earlier.Count >= maxFlows)
+        {
+            _earlier.Clear(); // a flood; nothing worse happens than a few more flows
+        }
+
+        _earlier[key] = new Earlier(flow.ForwardSource, flow.DestinationPort, flow.LastMicros, flow.Finished);
     }
 
     /// <summary>Flows that have gone idle or outlived the flow timeout, removed from the table.
@@ -53,7 +93,8 @@ public sealed class FlowTable(
         var keys = new List<FlowKey>();
         foreach (var (key, flow) in _flows)
         {
-            if (nowMicros - flow.LastMicros >= _idleMicros || nowMicros - flow.FirstMicros >= _flowMicros)
+            var idle = flow.Established && isOurs?.Invoke(flow.ForwardSource) == true ? _flowMicros : _idleMicros;
+            if (nowMicros - flow.LastMicros >= idle || nowMicros - flow.FirstMicros >= _flowMicros)
             {
                 keys.Add(key);
             }
@@ -63,6 +104,7 @@ public sealed class FlowTable(
         foreach (var key in keys)
         {
             done.Add(_flows[key]);
+            Remember(key, _flows[key]);
             _flows.Remove(key);
         }
 

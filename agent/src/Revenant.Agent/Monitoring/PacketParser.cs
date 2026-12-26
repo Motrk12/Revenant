@@ -6,7 +6,14 @@ namespace Revenant.Agent.Monitoring;
 /// <summary>One packet parsed from the wire: the flow it belongs to, the measurement the flow needs,
 /// and who sent it (so the flow can fix its forward direction from the first packet).</summary>
 public readonly record struct ParsedPacket(
-    FlowKey Key, PacketObservation Observation, IPAddress SourceIp, int SourcePort, int DestinationPort);
+    FlowKey Key, PacketObservation Observation, IPAddress SourceIp, int SourcePort, int DestinationPort)
+{
+    public IPAddress DestinationIp => Key.B; // Build puts the sender first
+
+    /// <summary>False for a packet from the middle or the end of a TCP connection. All of those
+    /// acknowledge something or reset it; a probe that does neither is all there is.</summary>
+    public bool Begins => Key.Protocol != 6 || (!Observation.Ack && !Observation.Rst);
+}
 
 /// <summary>
 /// Parses a raw IPv4 packet (as delivered by a receive-all socket, starting at the IP header) into a

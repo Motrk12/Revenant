@@ -15,6 +15,10 @@ source whose flows mostly go to one port is a DoS, and one that probed ``SCAN_PO
 is a port scan. The flows it decides are not sent to the model, so one attack is not also reported
 as the other.
 
+What this PC does itself is judged more carefully. A browser that reopens its tabs also finishes a
+hundred connections to one port at once, so of the PC's own flows only those of a few packets count,
+and the server raises an alert for them instead of taking the PC off the network.
+
 It needs a burst. A slow attack (a few connections a second, or Slowloris until its held
 connections time out) stays under ``BURST_FLOWS`` and is left to the model; so is a ping flood,
 which the agent sees as one long flow. A DoS spread over many ports reads as a scan. The agent
@@ -32,7 +36,10 @@ MODEL_KIND = "network_rule"
 
 # Where the rule reads a flow: positions in the network feature vector, which follows the model
 # card's feature_columns (and the agent's FlowFeatureExtractor) exactly.
-DST_PORT, PROTOCOL, FWD_PACKETS, BWD_PACKETS = 0, 1, 3, 4
+DST_PORT, PROTOCOL, FWD_PACKETS, BWD_PACKETS, SYN_FLAGS, RST_FLAGS, ACK_FLAGS = (
+    0, 1, 3, 4, 47, 48, 50
+)
+TCP, UDP = 6, 17
 
 # Flows from one source in one batch before the rule decides anything: 20 finished connections a
 # second over a 5 s cycle. Normal use stays far below that; a flood fills the batch.
@@ -46,11 +53,13 @@ SCAN_PROBE_PACKETS = 10
 
 
 @dataclass(frozen=True)
-class _Flow:
-    index: int  # the sample's position in the batch
+class Flow:
     port: int
     protocol: int
     packets: float
+    backward: float = 0.0  # of them, those that came back
+    begins: bool = True  # False for the rest of a TCP connection whose beginning was not seen
+    opened: bool = True  # False when a TCP connection was asked for but not made
 
 
 @dataclass(frozen=True)
@@ -67,14 +76,20 @@ class Decision:
     handled: frozenset[int]  # positions of the samples the rule decided; the model skips them
 
 
-def _flow(index: int, sample: FeatureSampleIn) -> _Flow | None:
+def read(sample: FeatureSampleIn) -> Flow | None:
     values = sample.values
-    if sample.kind != "network" or len(values) <= BWD_PACKETS or isinstance(values[0], list):
+    if sample.kind != "network" or len(values) <= ACK_FLAGS or isinstance(values[0], list):
         return None
     try:
-        return _Flow(
-            index, int(values[DST_PORT]), int(values[PROTOCOL]),
-            float(values[FWD_PACKETS]) + float(values[BWD_PACKETS]),
+        port, protocol = int(values[DST_PORT]), int(values[PROTOCOL])
+        backward, syn = float(values[BWD_PACKETS]), float(values[SYN_FLAGS])
+        # Every packet of a connection but its first acknowledges something, unless it resets it.
+        # A probe that is neither (a FIN, NULL or Xmas scan) belongs to no connection: it is all
+        # there is. Whatever came back may do either.
+        alone = float(values[ACK_FLAGS]) <= backward and float(values[RST_FLAGS]) <= backward
+        return Flow(
+            port, protocol, float(values[FWD_PACKETS]) + backward, backward,
+            begins=protocol != TCP or syn > 0 or alone, opened=protocol != TCP or syn >= 2,
         )
     except (TypeError, ValueError, OverflowError):  # a NaN or infinite port: not a flow to judge
         return None
@@ -82,16 +97,19 @@ def _flow(index: int, sample: FeatureSampleIn) -> _Flow | None:
 
 def classify(samples: Sequence[FeatureSampleIn]) -> Decision:
     """Each source's burst in this batch, judged a DoS or a port scan where it is clearly one."""
-    by_source: dict[str | None, list[_Flow]] = defaultdict(list)
+    by_source: dict[str | None, list[tuple[int, Flow]]] = defaultdict(list)
     for index, sample in enumerate(samples):
-        if (flow := _flow(index, sample)) is not None:
-            by_source[sample.source_ip].append(flow)
+        flow = read(sample)
+        if flow is None or (sample.source_ip is None and flow.packets > SCAN_PROBE_PACKETS):
+            continue
+        by_source[sample.source_ip].append((index, flow))
 
     verdicts: list[Verdict] = []
     handled: set[int] = set()
-    for source, flows in by_source.items():
-        if len(flows) < BURST_FLOWS:
+    for source, numbered in by_source.items():
+        if len(numbered) < BURST_FLOWS:
             continue
+        flows = [flow for _, flow in numbered]
         (_, port), hits = Counter((f.protocol, f.port) for f in flows).most_common(1)[0]
         if hits >= DOS_SHARE * len(flows):
             verdicts.append(Verdict("dos", source, len(flows), port))
@@ -99,7 +117,7 @@ def classify(samples: Sequence[FeatureSampleIn]) -> Decision:
             verdicts.append(Verdict("portscan", source, len(flows)))
         else:
             continue  # a burst of neither shape: the model judges it
-        handled.update(f.index for f in flows)
+        handled.update(index for index, _ in numbered)
     return Decision(verdicts, frozenset(handled))
 
 

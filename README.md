@@ -68,9 +68,9 @@ These are settled and must not be changed (they are what make the design defensi
 - **Detection.** Agent computes features → backend runs them through the ONNX models → a *detection*
   (verdict + threat score + MITRE ATT&CK technique) is stored.
 - **Response.** The control unit compares the score to thresholds: below *alert* → log only; between
-  *alert* and *respond* → raise an alert; at/above *respond* → open an incident, issue signed
-  commands, start recovery, and record every step in
-  the hash-chained audit log.
+  *alert* and *respond* → raise an alert; at/above *respond*, and backed by more than the model's
+  word (several flows from one address, or files that lost their content) → open an incident, issue
+  signed commands, start recovery, and record every step in the hash-chained audit log.
 - **Recovery.** For each damaged file, the backend picks the newest vault version from before the
   attack, sends a signed restore command, and verifies the restored file's SHA-256.
 
@@ -216,9 +216,9 @@ batches, before the agent (P1) exists. P7–P9 need the agent.
    operational-metrics endpoint and the real-data model metrics are in place
    ([`docs/evaluation.md`](docs/evaluation.md)); what is left needs both machines (the Defender
    comparison).
-2. **Fewer false network alarms.** Quiet HTTPS connections split by the 15 s idle timeout, and the
-   PC's traffic to itself counted in one direction, can look like probes; the port-scan verdict
-   should require many distinct ports per source.
+2. **Measure the false alarms again.** A model's verdict now needs backing before anything happens
+   ([`docs/evaluation.md`](docs/evaluation.md), "What it takes to act on a verdict"). The numbers come
+   from replaying one recorded day; a week of normal use has still to confirm them.
 3. **Verify the incident assistant's answers.** It is built and tested (off by default; set
    `LLM_API_KEY` in `infra\.env`). It defaults to Google Gemini on Vertex AI, so incident metadata
    leaves the management server and it needs internet; `REVENANT_LLM_PROVIDER=ollama` keeps it local for the

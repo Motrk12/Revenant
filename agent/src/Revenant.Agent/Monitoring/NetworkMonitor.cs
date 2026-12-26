@@ -20,13 +20,20 @@ namespace Revenant.Agent.Monitoring;
 /// Only that traffic: connections to the agent API and vault ports, and the discovery broadcast.
 /// Everything else to or from the server's address is still watched, because when the management
 /// server runs on this PC its address is this PC's own address.
+///
+/// Two more things are left out, because they look like single probes of a port scan and are none:
+/// packets for everybody on the network (devices announcing themselves), and what is left of a
+/// connection of this PC's whose beginning was not seen.
 /// </summary>
 public sealed class NetworkMonitor(IOptions<AgentOptions> options, ILogger<NetworkMonitor> logger) : IDisposable
 {
     private const int UdpProtocol = 17;
 
+    // Windows numbers its own outgoing connections from here on.
+    private const int FirstClientPort = 49152;
+
     private readonly AgentOptions _options = options.Value;
-    private readonly FlowTable _table = new();
+    private FlowTable _table = new();
     private readonly FlowFeatureExtractor _extractor = new();
     private readonly List<RawSocketCapture> _captures = [];
     private readonly Queue<FlowState> _finished = new();
@@ -54,7 +61,9 @@ public sealed class NetworkMonitor(IOptions<AgentOptions> options, ILogger<Netwo
 
         _started = true;
         UseServer(_options.BackendUrl, _options.VaultUrl);
-        foreach (var address in LocalIPv4Addresses())
+        var addresses = LocalIPv4Addresses();
+        _table = new FlowTable(isOurs: _localSet.Contains);
+        foreach (var address in addresses)
         {
             try
             {
@@ -89,6 +98,11 @@ public sealed class NetworkMonitor(IOptions<AgentOptions> options, ILogger<Netwo
             return; // our own traffic to the server
         }
 
+        if (IsForEverybody(packet.DestinationIp, _broadcasts))
+        {
+            return;
+        }
+
         lock (_gate)
         {
             var finished = _table.Offer(packet);
@@ -113,9 +127,14 @@ public sealed class NetworkMonitor(IOptions<AgentOptions> options, ILogger<Netwo
         {
             var now = _clock.Elapsed.Ticks / 10;
             flows = _table.Expired(now);
+            flows.RemoveAll(f => !SaysSomething(f, _localSet));
             while (_finished.Count > 0 && flows.Count < MaxPerDrain)
             {
-                flows.Add(_finished.Dequeue());
+                var flow = _finished.Dequeue();
+                if (SaysSomething(flow, _localSet))
+                {
+                    flows.Add(flow);
+                }
             }
         }
 
@@ -145,7 +164,25 @@ public sealed class NetworkMonitor(IOptions<AgentOptions> options, ILogger<Netwo
         return _localSet.Contains(forward) ? null : forward.ToString();
     }
 
+    /// <summary>Whether a packet is addressed to every device on the network: multicast, or a broadcast.</summary>
+    public static bool IsForEverybody(IPAddress destination, IReadOnlySet<IPAddress> broadcasts) =>
+        (destination.GetAddressBytes()[0] & 0xF0) == 0xE0
+        || destination.Equals(IPAddress.Broadcast) || broadcasts.Contains(destination);
+
+    /// <summary>The address that reaches everybody on the network this address is in.</summary>
+    public static IPAddress BroadcastOf(IPAddress address, IPAddress mask) =>
+        new([.. address.GetAddressBytes().Zip(mask.GetAddressBytes(), (a, m) => (byte)(a | ~m))]);
+
+    /// <summary>
+    /// False for the rest of a TCP connection this PC opened. The same from outside is still reported
+    /// when it is for one of this PC's services: a flood can be made of such packets, and the server
+    /// recognises one by their number.
+    /// </summary>
+    public static bool SaysSomething(FlowState flow, IReadOnlySet<IPAddress> ours) =>
+        flow.BeginningSeen || (!ours.Contains(flow.ForwardSource) && flow.DestinationPort < FirstClientPort);
+
     private HashSet<IPAddress> _localSet = [];
+    private HashSet<IPAddress> _broadcasts = [];
 
     private List<IPAddress> LocalIPv4Addresses()
     {
@@ -153,12 +190,11 @@ public sealed class NetworkMonitor(IOptions<AgentOptions> options, ILogger<Netwo
             .Where(n => n.OperationalStatus == OperationalStatus.Up
                         && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
             .SelectMany(n => n.GetIPProperties().UnicastAddresses)
-            .Select(a => a.Address)
-            .Where(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a))
-            .Distinct()
+            .Where(a => a.Address.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a.Address))
             .ToList();
-        _localSet = [.. addresses];
-        return addresses;
+        _localSet = [.. addresses.Select(a => a.Address)];
+        _broadcasts = [.. addresses.Where(a => a.PrefixLength < 31).Select(a => BroadcastOf(a.Address, a.IPv4Mask))];
+        return [.. _localSet];
     }
 
     /// <summary>Where the agent reports from now on; called again when discovery finds the server at a

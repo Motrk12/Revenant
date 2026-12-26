@@ -289,3 +289,159 @@ public class FlowTableTests
         Assert.Equal(50, table.Expired(60_000_000).Count);
     }
 }
+
+/// <summary>What the sensor does not report. On 19 December 2026 a laptop in normal use sent 992 flows
+/// in 38 minutes, and the network model called a third of them a port scan: single packets left over
+/// from closed connections, and devices announcing themselves.</summary>
+public class NoiseTests
+{
+    private const string Pc = "192.168.1.4", Web = "142.250.1.1", Neighbour = "192.168.1.50";
+    private const byte SynAck = Packet.Syn | Packet.Ack, FinAck = Packet.Fin | Packet.Ack, RstAck = Packet.Rst | Packet.Ack;
+    private const long Second = 1_000_000;
+
+    private static readonly HashSet<IPAddress> Ours = [IPAddress.Parse(Pc)];
+
+    private static FlowTable Table() => new(isOurs: Ours.Contains);
+
+    private static ParsedPacket Tcp(string from, int fromPort, string to, int toPort, byte flags, double seconds)
+    {
+        Assert.True(PacketParser.TryParse(Packet.Tcp(from, fromPort, to, toPort, flags), (long)(seconds * Second), out var p));
+        return p;
+    }
+
+    private static ParsedPacket Udp(string from, int fromPort, string to, int toPort, double seconds)
+    {
+        Assert.True(PacketParser.TryParse(Packet.Udp(from, fromPort, to, toPort, 50), (long)(seconds * Second), out var p));
+        return p;
+    }
+
+    private static void Connect(FlowTable table, string client, string server, int serverPort, double at = 0)
+    {
+        Assert.Null(table.Offer(Tcp(client, 50000, server, serverPort, Packet.Syn, at)));
+        Assert.Null(table.Offer(Tcp(server, serverPort, client, 50000, SynAck, at + 0.01)));
+        Assert.Null(table.Offer(Tcp(client, 50000, server, serverPort, Packet.Ack, at + 0.02)));
+    }
+
+    [Fact]
+    public void TheLastPacketsOfAClosedConnectionAreNoNewFlow()
+    {
+        var table = Table();
+        Connect(table, Pc, Web, 443);
+        Assert.Null(table.Offer(Tcp(Web, 443, Pc, 50000, FinAck, 1)));
+        Assert.NotNull(table.Offer(Tcp(Pc, 50000, Web, 443, FinAck, 1.1)));
+
+        Assert.Null(table.Offer(Tcp(Web, 443, Pc, 50000, Packet.Ack, 1.2)));  // ends every connection
+        Assert.Null(table.Offer(Tcp(Pc, 50000, Web, 443, RstAck, 30)));       // some send this as well
+        Assert.Equal(0, table.ActiveCount);
+    }
+
+    [Fact]
+    public void TheSamePortsCanBeUsedForANewConnection()
+    {
+        var table = Table();
+        Connect(table, Pc, Web, 443);
+        Assert.NotNull(table.Offer(Tcp(Web, 443, Pc, 50000, RstAck, 1)));
+
+        Connect(table, Pc, Web, 443, at: 5);
+        var flow = table.Offer(Tcp(Pc, 50000, Web, 443, RstAck, 6));
+        Assert.True(flow!.BeginningSeen);
+        Assert.Equal(4, flow.FwdPackets + flow.BwdPackets);
+    }
+
+    [Fact]
+    public void AConnectionThisPcOpenedMayBeSilentUntilTheHardCap()
+    {
+        var table = Table();
+        Connect(table, Pc, Web, 443);
+        Assert.Empty(table.Expired(100 * Second));
+        Assert.Null(table.Offer(Tcp(Pc, 50000, Web, 443, Packet.Ack, 110)));
+        Assert.Equal(4, Assert.Single(table.Expired(121 * Second)).AllPktLen.Count);
+    }
+
+    [Fact]
+    public void AnAttackersConnectionIsReportedAsSoonAsBefore()
+    {
+        var table = Table();
+        Connect(table, Neighbour, Pc, 8000);
+        Assert.Single(table.Expired(16 * Second));
+
+        table.Offer(Tcp(Neighbour, 50001, Pc, 8000, Packet.Syn, 20)); // half open: a SYN flood
+        table.Offer(Tcp(Pc, 50002, Web, 443, Packet.Syn, 20));        // and nobody answers this PC
+        Assert.Equal(2, table.Expired(36 * Second).Count);
+    }
+
+    [Theory]
+    [InlineData(Pc, Web, 443, false)]          // the server's next push on a connection this PC opened
+    [InlineData(Neighbour, Pc, 445, true)]     // what an attacker still sends to a service counts
+    public void WhatFollowsACutBelongsToTheSideThatBegan(string client, string server, int port, bool reported)
+    {
+        var table = Table();
+        Connect(table, client, server, port);
+        var first = Assert.Single(table.Expired(121 * Second));
+        Assert.True(NetworkMonitor.SaysSomething(first, Ours));
+
+        table.Offer(Tcp(server, port, client, 50000, Packet.Psh | Packet.Ack, 300));
+        var rest = Assert.Single(table.Expired(500 * Second));
+        Assert.False(rest.BeginningSeen);
+        Assert.Equal(client, rest.ForwardSourceIp);
+        Assert.Equal(port, rest.DestinationPort);
+        Assert.Equal((0, 1), (rest.FwdPackets, rest.BwdPackets));
+        Assert.Equal(reported, NetworkMonitor.SaysSomething(rest, Ours));
+        Assert.All(new FlowFeatureExtractor().Extract(rest), x => Assert.True(double.IsFinite(x)));
+    }
+
+    [Fact]
+    public void ALateUdpAnswerIsNoVisitFromOutside()
+    {
+        var table = Table();
+        table.Offer(Udp(Pc, 50000, Web, 443, 0));
+        Assert.Single(table.Expired(16 * Second));
+        table.Offer(Udp(Web, 443, Pc, 50000, 60));
+        Assert.Equal(Pc, Assert.Single(table.Expired(80 * Second)).ForwardSourceIp);
+
+        table.Offer(Udp(Web, 443, Pc, 50000, 4000)); // more than an hour later it is one
+        Assert.Equal(Web, Assert.Single(table.Expired(4020 * Second)).ForwardSourceIp);
+    }
+
+    [Theory]
+    [InlineData(Packet.Syn, true)]
+    [InlineData(Packet.Fin, true)]                              // stealth scans: no connection has such a packet
+    [InlineData(0, true)]
+    [InlineData(Packet.Fin | Packet.Psh | Packet.Urg, true)]
+    [InlineData(SynAck, false)]                                 // the capture began in between
+    [InlineData(Packet.Ack, false)]
+    [InlineData(FinAck, false)]
+    [InlineData(Packet.Rst, false)]
+    public void OnlyTheBeginningOfAConnectionBeginsOne(byte flags, bool begins) =>
+        Assert.Equal(begins, Tcp(Neighbour, 50000, Pc, 445, flags, 0).Begins);
+
+    [Fact]
+    public void ConnectionsThatWereOpenBeforeTheAgentStartedAreNotReported()
+    {
+        var table = Table();
+        table.Offer(Tcp(Pc, 50000, Web, 443, Packet.Ack, 0));
+        table.Offer(Tcp(Web, 443, Pc, 50001, Packet.Ack, 0));
+        var flows = table.Expired(16 * Second);
+        Assert.Equal(2, flows.Count);
+        Assert.DoesNotContain(flows, f => NetworkMonitor.SaysSomething(f, Ours));
+    }
+
+    [Theory]
+    [InlineData("224.0.0.251", true)]      // mDNS
+    [InlineData("239.255.255.250", true)]  // UPnP
+    [InlineData("255.255.255.255", true)]  // DHCP
+    [InlineData("192.168.1.255", true)]    // NetBIOS
+    [InlineData(Pc, false)]
+    [InlineData(Web, false)]
+    [InlineData("240.0.0.1", false)]
+    public void PacketsForEverybodyAreLeftOut(string destination, bool everybody)
+    {
+        var broadcast = NetworkMonitor.BroadcastOf(IPAddress.Parse(Pc), IPAddress.Parse("255.255.255.0"));
+        Assert.Equal("192.168.1.255", broadcast.ToString());
+        Assert.Equal(everybody, NetworkMonitor.IsForEverybody(IPAddress.Parse(destination), new HashSet<IPAddress> { broadcast }));
+    }
+
+    [Fact]
+    public void ANetworkWithOtherBordersHasAnotherBroadcastAddress() =>
+        Assert.Equal("10.0.3.255", NetworkMonitor.BroadcastOf(IPAddress.Parse("10.0.1.7"), IPAddress.Parse("255.255.252.0")).ToString());
+}

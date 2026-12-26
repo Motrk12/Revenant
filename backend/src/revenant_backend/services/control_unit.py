@@ -5,6 +5,9 @@ Decision by threat score (settings.alert_threshold / respond_threshold):
   alert .. respond       -> raise an alert; mark the endpoint suspicious; no destructive action
   at/above respond       -> open an incident and respond
 
+A model's score alone does not open an incident: the caller says how far the detection may go
+(`at_most`), by what else is known about it (services/corroboration.py).
+
 Responding, in order: terminate + quarantine the offending process, isolate the PC for a network
 intrusion, start recovery for damaged files, then delete what the attack left behind. Every step
 is appended to the hash-chained audit log. The containment commands are committed before recovery
@@ -65,6 +68,10 @@ RESULT_ONLY_COPY = "kept_only_copy"
 # Deletes that were decided against: nothing was issued and nothing waits for a human.
 RESULTS_WITHDRAWN = frozenset({RESULT_NOT_NEEDED, RESULT_ONLY_COPY})
 
+LEVELS = ("log", "alert", "respond")
+# The agent reports the same half minute of writes again every few seconds. One alert says it.
+ALERT_AGAIN_AFTER = timedelta(minutes=5)
+
 
 @dataclass
 class ControlOutcome:
@@ -89,6 +96,20 @@ def _severity(score: float, settings: Settings) -> str:
     if score >= settings.alert_threshold:
         return "high"
     return "low"
+
+
+def _alerted_lately(session: Session, detection: Detection) -> bool:
+    return session.scalar(
+        select(Alert.id)
+        .join(Detection, Detection.id == Alert.detection_id)
+        .where(
+            Detection.endpoint_id == detection.endpoint_id,
+            Detection.model_kind == detection.model_kind,
+            Detection.verdict == detection.verdict,
+            Alert.created_at >= datetime.now(UTC) - ALERT_AGAIN_AFTER,
+        )
+        .limit(1)
+    ) is not None
 
 
 def _is_script_host(program: str, image: str, settings: Settings) -> bool:
@@ -255,6 +276,7 @@ def handle_detection(
     suspect_hashes: frozenset[str] = frozenset(),
     quarantine_files: list[str] | None = None,
     recover: bool = True,
+    at_most: str = "respond",
 ) -> ControlOutcome:
     """Apply the control-unit policy to one detection. `notify` is an optional callback(dict).
 
@@ -262,13 +284,15 @@ def handle_detection(
     files, which are also what `delete` acts on); a behaviour detection judges 30 s of writes.
     `suspect_hashes` are vault versions the agent reported as high-entropy writes in that span.
     `quarantine_files` are files to move aside (a static verdict names the file itself), and
-    `recover=False` skips recovery for a detection that damaged nothing.
+    `recover=False` skips recovery for a detection that damaged nothing. `at_most` is the level that
+    what else is known about the detection allows, however sure the model is.
     """
-    level = decide(detection.score, settings)
-    if level == "log":
-        return ControlOutcome(level="log")
+    level = min(decide(detection.score, settings), at_most, key=LEVELS.index)
+    if level == "log" or (level == "alert" and _alerted_lately(session, detection)):
+        return ControlOutcome(level=level)
 
-    session.add(Alert(detection_id=detection.id, severity=_severity(detection.score, settings)))
+    severity = "high" if level == "alert" else _severity(detection.score, settings)
+    session.add(Alert(detection_id=detection.id, severity=severity))
     session.flush()
 
     if level == "alert":
