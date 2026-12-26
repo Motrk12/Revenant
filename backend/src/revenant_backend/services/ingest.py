@@ -3,8 +3,9 @@
 Every batch is run through the inference host; each feature sample becomes a detection with a
 verdict and threat score, which is then handed to the control unit (services/control_unit.py) to
 alert or respond. The file versions it reports are also checked by the encryption rule
-(services/encryption_rule.py), which needs no model. Returns the API result plus any live-update
-messages for the caller to publish.
+(services/encryption_rule.py), which needs no model. A model's verdict leads to a response only
+when something else backs it (services/corroboration.py). Returns the API result plus any
+live-update messages for the caller to publish.
 """
 
 import logging
@@ -20,6 +21,7 @@ from revenant_backend.schemas import DetectionSummary, EventBatchIn, EventBatchR
 from revenant_backend.security.signing import CommandSigner
 from revenant_backend.services import (
     control_unit,
+    corroboration,
     encryption_rule,
     first_backup,
     network_rule,
@@ -170,15 +172,21 @@ def ingest_batch(
     for verdict in burst.verdicts:
         detection = record(network_rule.detection(verdict))
         if actionable(detection):
+            source = corroboration.attacker(verdict.source_ip)
+            if source is not None:
+                runtime.flows.ruled(endpoint.id, source)
             control_unit.handle_detection(
                 session, runtime, signer, settings, endpoint, detection,
                 target_process=None if "suspect" in batch.model_fields_set else target_process,
                 target_files=target_files, source_ip=verdict.source_ip, vault=vault,
-                notify=notifications.append,
+                notify=notifications.append, at_most="respond" if source else "alert",
             )
 
     for index, sample in enumerate(batch.features):
         if index in burst.handled:
+            continue
+        flow = network_rule.read(sample)
+        if flow is not None and corroboration.says_nothing(flow, sample.source_ip):
             continue
         try:
             result = host.classify(sample.kind, sample.values)
@@ -197,17 +205,27 @@ def ingest_batch(
         # An agent that reports the writer sends null when it cannot tell: do not guess for it.
         fallback = None if "suspect" in batch.model_fields_set else target_process
         if actionable(detection):
-            # A behaviour sample judges the last 30 s, not just this batch, so restore everything
-            # written in that span.
-            damaged, suspect = (
-                _recently_changed(session, endpoint.id, settings.evidence_window_seconds)
-                if detection.model_kind == "behaviour" else (None, frozenset())
-            )
+            damaged, suspect, at_most = None, frozenset(), "respond"
+            if control_unit.decide(detection.score, settings) != "respond":
+                pass  # the score alone keeps it below a response
+            elif detection.model_kind == "behaviour":
+                window = settings.evidence_window_seconds
+                if corroboration.files_confirm(session, endpoint.id, window):
+                    # The sample judges the last 30 s, not just this batch, so restore everything
+                    # written in that span.
+                    damaged, suspect = _recently_changed(session, endpoint.id, window)
+                else:
+                    at_most = "alert"
+            elif detection.model_kind == "network":
+                at_most = "alert" if flow is None else runtime.flows.level(
+                    endpoint.id, sample.source_ip, flow, detection.verdict
+                )
             control_unit.handle_detection(
                 session, runtime, signer, settings, endpoint, detection,
                 target_process=_offender(sample, fallback), target_files=target_files,
                 source_ip=sample.source_ip, vault=vault,
                 notify=notifications.append, damaged_files=damaged, suspect_hashes=suspect,
+                at_most=at_most,
             )
 
     # Executables this batch backed up, judged by the static model (services/static_scan.py). A

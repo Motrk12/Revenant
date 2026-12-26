@@ -355,8 +355,9 @@ def test_an_attack_is_answered_even_while_the_vault_is_down(app, client, session
     batch = {
         "hostname": "PC-01", "agent_version": "0.2.0.0", "os_version": "Windows 11",
         "events": [
-            {"type": "file_version", "payload": {"path": "C:/a.docx", "sha256": "e" * 64,
-                                                 "high_entropy_ratio": 1.0, "format": ""}},
+            {"type": "file_version", "payload": {"path": path, "sha256": sha * 64,
+                                                 "high_entropy_ratio": 1.0, "format": ""}}
+            for path, sha in (("C:/a.docx", "e"), ("C:/b.docx", "f"))
         ],
         "features": [{"kind": "behaviour", "values": [[0.0] * 8] * 30}],
     }
@@ -364,7 +365,7 @@ def test_an_attack_is_answered_even_while_the_vault_is_down(app, client, session
         "/api/v1/events", json=batch, headers={"X-Client-Cert-CN": AGENT_CN}
     )
     assert response.status_code == 200
-    assert session.scalar(select(RecoveryFile)).status == "waiting"
+    assert {f.status for f in session.scalars(select(RecoveryFile))} == {"waiting"}
     assert session.scalar(select(Event)) is not None
 
 

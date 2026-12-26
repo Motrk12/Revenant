@@ -94,6 +94,15 @@ responds. `REVENANT_TURNED_FILES_TO_RESPOND` sets the number (default 5; `0` tur
 ([`services/encryption_rule.py`](../backend/src/revenant_backend/services/encryption_rule.py)).
 Compressing or encrypting many files in place on purpose triggers it too.
 
+**What it takes to act on a model.** A `network` or `behaviour` detection at the response threshold
+leads to a response only when something else backs it: the same address was judged an attacker several
+times within two minutes, or at least two files lost their content. Otherwise it raises an alert, once in five
+minutes for the same verdict, and a single knock on a single port only stays in the detection log. The
+score in the answer is always the model's own. A network flow that says nothing (the rest of a TCP
+connection, a device announcing itself, a late UDP answer) is left out: no detection comes back for it.
+The reasons and the numbers are in `docs/evaluation.md`, "What it takes to act on a verdict"
+([`services/corroboration.py`](../backend/src/revenant_backend/services/corroboration.py)).
+
 `suspect` is the process that wrote the most while the files changed. An agent that sends the field
 as `null` does not know, and then no process is stopped: the backend never guesses.
 

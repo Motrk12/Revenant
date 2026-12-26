@@ -91,10 +91,11 @@ def test_a_behaviour_alarm_does_not_restore_files_that_were_only_copied(
     app, send, session, vault
 ):
     """The model judges the last half minute. What was copied then, but not changed, is fine."""
-    send([saved("C:\\docs\\changed.txt", "before")], [found(p, "text") for p in DOCS])
-    send([saved("C:\\docs\\changed.txt", "after")], [found("C:\\docs\\more.txt", "text")],
+    changed = ["C:\\docs\\changed.txt", "C:\\docs\\too.txt"]
+    send([saved(p, "before") for p in changed], [found(p, "text") for p in DOCS])
+    send([saved(p, "encrypted", 1.0) for p in changed], [found("C:\\docs\\more.txt", "text")],
          features=[{"kind": "behaviour", "values": [[0.0] * 4] * 30}])
-    assert session.scalars(select(RecoveryFile.path)).all() == ["C:\\docs\\changed.txt"]
+    assert session.scalars(select(RecoveryFile.path)).all() == changed
     assert not [a for a in session.scalars(select(Action)) if "more.txt" in a.target]
 
 

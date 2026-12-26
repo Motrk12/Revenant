@@ -1,4 +1,4 @@
-"""Network path: a malicious flow triggers a block-source command; benign flows stay quiet."""
+"""Network path: a port scan triggers a block-source command; benign flows stay quiet."""
 
 from sqlalchemy import select
 
@@ -27,12 +27,16 @@ class _NetworkHost:
         }
 
 
+def _flow(port: float, source: str) -> dict:
+    return {"kind": "network", "values": [port] + [0.0] * 82, "source_ip": source}
+
+
 def test_port_scan_raises_t1046_and_blocks_source(app, client, session, agent_headers):
     app.state.inference_host = _NetworkHost("portscan", 0.95)
     batch = {
         "hostname": "PC-01",
         "events": [],
-        "features": [{"kind": "network", "values": [0.0] * 20, "source_ip": "10.0.0.9"}],
+        "features": [_flow(port, "10.0.0.9") for port in (22, 80, 135, 445, 3389)],
     }
     resp = client.post("/api/v1/events", headers=agent_headers, json=batch)
     assert resp.status_code == 200
@@ -57,7 +61,7 @@ def test_benign_flow_is_quiet(app, client, session, agent_headers):
     batch = {
         "hostname": "PC-01",
         "events": [],
-        "features": [{"kind": "network", "values": [0.0] * 20, "source_ip": "10.0.0.50"}],
+        "features": [_flow(443, "10.0.0.50")],
     }
     resp = client.post("/api/v1/events", headers=agent_headers, json=batch)
     assert resp.status_code == 200
