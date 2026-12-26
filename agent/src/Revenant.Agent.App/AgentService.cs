@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.ServiceProcess;
 using Revenant.Agent.Configuration;
+using Revenant.Agent.Security;
 
 namespace Revenant.Agent.App;
 
@@ -29,9 +30,17 @@ internal sealed class AgentService(string programDir)
         }
     }
 
+    /// <summary>What still lets other programs on this PC change the agent, or null.</summary>
+    public string? Weakness { get; private set; }
+
+    /// <summary>Close the agent's folder to other programs: the service has every right on the PC, so
+    /// nobody else may decide what it runs.</summary>
+    public void Lock(string folder) => Weakness = new FolderLock(folder).Apply().Problem;
+
     /// <summary>Install the service for the agent in this folder, or point an existing one here.</summary>
     public void Install()
     {
+        Lock(programDir);
         var verb = Status() is null ? "create" : "config";
         var args = new List<string> { verb, Name, "binPath=", $"\"{AgentExe}\"", "start=", "delayed-auto" };
         if (verb == "create")
@@ -54,6 +63,11 @@ internal sealed class AgentService(string programDir)
         if (service.Status is ServiceControllerStatus.Running or ServiceControllerStatus.StartPending)
         {
             return;
+        }
+
+        if (Path.GetDirectoryName(InstalledAgent.Exe()) is { Length: > 0 } folder)
+        {
+            Lock(folder);
         }
 
         service.Start();

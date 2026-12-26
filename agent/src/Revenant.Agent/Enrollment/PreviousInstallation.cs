@@ -12,8 +12,10 @@ namespace Revenant.Agent.Enrollment;
 public sealed class PreviousInstallation
 {
     // The list of stored files, and the orders that were carried out or seen: without them the agent
-    // sends every file again, or carries out twice an order whose answer was lost.
-    private static readonly string[] WorthKeeping = ["stored-files.jsonl", "done-commands.json", "seen-commands.json"];
+    // sends every file again, or carries out twice an order whose answer was lost. The folders that were
+    // protected before, whose files can still be restored, and whether this PC is isolated.
+    private static readonly string[] WorthKeeping =
+        ["stored-files.jsonl", "done-commands.json", "seen-commands.json", "protected-folders.json", "isolated.json"];
 
     private PreviousInstallation(string folder, string? settings)
     {

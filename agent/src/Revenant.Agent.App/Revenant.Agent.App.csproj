@@ -34,6 +34,7 @@
     <Compile Include="..\Revenant.Agent\Configuration\AgentStatus.cs" Link="Shared\AgentStatus.cs" />
     <Compile Include="..\Revenant.Agent\Configuration\InstalledAgent.cs" Link="Shared\InstalledAgent.cs" />
     <Compile Include="..\Revenant.Agent\Configuration\BackupStatus.cs" Link="Shared\BackupStatus.cs" />
+    <Compile Include="..\Revenant.Agent\Security\FolderLock.cs" Link="Shared\FolderLock.cs" />
   </ItemGroup>
 
   <ItemGroup>

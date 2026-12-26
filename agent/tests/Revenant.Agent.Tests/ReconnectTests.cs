@@ -53,6 +53,7 @@ public sealed class ReconnectTests : IDisposable
         }));
         File.WriteAllText(Path.Combine(folder, "stored-files.jsonl"), "what is stored");
         File.WriteAllText(Path.Combine(folder, "done-commands.json"), "{}");
+        File.WriteAllText(Path.Combine(folder, "protected-folders.json"), "[]");
         File.WriteAllText(Path.Combine(folder, "spool", "1.json"), "a report");
     }
 
@@ -153,6 +154,7 @@ public sealed class ReconnectTests : IDisposable
 
         Assert.Equal("what is stored", File.ReadAllText(Path.Combine(New, "stored-files.jsonl")));
         Assert.True(File.Exists(Path.Combine(New, "done-commands.json")));
+        Assert.True(File.Exists(Path.Combine(New, "protected-folders.json")));
         Assert.Equal("a report", File.ReadAllText(Path.Combine(New, "spool", "1.json")));
         Assert.True(File.Exists(Path.Combine(Old, "certs", "agent.pfx"))); // the old folder is left alone
     }

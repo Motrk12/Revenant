@@ -42,7 +42,7 @@ public sealed class OwnWrites
 /// when the download fails or the disk is full. The answer is the hash of what is on the disk
 /// afterwards, which the server compares with the clean version's.
 /// </summary>
-public sealed class FileRestore(IRestoreSource source, OwnWrites own, string workFolder)
+public sealed class FileRestore(IRestoreSource source, OwnWrites own, string workFolder, PathGuard paths)
 {
     /// <summary>The answer when the file was saved after the attack and is left alone.</summary>
     public const string ChangedSince = "changed_since";
@@ -74,6 +74,12 @@ public sealed class FileRestore(IRestoreSource source, OwnWrites own, string wor
 
         try
         {
+            if (paths.WhyNot(path) is { } refused) // before anything is downloaded for it
+            {
+                return new ExecutionResult(false, refused);
+            }
+
+            path = Path.GetFullPath(path);
             if (File.Exists(path))
             {
                 var now = FileMeasure.Measure(path, BehaviourSequence.HighEntropyThreshold, out var writtenUtc);
@@ -109,8 +115,14 @@ public sealed class FileRestore(IRestoreSource source, OwnWrites own, string wor
             }
 
             content.Position = 0;
+            using var file = paths.Hold(path, create: true, out var why);
+            if (file is null)
+            {
+                return new ExecutionResult(false, why!);
+            }
+
             own.Note(path, sha256);
-            await ReplaceAsync(path, content, ct);
+            await ReplaceAsync(file, content, ct);
 
             // Read back from the disk, not from what was sent: the hash is the proof of the repair.
             await using var written = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
@@ -124,13 +136,9 @@ public sealed class FileRestore(IRestoreSource source, OwnWrites own, string wor
 
     /// <summary>Put new content into a file. It is opened first, so one that is in use is not touched,
     /// and brought to its new length before a byte of it changes, so a full disk is noticed in time.</summary>
-    private static async Task ReplaceAsync(string path, FileStream content, CancellationToken ct)
+    private static async Task ReplaceAsync(HeldFile target, FileStream content, CancellationToken ct)
     {
-        if (Path.GetDirectoryName(path) is { Length: > 0 } folder)
-        {
-            Directory.CreateDirectory(folder);
-        }
-
+        var path = target.Path;
         var attributes = File.Exists(path) ? File.GetAttributes(path) : FileAttributes.Normal;
         var writeProtected = (attributes & FileAttributes.ReadOnly) != 0;
         if (writeProtected)
@@ -142,6 +150,11 @@ public sealed class FileRestore(IRestoreSource source, OwnWrites own, string wor
         {
             await using var file = new FileStream(path, FileMode.OpenOrCreate, FileAccess.Write, FileShare.None,
                 64 * 1024, FileOptions.Asynchronous);
+            if (!target.Is(file.SafeFileHandle))
+            {
+                throw new IOException($"refused: {path} was replaced by a link just now");
+            }
+
             if (file.Length < content.Length)
             {
                 file.SetLength(content.Length);

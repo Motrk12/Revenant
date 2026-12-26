@@ -284,6 +284,7 @@ internal sealed class MainForm : Form
                     _service.Stop(); // it must not run on the old identity while the files change
                 }
 
+                _service.Lock(_dir); // before the certificate is in it
                 try
                 {
                     Enroller.WriteBundle(_dir, key, result, folder, previous);
@@ -427,6 +428,7 @@ internal sealed class MainForm : Form
         try
         {
             update.ReplaceFiles();
+            _service.Lock(update.To); // the new files too
         }
         finally
         {
@@ -609,6 +611,10 @@ internal sealed class MainForm : Form
         if (_service.NeedsInstall())
         {
             _service.Install();
+            if (_service.Weakness is { } weakness)
+            {
+                Invoke(() => MessageBox.Show(this, weakness, "Revenant Agent", MessageBoxButtons.OK, MessageBoxIcon.Warning));
+            }
         }
 
         var strays = AgentService.AgentsInWindows();

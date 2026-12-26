@@ -102,14 +102,51 @@ is rejected and acknowledged as `signature rejected`.
 | `kind` | `target` | action |
 | --- | --- | --- |
 | `terminate` | `pid:<n>` | kill the process (and its tree); refused for the management server's own processes, and the processes above them, when the server runs on this PC |
-| `quarantine` | file path | move the file to the quarantine folder; refused for installed software (Windows, Program Files), for interpreters such as `python.exe` or `powershell.exe` (a script attacker is stopped, and the interpreter stays), and for the management server's own programs |
-| `isolate` | hostname | block non-management traffic via Windows Firewall |
-| `delete` | file path | delete the file |
-| `restore` | file path | download the clean version (`GET /api/v1/commands/{id}/content`), check it against the signed `args.sha256`, and only then write it into the file; the ack's `result` is the SHA-256 the agent wrote, which the backend verifies against the clean version. Three at a time, beside the other commands. A file saved again since the attack is left alone (`changed_since`) |
+| `quarantine` | file path | move the file to the quarantine folder; refused for installed software (Windows, Program Files), for interpreters such as `python.exe` or `powershell.exe` (a script attacker is stopped, and the interpreter stays), for the management server's own programs and for Revenant's own files |
+| `isolate` | hostname | cut the PC off from everything except the management server, with Windows Firewall |
+| `block_ip` | IP address | block that address in both directions, with Windows Firewall; refused for what the PC needs itself |
+| `delete` | file path | delete the file; only in a protected folder |
+| `restore` | file path | only in a protected folder: download the clean version (`GET /api/v1/commands/{id}/content`), check it against the signed `args.sha256`, and only then write it into the file; the ack's `result` is the SHA-256 the agent wrote, which the backend verifies against the clean version. Three at a time, beside the other commands. A file saved again since the attack is left alone (`changed_since`) |
 
 `POST /api/v1/commands/ack` reports `{ command_id, success, result }` for each command. What was done
 is noted in `done-commands.json` first, so a command that is sent again because its answer got lost is
 answered, not carried out twice.
+
+### What an order cannot do
+
+The signature proves who gave an order, not that it is harmless: the paths and addresses in it come from
+what this PC reported, and an attacker on the PC or the network had a say in that. So the agent has
+limits of its own. A refused order is answered with the reason, which the console shows.
+
+**Files.** `restore` and `delete` work only in folders that are protected on this PC, or were at some
+time since this agent has kept a list of them (`protected-folders.json`), because their versions can still
+be restored. For any other file, add its folder in the Revenant Agent window first. Never touched are the
+agent's own folder, the data of a server on the same PC, device paths (`\\.\PhysicalDrive0`) and streams hidden
+in a file (`a.txt:b`).
+
+The agent has every right on the PC, and a link could lead it into a Windows folder. So it compares
+where a protected folder really is with where it was when it was chosen, follows no link inside it, and
+holds the folder open while it writes or deletes, so that it cannot be swapped meanwhile
+(`PathGuard.cs`). A protected folder that now leads elsewhere is refused until it is taken out of the
+settings and added again. `quarantine` works on programs anywhere, and decides by where the file
+really is.
+
+**Addresses.** `block_ip` is refused for the PC's own addresses, broadcast and multicast, the router, the
+DNS and DHCP servers in use, and the management server. The sender of a packet can be made up, so an
+attacker could otherwise have the PC cut itself off (`LocalNetwork.cs`).
+
+**Isolation** leaves three things possible: everything to and from the management server; on the local
+network, asking for an address (DHCP, UDP port 67), or the PC would lose it after some hours; and asking
+where the server is (UDP port 8444). DNS and the internet are blocked. A program on the PC could still
+use those two ports to reach a computer on the same network. When the server or the network gets other
+addresses, the agent renews the rules, also after a restart (`isolated.json`, `Firewall.cs`). To end the
+isolation by hand, as administrator:
+
+```powershell
+netsh advfirewall firewall delete rule name=RevenantIsolation
+```
+
+The agent notices and leaves it that way.
 
 ## Updating
 
@@ -133,3 +170,33 @@ does not undo its settings either.
 - When the server does not accept the PC any more (`403`), the window says why and offers **Connect
   again…**. The agent then asks only once a minute, and keeps its reports until it is connected again.
 - In `SandboxMode` the agent performs no destructive action, for safe testing in the offline VM.
+
+### The agent's own folder
+
+The service runs with every right on the PC. A program that could write to its folder could have its own
+code run with those rights, and one that could read it had the PC's key. So the folder is closed when the
+service is installed, when it is started from the window, after an update, and each time the service
+starts (`FolderLock.cs`): it belongs to the administrators, takes no permissions from the folder around
+it, and only Windows (SYSTEM) and administrators may read or write what is in it. Everybody may see the
+file names and start `RevenantAgent.exe`, which asks for administrator rights. Settings, certificate,
+waiting reports, logs and quarantined files are not readable for others. Opening them in Explorer or
+Notepad needs administrator rights, and so does deleting the folder. An agent started by hand in a terminal
+changes no permissions.
+
+The lock is not set where it would do harm or cannot work. Then protection starts all the same, and the
+window (after installing) and the log say why:
+
+- the program lies directly in a shared folder such as Downloads or the desktop, or among other files;
+- the drive has no permissions (FAT, exFAT) or is a network drive;
+- there is a link to another place in the folder.
+
+What the lock cannot do:
+
+- **Folders around it.** Whoever may rename a folder the agent's folder lies in can put another one in its
+  place while the service is not running, for example just after Windows started. That is so for
+  everything below a user's own folder, such as Downloads, and is reported. In `C:\Revenant` or in
+  Program Files it is not possible.
+- **The time before.** It does not check whether the program was changed before the first lock. If the PC
+  may have been infected then, delete the folder and use a new download.
+- **Administrators.** A program that already runs with administrator rights can change everything,
+  including this.

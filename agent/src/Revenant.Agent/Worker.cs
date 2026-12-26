@@ -35,6 +35,8 @@ public sealed class Worker(
     CommandGuard guard,
     ProcessMonitor processMonitor,
     NetworkMonitor networkMonitor,
+    FolderHistory folderHistory,
+    Firewall firewall,
     ILogger<Worker> logger) : BackgroundService
 {
     private readonly AgentOptions _options = options.Value;
@@ -126,6 +128,10 @@ public sealed class Worker(
                     await FlushAsync(processMonitor, stoppingToken);
                     KeepNewVaultKey();
                     await FindServerIfLostAsync(stoppingToken);
+                    if (!_options.SandboxMode)
+                    {
+                        firewall.KeepIsolationCurrent(ServerUrls());
+                    }
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
@@ -212,6 +218,7 @@ public sealed class Worker(
         watcher.Error += (_, e) => OnWatcherError(watcher, folder, e.GetException());
         watcher.EnableRaisingEvents = true;
         _watchers[folder] = watcher;
+        folderHistory.Seen(folder);
         if (_missing.Remove(folder))
         {
             logger.LogInformation("protected folder is there now: {Folder}", folder);
@@ -789,7 +796,7 @@ public sealed class Worker(
                 if (result is null)
                 {
                     server ??= ManagementServerHere();
-                    result = executor.Execute(verified, server);
+                    result = executor.Execute(verified, server, ServerUrls());
                     journal.Note(command.Id, verified, result);
                 }
 
