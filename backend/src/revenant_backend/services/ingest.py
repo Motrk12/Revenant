@@ -22,6 +22,7 @@ from revenant_backend.services import (
     control_unit,
     encryption_rule,
     first_backup,
+    identity,
     network_rule,
     recovery,
 )
@@ -225,6 +226,9 @@ def ingest_batch(
                 )
 
     result = EventBatchResult(
+        vault_token=identity.missing_vault_key(
+            endpoint, batch.vault_key, settings.vault_backend_token
+        ),
         endpoint_id=endpoint.id,
         accepted_events=len(persisted),
         detections=detections,

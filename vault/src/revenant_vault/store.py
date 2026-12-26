@@ -22,6 +22,7 @@ written to.
 """
 
 import hashlib
+import json
 import os
 import secrets
 import shutil
@@ -30,9 +31,11 @@ import threading
 import time
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+
+from revenant_vault.access import Access
 
 # A partial upload older than this belongs to a run that ended, not to one still arriving.
 STALE_INCOMING_SECONDS = 24 * 3600
@@ -80,6 +83,7 @@ class VersionStore:
         self._lock = threading.Lock()
         self._writer = self._connect()
         self.vault_id = self._init_db()
+        self.access = self._load_access()
         self._drop_stale_uploads()
 
     def close(self) -> None:
@@ -138,6 +142,21 @@ class VersionStore:
             return conn.execute(
                 "SELECT value FROM about WHERE key='vault_id'"
             ).fetchone()["value"]
+
+    def _load_access(self) -> Access:
+        rows = self._query("SELECT value FROM about WHERE key='access'")
+        return Access(**json.loads(rows[0]["value"])) if rows else Access()
+
+    def set_access(self, access: Access) -> None:
+        """Kept with the index, so that a restart does not bring back a key that was taken away."""
+        if access == self.access:
+            return
+        with self._transaction() as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO about VALUES ('access', ?)",
+                (json.dumps(asdict(access)),),
+            )
+        self.access = access
 
     def _drop_stale_uploads(self) -> None:
         oldest = time.time() - STALE_INCOMING_SECONDS

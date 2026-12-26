@@ -45,9 +45,12 @@ class VaultClient:
     def _auth(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self._token}"}
 
-    def _get(self, path: str, *, stream: bool = False, **kwargs) -> httpx.Response:
+    def _get(self, path: str, **kwargs) -> httpx.Response:
+        return self._ask("GET", path, **kwargs)
+
+    def _ask(self, method: str, path: str, *, stream: bool = False, **kwargs) -> httpx.Response:
         request = self._client.build_request(
-            "GET", f"{self._base}{path}", headers=self._auth, **kwargs
+            method, f"{self._base}{path}", headers=self._auth, **kwargs
         )
         try:
             response = self._client.send(request, stream=stream)
@@ -77,6 +80,13 @@ class VaultClient:
     def stats(self) -> dict:
         """How much is stored and how much room is left on the vault's disk."""
         return self._get("/v1/stats").json()
+
+    def set_access(self, *, shared_key: bool, generations: dict[int, int]) -> None:
+        """Which keys may add versions: see services/identity.py."""
+        self._ask("PUT", "/v1/access", json={
+            "shared_key": shared_key,
+            "generations": {str(endpoint_id): g for endpoint_id, g in generations.items()},
+        })
 
     def list_versions(self, endpoint_id: int, path: str) -> list[dict]:
         return self._get(

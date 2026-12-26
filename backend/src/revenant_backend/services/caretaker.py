@@ -14,7 +14,7 @@ from fastapi import FastAPI
 from sqlalchemy.orm import Session
 
 from revenant_backend import db
-from revenant_backend.services import first_backup, recovery
+from revenant_backend.services import first_backup, identity, recovery
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +32,11 @@ def note_backup_set(app: FastAPI, session: Session, now: datetime) -> None:
     first_backup.note_set(session, app.state.vault)
 
 
-JOBS: tuple[Job, ...] = (note_backup_set, resume_recoveries)
+def tell_vault_which_keys_count(app: FastAPI, session: Session, now: datetime) -> None:
+    identity.tell_vault(session, app.state.vault)
+
+
+JOBS: tuple[Job, ...] = (note_backup_set, tell_vault_which_keys_count, resume_recoveries)
 
 
 class Caretaker:

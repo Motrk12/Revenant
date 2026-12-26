@@ -1,9 +1,10 @@
 """Vault service: an append-only version store with two roles.
 
-- **agent** token (the PC): may only ``POST /v1/versions`` to push a new version. Every read, list
-  and delete route rejects the agent token with 403 — the PC can write to the vault but can never
-  list, read or delete what is in it.
-- **backend** token (the management server): may list, read (for restore) and delete versions.
+- **agent** key (the PC): may only ``POST /v1/versions`` to push a new version, and only of its own
+  files (``access.py``). Every read, list and delete route rejects it with 403 — the PC can write to
+  the vault but can never list, read or delete what is in it.
+- **backend** token (the management server): may list, read (for restore) and delete versions, and
+  says which PCs' keys count.
 
 Tokens are supplied in the ``Authorization: Bearer <token>`` header.
 """
@@ -16,6 +17,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
+from revenant_vault.access import Access, may_push, same
 from revenant_vault.config import Settings, get_settings
 from revenant_vault.store import IntegrityError, StorageFull, Version, VersionStore
 
@@ -25,6 +27,11 @@ class PushIn(BaseModel):
     path: str
     sha256: str
     content_base64: str
+
+
+class AccessIn(BaseModel):
+    shared_key: bool
+    generations: dict[str, int]
 
 
 class VersionOut(BaseModel):
@@ -60,16 +67,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return authorization[7:]
         return ""
 
-    def require_agent(authorization: str | None = Header(default=None)) -> None:
-        # Agent OR backend may push (the backend uses pushes in tests/seeding); neither-token fails.
-        token = _token(authorization)
-        if token and token in {settings.agent_token, settings.backend_token}:
-            return
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "valid token required")
+    def require_push(endpoint_id: int, authorization: str | None = Header(default=None)) -> None:
+        if not may_push(
+            _token(authorization), endpoint_id, app.state.store.access,
+            agent_token=settings.agent_token, backend_token=settings.backend_token,
+        ):
+            raise HTTPException(
+                status.HTTP_401_UNAUTHORIZED, "this key does not add versions for that PC"
+            )
 
     def require_backend(authorization: str | None = Header(default=None)) -> None:
-        token = _token(authorization)
-        if token == settings.backend_token and token:
+        if same(_token(authorization), settings.backend_token):
             return
         # An agent token reaching a read/delete route is an explicit role violation.
         raise HTTPException(status.HTTP_403_FORBIDDEN, "backend role required")
@@ -81,8 +89,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def health(s: VersionStore = Depends(store)) -> dict[str, str]:
         return {"service": "vault", "status": "ok", "vault_id": s.vault_id}
 
-    @app.post("/v1/versions", response_model=VersionOut, dependencies=[Depends(require_agent)])
-    def push(body: PushIn, s: VersionStore = Depends(store)) -> VersionOut:
+    @app.post("/v1/versions", response_model=VersionOut)
+    def push(
+        body: PushIn, s: VersionStore = Depends(store),
+        authorization: str | None = Header(default=None),
+    ) -> VersionOut:
+        require_push(body.endpoint_id, authorization)
         try:
             data = base64.b64decode(body.content_base64)
             version = s.push(body.endpoint_id, body.path, data, body.sha256)
@@ -91,7 +103,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return VersionOut.of(version)
 
     @app.post(
-        "/v1/versions/stream", response_model=VersionOut, dependencies=[Depends(require_agent)]
+        "/v1/versions/stream", response_model=VersionOut, dependencies=[Depends(require_push)]
     )
     async def push_stream(
         request: Request, endpoint_id: int, path: str, sha256: str, can_wait: bool = False,
@@ -153,6 +165,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.delete("/v1/versions/{version_id}", dependencies=[Depends(require_backend)])
     def delete(version_id: int, s: VersionStore = Depends(store)) -> dict[str, bool]:
         return {"deleted": s.delete(version_id)}
+
+    @app.put("/v1/access", status_code=status.HTTP_204_NO_CONTENT,
+             dependencies=[Depends(require_backend)])
+    def set_access(body: AccessIn, s: VersionStore = Depends(store)) -> None:
+        s.set_access(Access(shared_key=body.shared_key, generations=body.generations))
 
     @app.get("/v1/stats", dependencies=[Depends(require_backend)])
     def stats(s: VersionStore = Depends(store)) -> dict[str, int]:

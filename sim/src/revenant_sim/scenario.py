@@ -142,6 +142,15 @@ class HttpVault:
         return resp.json()
 
 
+def own_vault_key(backend: BackendTransport) -> str | None:
+    """Ask for this PC's own vault key and say that it is in use, as the agent does. The key that
+    all PCs used to share stops working once every PC has its own."""
+    key = backend.post_events({"vault_key": ""}).get("vault_token")
+    if key:
+        backend.post_events({"vault_key": hashlib.sha256(key.encode()).hexdigest()[:16]})
+    return key
+
+
 # --------------------------------------------------------------------------- report
 @dataclass
 class Check:
@@ -633,7 +642,9 @@ def main(argv: list[str] | None = None) -> int:
         features = json.loads(args.features_file.read_text(encoding="utf-8"))
 
     backend = HttpBackend(args.backend_url, args.agent_cn)
-    vault = HttpVault(args.vault_url, args.vault_token, ca_path=args.vault_ca)
+    vault = HttpVault(
+        args.vault_url, own_vault_key(backend) or args.vault_token, ca_path=args.vault_ca
+    )
 
     started = time.time()
     report = run_scenario(

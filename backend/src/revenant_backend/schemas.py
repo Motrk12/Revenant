@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 MODEL_KINDS = ("static", "network", "behaviour")
 
@@ -94,6 +94,8 @@ class EventBatchIn(BaseModel):
     # What the agent copied by going through its folders (services/first_backup.py).
     found: list[FoundFileIn] = Field(default_factory=list, max_length=5000)
     backup: BackupStatus | None = None
+    # Which key the agent has for the vault (services/identity.py: fingerprint), never the key.
+    vault_key: str | None = Field(default=None, max_length=64)
 
 
 class DetectionSummary(BaseModel):
@@ -115,6 +117,8 @@ class EventBatchResult(BaseModel):
     backup_set: str | None = None
     # This server's own folder, for an agent on the same computer: not to be watched or copied.
     server_data: str | None = None
+    # The key this PC is to use for the vault from now on, when it has another one.
+    vault_token: str | None = None
 
 
 class CommandAckIn(BaseModel):
@@ -150,10 +154,19 @@ class EndpointOut(BaseModel):
     # The identity name given when the PC was enrolled (its certificate's common name).
     client_cn: str | None = None
     os_version: str
-    status: str
+    status: str  # "disconnected" while it is, whatever it was before
     agent_version: str
     last_seen: UtcDatetime | None
+    disconnected_at: UtcDatetime | None = None
+    # False while its agent still stores backups with the key that all PCs used to share.
+    own_vault_key: bool = False
     backup: BackupStatus | None = None
+
+    @model_validator(mode="after")
+    def _say_disconnected(self) -> "EndpointOut":
+        if self.disconnected_at is not None:
+            self.status = "disconnected"
+        return self
 
 
 class AlertOut(BaseModel):
@@ -247,10 +260,13 @@ class MyEndpointOut(BaseModel):
 # --------------------------------------------------------------------------- endpoint enrollment
 class EnrollCodeIn(BaseModel):
     """Admin creates a one-time code. `name` becomes the certificate common name (the endpoint's
-    identity); left out, a random one is used. `label` is a free-text note for the admin."""
+    identity); left out, a random one is used. `label` is a free-text note for the admin.
+    `endpoint_id` makes it a code for a PC that is known already: whoever uses it becomes that PC,
+    with its history and its backups."""
 
     name: str | None = Field(default=None, pattern=r"^[A-Za-z0-9._-]{3,64}$")
     label: str = Field(default="", max_length=120)
+    endpoint_id: int | None = None
 
 
 class EnrollCodeOut(BaseModel):
@@ -258,6 +274,7 @@ class EnrollCodeOut(BaseModel):
     code: str  # shown once, at creation
     common_name: str
     label: str
+    endpoint_id: int | None = None  # the known PC it is for
     expires_in_seconds: int
     server_url: str  # the management server address to pass the agent, best guess
     command: str  # the one line to run on the endpoint
@@ -267,6 +284,7 @@ class EnrollCodeRow(BaseModel):
     id: str
     common_name: str
     label: str
+    endpoint_id: int | None = None
     expires_in_seconds: int
     state: str  # active | used | expired
 
@@ -279,9 +297,18 @@ class EnrollInfoOut(BaseModel):
     enroll_url: str
 
 
+class PreviousConnection(BaseModel):
+    """How a PC that was connected before shows that it is the same one: the certificate it had, and
+    this request signed with the key that belongs to it (security/ca.py: previous_connection)."""
+
+    certificate: str = Field(min_length=1, max_length=8192)  # PEM
+    signature: str = Field(min_length=1, max_length=1024)  # base64
+
+
 class EnrollRequestIn(BaseModel):
     code: str = Field(min_length=1, max_length=64)
     csr: str = Field(min_length=1, max_length=8192)  # PEM certificate signing request
+    previous: PreviousConnection | None = None
 
 
 class EnrollResultOut(BaseModel):
@@ -294,6 +321,8 @@ class EnrollResultOut(BaseModel):
     vault_token: str
     backend_url: str
     vault_url: str
+    # True when the server knew this PC: its history and its backups go on.
+    reconnected: bool = False
     warning: str | None = None
 
 

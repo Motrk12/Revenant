@@ -14,6 +14,7 @@ from sqlalchemy import select
 from revenant_backend.main import create_app
 from revenant_backend.models import Endpoint
 from revenant_backend.security import ca
+from revenant_backend.services.identity import vault_key
 
 TOKEN = "s3cret-operator-token"
 
@@ -68,8 +69,9 @@ def _make_csr(common_name: str = "whatever-the-agent-asks") -> str:
 # ---- the CA signing, on its own
 def test_sign_csr_issues_a_client_cert_chaining_to_the_ca(tmp_path):
     ca_dir, _, ca_cert = _make_ca(tmp_path)
-    pem = ca.sign_csr(_make_csr(), "agent-pc02", ca_dir / "ca.crt", ca_dir / "ca.key")
+    pem, serial = ca.sign_csr(_make_csr(), "agent-pc02", ca_dir / "ca.crt", ca_dir / "ca.key")
     cert = x509.load_pem_x509_certificate(pem.encode())
+    assert int(serial, 16) == cert.serial_number
 
     assert cert.subject.rfc4514_string() == "CN=agent-pc02"  # server sets the CN, not the CSR
     assert cert.issuer == ca_cert.subject
@@ -103,7 +105,7 @@ def enrolling(app, settings, tmp_path):
             serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
             serialization.NoEncryption()))
     settings.tls_cert_path = backend / "backend.crt"
-    settings.vault_agent_token = "write-only-agent-token"
+    settings.vault_backend_token = "the-vault-token"
     settings.agent_api_port = 8443
     settings.vault_port = 8100
     return app
@@ -138,14 +140,14 @@ def test_admin_creates_a_code_and_an_endpoint_enrolls(enrolling, session):
     assert body["warning"] is None
     assert body["backend_url"] == "https://192.168.1.128:8443"
     assert body["vault_url"] == "http://192.168.1.128:8100"
-    assert body["vault_token"] == "write-only-agent-token"
+    endpoint = session.scalar(select(Endpoint).where(Endpoint.client_cn == "agent-pc02"))
+    assert body["vault_token"] == vault_key("the-vault-token", endpoint.id, 0)
+    assert "the-vault-token" not in result.text
+    assert body["reconnected"] is False
     assert "BEGIN CERTIFICATE" in body["certificate_pem"]
     assert "BEGIN PUBLIC KEY" in body["command_signing_pub_pem"]
     issued = x509.load_pem_x509_certificate(body["certificate_pem"].encode())
     assert issued.subject.rfc4514_string() == "CN=agent-pc02"
-
-    # the endpoint row exists before the agent's first batch
-    assert session.scalar(select(Endpoint).where(Endpoint.client_cn == "agent-pc02")) is not None
 
 
 def test_an_agent_is_told_to_reach_a_tls_vault_over_https(enrolling, settings):

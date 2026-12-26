@@ -383,6 +383,21 @@ class GuardrailStubBackend:
         return {"command_id": command_id, "status": "acked"}
 
 
+def test_it_stores_with_its_own_vault_key_when_the_server_gives_it_one():
+    class Backend:
+        def __init__(self, key):
+            self.key, self.said = key, []
+
+        def post_events(self, batch):
+            self.said.append(batch["vault_key"])
+            return {"endpoint_id": 1, "vault_token": self.key}
+
+    server = Backend("rv1.1.0.abc")
+    assert scenario.own_vault_key(server) == "rv1.1.0.abc"
+    assert server.said == ["", hashlib.sha256(b"rv1.1.0.abc").hexdigest()[:16]]
+    assert scenario.own_vault_key(Backend(None)) is None
+
+
 def test_the_guardrail_scenario_passes_when_both_guardrails_hold():
     report = scenario.run_guardrail_scenario(GuardrailStubBackend(), burst=20)
     assert report.passed

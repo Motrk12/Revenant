@@ -18,6 +18,7 @@ our own CA, see `mtls.build_server_ssl_context`) — this only makes an establis
 
 from typing import Any
 
+from revenant_backend.security.ca import serial_hex
 from revenant_backend.security.mtls import common_name
 
 
@@ -32,6 +33,7 @@ def _tls_extension(peer_cert: dict[str, Any] | None) -> dict[str, Any] | None:
     return {
         "client_cert_name": cn,
         "client_cert_chain": subject,
+        "client_cert_serial": serial_hex(int(peer_cert["serialNumber"], 16)),
         # The SSL layer only hands us a peer certificate it has already validated against the CA,
         # so by the time this runs the certificate is verified by definition.
         "client_cert_error": None,
