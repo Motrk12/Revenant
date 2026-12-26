@@ -43,6 +43,19 @@ class Endpoint(Base):
         String(255), unique=True, index=True, default=None
     )
     last_seen: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    # Which certificate speaks for this PC (services/identity.py), as the serial number in hex.
+    # Null: any that our CA signed for its name, as for a PC that was set up by hand.
+    cert_serial: Mapped[str | None] = mapped_column(String(64), default=None)
+    # Issued when the PC was connected again, and not seen yet: the old one counts until then.
+    new_cert_serial: Mapped[str | None] = mapped_column(String(64), default=None)
+    # Set while the admin has this PC disconnected. Its history and its backups stay.
+    disconnected_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), default=None
+    )
+    # Which of this PC's vault keys counts: the vault refuses those with a lower number.
+    vault_generation: Mapped[int] = mapped_column(default=0, server_default="0")
+    # Whether its agent stores backups with that key, or still with the one all PCs used to share.
+    own_vault_key: Mapped[bool] = mapped_column(default=False, server_default=false())
     # How far the copy of the files it already had has come, as its agent last said
     # (schemas.BackupStatus); null for an agent that makes none.
     backup: Mapped[dict | None] = mapped_column(JSON, default=None)

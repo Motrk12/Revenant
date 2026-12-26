@@ -24,6 +24,7 @@ class EnrollmentCode:
     label: str
     expires_at: float
     used_at: float | None = None
+    endpoint_id: int | None = None  # for a PC that is known already
 
     def state(self, now: float) -> str:
         if self.used_at is not None:
@@ -39,12 +40,15 @@ class EnrollmentCodes:
     _codes: dict[str, EnrollmentCode] = field(default_factory=dict)
     _lock: threading.Lock = field(default_factory=threading.Lock)
 
-    def create(self, common_name: str, label: str) -> EnrollmentCode:
+    def create(
+        self, common_name: str, label: str, endpoint_id: int | None = None
+    ) -> EnrollmentCode:
         # Grouped for legibility when typed on another machine; still 40 bits of entropy.
         code = "-".join(secrets.token_hex(2) for _ in range(3))
         entry = EnrollmentCode(
             id=secrets.token_urlsafe(8), code=code, common_name=common_name,
             label=label, expires_at=time.monotonic() + self.ttl_seconds,
+            endpoint_id=endpoint_id,
         )
         with self._lock:
             self._codes[entry.id] = entry

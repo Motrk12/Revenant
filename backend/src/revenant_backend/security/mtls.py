@@ -8,9 +8,10 @@ Two responsibilities:
    all. This is what satisfies "all agent<->backend traffic is mutual TLS".
 
 2. ``AgentIdentityMiddleware`` makes the client-certificate common name available to endpoints as
-   ``request.state.agent_cn``, so a connection maps to a specific endpoint row. It reads the name
-   from the ASGI TLS extension when the server provides one; when TLS is terminated in front (or
-   off, for local dev on 127.0.0.1) it can trust an ``X-Client-Cert-CN`` header, but only when
+   ``request.state.agent_cn``, and its serial number as ``request.state.agent_serial``, so a
+   connection maps to a specific endpoint row. It reads them from the ASGI TLS extension when the
+   server provides one; when TLS is terminated in front (or off, for local dev on 127.0.0.1) it can
+   trust ``X-Client-Cert-CN`` and ``X-Client-Cert-Serial`` headers, but only when
    ``settings.dev_trust_cn_header`` is explicitly enabled — never in deployment.
 """
 
@@ -22,6 +23,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from revenant_backend.config import Settings
 
 DEV_CN_HEADER = b"x-client-cert-cn"
+DEV_SERIAL_HEADER = b"x-client-cert-serial"
 
 
 def build_server_ssl_context(settings: Settings) -> ssl.SSLContext:
@@ -58,14 +60,19 @@ class AgentIdentityMiddleware:
             return
 
         cn: str | None = None
+        serial: str | None = None
         tls = scope.get("extensions", {}).get("tls") if scope.get("extensions") else None
         if tls:
             cn = tls.get("client_cert_name") or common_name(tls.get("client_cert_chain"))
+            serial = tls.get("client_cert_serial")
         if cn is None and self.settings.dev_trust_cn_header:
             headers = dict(scope.get("headers") or [])
             raw = headers.get(DEV_CN_HEADER)
             if raw:
                 cn = raw.decode("latin-1")
+                serial = headers.get(DEV_SERIAL_HEADER, b"").decode("latin-1") or None
 
-        scope.setdefault("state", {})["agent_cn"] = cn
+        state = scope.setdefault("state", {})
+        state["agent_cn"] = cn
+        state["agent_serial"] = serial
         await self.app(scope, receive, send)

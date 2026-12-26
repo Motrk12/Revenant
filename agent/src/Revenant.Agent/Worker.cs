@@ -21,6 +21,7 @@ public sealed class Worker(
     IOptions<AgentOptions> options,
     BackendClient backend,
     VaultClient vault,
+    VaultKey vaultKey,
     ProtectedFolders folders,
     BackupRecord record,
     BackupReports reports,
@@ -49,6 +50,7 @@ public sealed class Worker(
     // A PC on which nothing happens still reports now and then: the answer says whether its backups
     // are still there.
     private static readonly TimeSpan LongestQuiet = TimeSpan.FromMinutes(1);
+    private string _savedVaultKey = vaultKey.Current;
     private DateTimeOffset _lastBatch = DateTimeOffset.MinValue;
     private BackupStatus? _reportedBackup;
 
@@ -99,6 +101,7 @@ public sealed class Worker(
         }
 
         CheckBackupsAreStillThere();
+        KeepNewVaultKey();
         WriteStatus();
 
         WatchFolders();
@@ -123,6 +126,7 @@ public sealed class Worker(
                 {
                     WatchFolders();
                     await FlushAsync(processMonitor, stoppingToken);
+                    KeepNewVaultKey();
                     await FindServerIfLostAsync(stoppingToken);
                     if (!_options.SandboxMode)
                     {
@@ -534,6 +538,29 @@ public sealed class Worker(
         }
     }
 
+    /// <summary>The server gave this PC another key for the vault. It is in use already; this keeps it for
+    /// the next start.</summary>
+    private void KeepNewVaultKey()
+    {
+        var key = vaultKey.Current;
+        if (key == _savedVaultKey)
+        {
+            return;
+        }
+
+        _savedVaultKey = key;
+        logger.LogInformation("the server gave this PC its own key for the backups");
+        try
+        {
+            AgentSettingsFile.SetVaultToken(_settingsPath, key);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Not tried again: after a restart the server sees the old key and sends this one once more.
+            logger.LogWarning("could not save the new key for the backups: {Reason}", ex.Message);
+        }
+    }
+
     /// <summary>The state of the backups, for the console and the Revenant Agent window.</summary>
     private BackupStatus BackupNow()
     {
@@ -900,9 +927,10 @@ public sealed class Worker(
             AgentStatus.Write(_statusPath, new AgentStatus
             {
                 UpdatedUtc = DateTimeOffset.UtcNow,
-                Connected = backend.LastContact is not null && backend.UnreachableInARow == 0,
+                Connected = backend.LastContact is not null && backend.UnreachableInARow == 0 && backend.Refused is null,
                 LastContactUtc = backend.LastContact,
                 LastError = backend.LastError,
+                Refused = backend.Refused,
                 BackendUrl = backend.BaseUrl,
                 ConsoleUrl = consoleUrl,
                 EndpointId = backend.AssignedEndpointId,

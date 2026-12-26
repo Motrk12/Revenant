@@ -25,13 +25,13 @@ public sealed class VaultClient : IBackupStore, IDisposable
     // bytes are on their way.
     private const long AskFirst = 64 * 1024;
 
-    private readonly string _token;
+    private readonly VaultKey _key;
     private readonly HttpClientHandler _handler;
     private HttpClient _http;
 
-    public VaultClient(AgentOptions options)
+    public VaultClient(AgentOptions options, VaultKey key)
     {
-        _token = options.VaultToken;
+        _key = key;
         X509Certificate2? ca = File.Exists(options.CaCertPath) ? new X509Certificate2(options.CaCertPath) : null;
         _handler = new HttpClientHandler
         {
@@ -102,7 +102,7 @@ public sealed class VaultClient : IBackupStore, IDisposable
                 Content = new StreamContent(reading, 64 * 1024),
             };
             request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _key.Current);
             request.Headers.ExpectContinue = reading.Length > AskFirst;
             try
             {

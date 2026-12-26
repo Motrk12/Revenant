@@ -12,7 +12,7 @@ using Revenant.Agent.Security;
 var enrollArgs = EnrollArgs.Parse(args);
 if (enrollArgs is not null)
 {
-    return await EnrollCommand.RunAsync(enrollArgs, AppContext.BaseDirectory, Console.Out);
+    return await EnrollCommand.RunAsync(enrollArgs, AppContext.BaseDirectory, InstalledAgent.Exe(), Console.Out);
 }
 
 // A Windows service starts in C:\Windows\System32; the configured paths (certs\, spool\) are
@@ -26,13 +26,14 @@ var folder = Microsoft.Extensions.Hosting.WindowsServices.WindowsServiceHelpers.
     : new LockReport(WasOpen: false, Problem: null);
 
 var builder = Host.CreateApplicationBuilder(args);
-builder.Services.AddWindowsService(options => options.ServiceName = "RevenantAgent");
+builder.Services.AddWindowsService(options => options.ServiceName = InstalledAgent.ServiceName);
 builder.Logging.AddProvider(new Revenant.Agent.Logging.FileLoggerProvider(Path.Combine(AppContext.BaseDirectory, "logs")));
 
 builder.Services.Configure<AgentOptions>(builder.Configuration.GetSection(AgentOptions.Section));
 
 builder.Services.AddSingleton(sp =>
     sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<AgentOptions>>().Value);
+builder.Services.AddSingleton<VaultKey>();
 builder.Services.AddSingleton<BackendClient>();
 builder.Services.AddSingleton<VaultClient>();
 builder.Services.AddSingleton<CommandExecutor>();

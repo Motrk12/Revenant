@@ -22,11 +22,9 @@ class Settings(BaseSettings):
 
     # Vault connection (backend restore role). Empty disables auto-recovery.
     vault_url: str = ""
+    # Every PC's own write-only key is computed from it too (services/identity.py), so without it
+    # no PC can be connected. It never leaves this server.
     vault_backend_token: str = ""
-    # The write-only token the backend hands to a newly enrolled agent. The backend holding the
-    # agent token is fine (it is the authority); the rule is the reverse — the agent never gets the
-    # backend token. Empty disables enrollment's token hand-off.
-    vault_agent_token: str = ""
 
     # ONNX model artifacts produced by the ml package; the inference host loads them if present.
     artifacts_dir: Path = REPO_ROOT / "ml" / "artifacts"

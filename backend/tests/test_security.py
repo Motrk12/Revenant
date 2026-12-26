@@ -104,8 +104,9 @@ def test_tls_extension_is_built_from_a_verified_peer_certificate():
     this the handshake succeeds and every route answers 403."""
     from revenant_backend.security import uvicorn_tls
 
-    peer_cert = {"subject": ((("commonName", "agent-pc01"),),), "serialNumber": "01"}
+    peer_cert = {"subject": ((("commonName", "agent-pc01"),),), "serialNumber": "0A1F"}
     tls = uvicorn_tls._tls_extension(peer_cert)
+    assert tls["client_cert_serial"] == "A1F"  # as ca.serial_hex writes it
     assert tls["client_cert_name"] == "agent-pc01"
     assert tls["client_cert_error"] is None
 
@@ -132,7 +133,7 @@ def test_the_protocol_wrapper_injects_the_extension_into_each_scope():
     class FakeSSLObject:
         @staticmethod
         def getpeercert():
-            return {"subject": ((("commonName", "agent-pc01"),),)}
+            return {"subject": ((("commonName", "agent-pc01"),),), "serialNumber": "01"}
 
     class FakeTransport:
         @staticmethod

@@ -206,10 +206,6 @@ public static class Program
             // Never on: the header lets a caller claim any endpoint identity.
             ["REVENANT_DEV_TRUST_CN_HEADER"] = "false",
             ["REVENANT_OPERATOR_TOKEN"] = operatorToken,
-            // The backend hands this write-only token to agents it enrolls; it is the authority, so
-            // holding the agent token is fine (the rule is the reverse: the agent never gets the
-            // backend token).
-            ["REVENANT_VAULT_AGENT_TOKEN"] = agentToken,
         };
         // Offer the agent program for download on the sign-in page, if it has been built.
         var agentZip = Path.Combine(repo, "dist", "agent-download", "revenant-agent.zip");

@@ -8,15 +8,22 @@ the common name (the endpoint's identity) is set by the server, so an endpoint c
 impersonate another.
 """
 
+import base64
 import datetime
 from pathlib import Path
 
 from cryptography import x509
+from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 # Match gen-certs: leaf certificates are valid for 397 days.
 LEAF_DAYS = 397
+
+# What a PC signs with its old key, followed by its new certificate request. Keep in step with
+# Enroller.SignedByPreviousKey in the agent.
+SAME_PC_PREFIX = b"revenant: this request comes from the same PC\n"
 
 
 class EnrollmentError(RuntimeError):
@@ -31,8 +38,11 @@ def _authority_key_identifier(ca_cert: x509.Certificate) -> x509.AuthorityKeyIde
         return x509.AuthorityKeyIdentifier.from_issuer_public_key(ca_cert.public_key())
 
 
-def sign_csr(csr_pem: str, common_name: str, ca_cert_path: Path, ca_key_path: Path) -> str:
-    """Sign ``csr_pem`` as a client certificate with ``common_name``; return the certificate PEM.
+def sign_csr(
+    csr_pem: str, common_name: str, ca_cert_path: Path, ca_key_path: Path
+) -> tuple[str, str]:
+    """Sign ``csr_pem`` as a client certificate with ``common_name``; return the certificate PEM and
+    its serial number.
 
     Raises :class:`EnrollmentError` if the CA key is absent (enrollment runs only on the server that
     holds it) or the CSR is malformed or has an invalid self-signature.
@@ -71,7 +81,40 @@ def sign_csr(csr_pem: str, common_name: str, ca_cert_path: Path, ca_key_path: Pa
         .add_extension(_authority_key_identifier(ca_cert), critical=False)
         .sign(ca_key, hashes.SHA256())
     )
-    return certificate.public_bytes(serialization.Encoding.PEM).decode("ascii")
+    pem = certificate.public_bytes(serialization.Encoding.PEM).decode("ascii")
+    return pem, serial_hex(certificate.serial_number)
+
+
+def serial_hex(number: int) -> str:
+    """A certificate's serial number as this server writes it, wherever it comes from."""
+    return f"{number:X}"
+
+
+def previous_connection(
+    certificate_pem: str, signature: str, csr_pem: str, ca_cert_path: Path
+) -> tuple[str, str] | None:
+    """The name and serial number of the certificate a PC was connected with before, or None when it
+    does not prove that.
+
+    Anyone could send a certificate, it is not a secret. So the request also has to be signed with
+    the key that belongs to it, and that never left the PC. An expired certificate is still proof of
+    who is asking; one of another server's CA is not.
+    """
+    try:
+        certificate = x509.load_pem_x509_certificate(certificate_pem.encode("utf-8"))
+        ca_cert = x509.load_pem_x509_certificate(ca_cert_path.read_bytes())
+        certificate.verify_directly_issued_by(ca_cert)
+        key = certificate.public_key()
+        if not isinstance(key, ec.EllipticCurvePublicKey):
+            return None
+        key.verify(
+            base64.b64decode(signature, validate=True),
+            SAME_PC_PREFIX + csr_pem.encode("utf-8"), ec.ECDSA(hashes.SHA256()),
+        )
+        name = certificate.subject.get_attributes_for_oid(NameOID.COMMON_NAME)[0].value
+    except (ValueError, TypeError, IndexError, InvalidSignature):
+        return None
+    return str(name), serial_hex(certificate.serial_number)
 
 
 def public_key_pem(private_key_path: Path) -> str:

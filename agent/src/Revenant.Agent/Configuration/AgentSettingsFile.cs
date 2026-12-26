@@ -12,10 +12,13 @@ public static class AgentSettingsFile
 {
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
 
-    public static AgentOptions Read(string path)
+    public static AgentOptions Read(string path) => Parse(File.Exists(path) ? File.ReadAllText(path) : null);
+
+    /// <summary>The settings in the text of an appsettings.json; what it does not say is as usual.</summary>
+    public static AgentOptions Parse(string? json)
     {
         var options = new AgentOptions();
-        if (Load(path)?[AgentOptions.Section] is not JsonObject agent)
+        if (Root(json)?[AgentOptions.Section] is not JsonObject agent)
         {
             return options;
         }
@@ -39,6 +42,8 @@ public static class AgentSettingsFile
             options.ProtectedFolders = folders.Select(Text).OfType<string>().ToArray();
         }
 
+        options.SpoolDirectory = Text(agent["SpoolDirectory"]) ?? options.SpoolDirectory;
+
         return options;
     }
 
@@ -50,6 +55,45 @@ public static class AgentSettingsFile
         agent["BackendUrl"] = backendUrl;
         agent["VaultUrl"] = vaultUrl;
     });
+
+    public static void SetVaultToken(string path, string token) => Edit(path, agent => agent["VaultToken"] = token);
+
+    /// <summary>
+    /// The settings of a PC that was connected again: everything stays as the person had it, except how
+    /// the server is reached. <paramref name="folder"/> is protected as well from now on.
+    /// </summary>
+    /// <param name="connection">What the new connection says, by the name of the setting.</param>
+    /// <returns>Null when <paramref name="json"/> holds no settings to keep.</returns>
+    public static string? Reconnected(string? json, IReadOnlyDictionary<string, string> connection, string folder)
+    {
+        if (Root(json) is not { } root || root[AgentOptions.Section] is not JsonObject agent)
+        {
+            return null;
+        }
+
+        foreach (var (name, value) in connection)
+        {
+            agent[name] = value;
+        }
+
+        if (agent["ProtectedFolders"] is not JsonArray folders)
+        {
+            agent["ProtectedFolders"] = folders = [];
+        }
+
+        if (!folders.Select(Text).OfType<string>().Any(f => Covers(f, folder)))
+        {
+            folders.Add(JsonValue.Create(folder));
+        }
+
+        return root.ToJsonString(Indented);
+    }
+
+    private static bool Covers(string folder, string other)
+    {
+        static string Ending(string f) => f.EndsWith(Path.DirectorySeparatorChar) ? f : f + Path.DirectorySeparatorChar;
+        return folder.Length > 0 && Ending(other).StartsWith(Ending(folder), StringComparison.OrdinalIgnoreCase);
+    }
 
     public static void SetServerDataFolder(string path, string folder) => Edit(path, agent => agent["ServerDataFolder"] = folder);
 
@@ -76,11 +120,13 @@ public static class AgentSettingsFile
         File.Move(temp, path, overwrite: true);
     }
 
-    private static JsonObject? Load(string path)
+    private static JsonObject? Load(string path) => Root(File.Exists(path) ? File.ReadAllText(path) : null);
+
+    private static JsonObject? Root(string? json)
     {
         try
         {
-            return File.Exists(path) ? JsonNode.Parse(File.ReadAllText(path)) as JsonObject : null;
+            return json is null ? null : JsonNode.Parse(json) as JsonObject;
         }
         catch (JsonException)
         {

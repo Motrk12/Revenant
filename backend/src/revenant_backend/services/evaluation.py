@@ -13,7 +13,7 @@ subtracting one from the other would otherwise raise.
 
 from datetime import UTC, datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session, load_only
 
 from revenant_backend.models import (
@@ -211,7 +211,9 @@ def operational_report(session: Session) -> dict:
         "generated_at": datetime.now(UTC).isoformat(),
         "endpoints": {
             "total": int(session.scalar(select(func.count(Endpoint.id))) or 0),
-            "by_status": _counts(session, Endpoint.status),
+            "by_status": _counts(session, case(
+                (Endpoint.disconnected_at.is_not(None), "disconnected"), else_=Endpoint.status
+            )),
         },
         "incidents": {
             "total": int(session.scalar(select(func.count(Incident.id))) or 0),

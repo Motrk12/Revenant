@@ -11,6 +11,7 @@ from revenant_backend.db import get_session
 from revenant_backend.inference_host import InferenceHost
 from revenant_backend.models import Endpoint
 from revenant_backend.security.signing import CommandSigner
+from revenant_backend.services import identity
 from revenant_backend.services.runtime import Runtime
 
 
@@ -44,7 +45,9 @@ def require_agent(
     """Resolve the calling agent from its verified client-cert CN to an Endpoint row.
 
     The TLS layer has already proven the peer holds a CA-signed client certificate; here we map that
-    identity to an endpoint, auto-registering it on first contact and stamping last_seen.
+    identity to an endpoint, auto-registering it on first contact and stamping last_seen. A PC that
+    was disconnected, or a certificate that has been replaced since, is turned away with the reason,
+    which the agent shows.
     """
     agent_cn = getattr(request.state, "agent_cn", None)
     if not agent_cn:
@@ -57,6 +60,9 @@ def require_agent(
         endpoint = Endpoint(hostname=agent_cn, client_cn=agent_cn, status="healthy")
         session.add(endpoint)
         session.flush()
+    why_not = identity.refusal(endpoint, getattr(request.state, "agent_serial", None))
+    if why_not is not None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=why_not)
     endpoint.last_seen = datetime.now(UTC)
     return endpoint
 

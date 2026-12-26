@@ -12,9 +12,11 @@ class Settings(BaseSettings):
     # Where version blobs and the index live. In the container this is the /data volume.
     data_dir: Path = Path("/data")
 
-    # Two roles. The agent (PC) token may only push new versions — never list, read or delete.
-    # The backend (server) token may list and read for restore, and delete. Empty in unit tests,
-    # which pass tokens explicitly; required in deployment.
+    # Two roles. The agent token is the key all PCs used to share; it may only push new versions —
+    # never list, read or delete — and stops working once every PC has a key of its own (access.py).
+    # The backend (server) token may list and read for restore, and delete, and the PCs' own keys
+    # are computed from it. Empty in unit tests, which pass tokens explicitly; required in
+    # deployment.
     agent_token: str = ""
     backend_token: str = ""
 
