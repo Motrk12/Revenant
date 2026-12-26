@@ -188,7 +188,7 @@ What the lock cannot do:
 
 - **Folders around it.** Whoever may rename a folder the agent's folder lies in can put another one in its
   place while the service is not running, for example just after Windows started. That is so for
-  everything below a user's own folder, such as Downloads, and is reported. In `C:\\Revenant` or in
+  everything below a user's own folder, such as Downloads, and is reported. In `C:\Revenant` or in
   Program Files it is not possible.
 - **The time before.** It does not check whether the program was changed before the first lock. If the PC
   may have been infected then, delete the folder and use a new download.
