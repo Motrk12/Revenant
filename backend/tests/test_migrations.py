@@ -1,16 +1,25 @@
 """The migrations on a real database file, as the launcher and Docker Compose run them."""
 
 import json
+import os
 import sqlite3
 from pathlib import Path
 
 import pytest
 from alembic import command
 from alembic.config import Config
+from sqlalchemy import create_engine, make_url, text
 
 from revenant_backend.config import get_settings
 
 BACKEND = Path(__file__).resolve().parents[1]
+
+
+def alembic_config() -> Config:
+    config = Config(str(BACKEND / "alembic.ini"))
+    config.set_main_option("script_location", str(BACKEND / "src/revenant_backend/migrations"))
+    config.attributes["configure_logger"] = False
+    return config
 
 
 @pytest.fixture
@@ -18,11 +27,35 @@ def database(tmp_path, monkeypatch):
     path = tmp_path / "old.db"
     monkeypatch.setenv("REVENANT_DATABASE_URL", f"sqlite:///{path.as_posix()}")
     get_settings.cache_clear()  # the settings are read once per process
-    config = Config(str(BACKEND / "alembic.ini"))
-    config.set_main_option("script_location", str(BACKEND / "src/revenant_backend/migrations"))
-    config.attributes["configure_logger"] = False
-    yield config, path
+    yield alembic_config(), path
     get_settings.cache_clear()
+
+
+@pytest.fixture
+def postgresql(monkeypatch):
+    """A database made for one test, on the server that REVENANT_TEST_DATABASE_URL names."""
+    url = os.environ.get("REVENANT_TEST_DATABASE_URL", "")
+    if not url.startswith("postgresql"):
+        pytest.skip("no PostgreSQL server to test on")
+    server = create_engine(url, isolation_level="AUTOCOMMIT")
+    with server.connect() as connection:
+        connection.execute(text("drop database if exists revenant_migrations"))
+        connection.execute(text("create database revenant_migrations"))
+    own = make_url(url).set(database="revenant_migrations").render_as_string(hide_password=False)
+    monkeypatch.setenv("REVENANT_DATABASE_URL", own)
+    get_settings.cache_clear()
+    yield alembic_config()
+    get_settings.cache_clear()
+    with server.connect() as connection:
+        connection.execute(text("drop database revenant_migrations"))
+    server.dispose()
+
+
+def test_the_migrations_work_on_postgresql_in_both_directions(postgresql):
+    command.upgrade(postgresql, "head")
+    command.check(postgresql)
+    command.downgrade(postgresql, "base")
+    command.upgrade(postgresql, "head")
 
 
 def test_the_migrations_produce_exactly_the_models(database):
