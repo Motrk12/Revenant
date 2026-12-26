@@ -18,7 +18,7 @@ This guide turns that off and uses the real boundary — mutual TLS with a clien
 | --- | --- | --- |
 | Runs | PostgreSQL, vault, backend, dashboard, the ONNX models | the .NET agent only |
 | Decides | everything — detection, response, recovery | nothing; it reports and obeys |
-| Holds | CA key, backend key, **Ed25519 signing key**, vault **backend** token | `agent.pfx`, `ca.crt`, `command-signing.pub`, vault **write-only** token |
+| Holds | CA key, backend key, **Ed25519 signing key**, vault **backend** token | `agent.pfx`, `ca.crt`, `command-signing.pub`, its own **write-only** vault key |
 | Ports it opens | 8443 (agent API, mTLS) · 8100 (vault) · 8000 (dashboard) | none |
 
 The asymmetry is the design. The PC can push a new file version and it can obey a signed command.
@@ -38,7 +38,7 @@ pieces are. For an ordinary run there is a shorter way that needs no USB stick a
    for ports 8000, 8443 and 8100 on your LAN (§2.4).
 2. On the protected PC: browse to `http://<server-ip>:8000`, click **Download the agent**, extract
    the folder (for example to `C:\Revenant`).
-3. On the management server console (signed in as network admin): **System → Endpoints → Enroll a new
+3. On the management server console (signed in as network admin): **System → Endpoints → Enroll an
    endpoint**. It shows a one-time code.
 4. On the PC, open `RevenantAgent.exe`. It finds the management server on the network by itself; type the code
    and press **Connect and start protection**. The agent generates its own key pair, the management server
@@ -46,6 +46,16 @@ pieces are. For an ordinary run there is a shorter way that needs no USB stick a
    window shows whether the PC is protected, and switches between Simulation and Active mode.
 
 The private key never leaves the PC; only a short-lived code crosses the network.
+
+**Connecting a PC again** keeps its history and its backups. A PC that still has its agent installed
+proves with its old key that it is the same one, whatever code it is given. After a fresh Windows, or
+when the agent's folder is gone, nothing on the PC can prove that: make the code for the known PC
+instead (**Connect again** in the list under System → Endpoints). The old connection works until the
+new one is first used, then never again.
+
+**Disconnecting a PC** (same list) makes the server refuse its reports and new versions of its files at
+once. Use it for a PC that was sold, stolen or replaced. Nothing stored is deleted, and a new code
+connects it again.
 
 **When the management server's address changes** (home routers do this), the agent notices that the server
 stopped answering, broadcasts a question on UDP 8444, and follows the answer that carries *its own*
@@ -219,7 +229,9 @@ Four things to get right:
 - **`BackendUrl` must match a name in the certificate.** Use the IP you put in `BACKEND_HOSTS`.
 - **`VaultToken` is the `VAULT_AGENT_TOKEN`**, never `VAULT_BACKEND_TOKEN`. The agent token can only
   push. Giving the PC the backend token would let a compromised machine read and destroy its own
-  backups — the one thing the vault design exists to prevent.
+  backups — the one thing the vault design exists to prevent. The agent token is only for the start:
+  the server sends the PC a key of its own with the answer to its first report, and the agent saves
+  that one here.
 - **`SandboxMode: false`** makes the agent act for real. Leave it `true` until you are in the VM and
   ready.
 - **`ProtectedFolders`** is what gets backed up and restored. Point it at a test folder with files
@@ -264,6 +276,10 @@ it by wrapping uvicorn's protocol
 this, you are almost certainly running plain `uvicorn revenant_backend.main:app` instead of
 `run-agent-api`.
 
+**The agent says the PC was disconnected, or connected again since** — the server knows the certificate
+and refuses it on purpose (also `403`). Make a new code for this PC under System → Endpoints. If it was
+connected again from another folder, that newer installation is the one to use.
+
 **The agent cannot verify the server** — `BackendUrl` is not in the certificate. Re-run `gen-certs`
 with that address in `BACKEND_HOSTS` and redeploy `ca.crt`.
 
@@ -283,21 +299,31 @@ says so directly.
 **The vault is TLS, but not mutual TLS.** Whenever another machine can reach it, the vault serves
 HTTPS with the backend's certificate (`revenant_vault.serve` refuses a network address without one),
 and the agent pins it to the project CA exactly as it pins the agent API, so file contents and the
-write-only token never cross the LAN in the clear. An agent enrolled before this saved an `http://`
-vault address; it upgrades that to `https://` by itself. What is still missing is a client
-certificate on the vault: a push is authorised by the bearer token, not by the agent's identity, so
-one enrolled PC could push versions filed under another PC's endpoint id. They would be new
-versions only (the token cannot list, read, overwrite or delete), and recovery prefers versions from
-before the attack window, so this cannot destroy a clean backup.
+write-only key never cross the LAN in the clear once the PC is connected. An agent enrolled before
+this saved an `http://` vault address; it upgrades that to `https://` by itself. A push is authorised
+by a bearer key, not by a client certificate, but every PC has its own: it adds versions to that PC's
+backups only, and it stops working when the PC is disconnected or connected again.
+
+**The shared vault key of earlier versions.** Before 0.3 all PCs had the same key, and with it one PC
+could file versions under another PC's id (new versions only; it could never list, read, overwrite or
+delete). An updated agent is given a key of its own with the answer to its next report. The shared key
+works as long as a connected PC still needs it, and the console names those PCs; it stops working by
+itself when the last one is updated or disconnected.
 
 **The dashboard is plain HTTP, not mutual TLS.** Everyone signs in (the operator token for the
 network admin, or an endpoint account), but the session cookie and the sign-in itself cross the LAN
-unencrypted, like the vault token. With `REVENANT_OPERATOR_TOKEN` empty there is no sign-in at all,
-so never expose a backend without one; `Revenant.exe --lan` always sets it.
+unencrypted, and so does the vault key in the answer to an enrollment. With `REVENANT_OPERATOR_TOKEN`
+empty there is no sign-in at all, so never expose a backend without one; `Revenant.exe --lan` always sets it.
 
-**Certificate revocation is not implemented.** A leaked `agent.pfx` is valid until it expires (397
-days). Re-running `gen-certs` with `FORCE=1` rotates the CA and invalidates everything, which is the
-blunt instrument available.
+**Revocation happens on the server, not in the certificate.** Disconnecting a PC, or connecting it
+again, makes the server refuse the certificate it had, although that would be valid for 397 days. The
+TLS handshake itself still succeeds; every request after it is answered with `403`. The list of refused
+PCs is in the database, so a new, empty database forgets it. Re-running `gen-certs` with `FORCE=1`
+rotates the CA and invalidates every certificate at once.
+
+**A certificate made by hand counts until it is replaced.** For a PC set up with `gen-certs`, the server
+accepts any certificate of its CA with that name. From the first time it is connected with a code, only
+the newest one counts.
 
 ---
 

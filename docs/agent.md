@@ -15,7 +15,7 @@ and executes a command only after verifying the backend's Ed25519 signature.
 | `ClientCertPath` / `ClientCertPassword` | agent mTLS client certificate (PFX) |
 | `CaCertPath` | CA the backend server cert is validated against |
 | `CommandPublicKeyPath` | backend's Ed25519 command-signing **public** key (PEM) |
-| `VaultToken` | the agent's **write-only** vault token |
+| `VaultToken` | this PC's **write-only** key for the vault; the agent saves a new one here when the server sends it |
 | `BatchIntervalSeconds` | event flush cadence |
 | `SandboxMode` | when true, commands are logged but not performed (safe dry-run) |
 
@@ -125,5 +125,11 @@ does not undo its settings either.
 - All backend traffic is mutual TLS: the agent presents its client certificate and pins the backend to
   the local CA.
 - The vault client is **write-only** — it can push a new version but has no list/read/delete method,
-  so ransomware on the PC cannot reach the backups.
+  so ransomware on the PC cannot reach the backups. Its key belongs to this PC and adds versions to this
+  PC's backups only.
+- A PC that is connected again signs the request with the key it had before, so that it keeps its
+  history and its backups. The old key is looked for in the folder that is being connected and in the one
+  the installed service runs from (`Enrollment/PreviousInstallation.cs`).
+- When the server does not accept the PC any more (`403`), the window says why and offers **Connect
+  again…**. The agent then asks only once a minute, and keeps its reports until it is connected again.
 - In `SandboxMode` the agent performs no destructive action, for safe testing in the offline VM.

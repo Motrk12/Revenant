@@ -24,10 +24,18 @@ here maps cleanly onto Garage or SeaweedFS buckets.
   power cut leaves the earlier versions as they were. A blob without an index row is stepped over: the
   next version takes the number after it.
 - **Two roles** (bearer tokens):
-  - **agent** (`REVENANT_VAULT_AGENT_TOKEN`) — may only `POST /v1/versions`. Every list/read/delete
-    route returns **403** for it. The PC can write to the vault but can never see or remove what is in
-    it.
-  - **backend** (`REVENANT_VAULT_BACKEND_TOKEN`) — may list, read (for restore) and delete.
+  - **agent** — may only `POST /v1/versions`, and only for its own PC. Every list/read/delete route
+    returns **403** for it. The PC can write to the vault but can never see or remove what is in it.
+  - **backend** (`REVENANT_VAULT_BACKEND_TOKEN`) — may list, read (for restore) and delete, and says
+    which agent keys count.
+- **A key per PC** (`access.py`). A PC's key names the PC and a generation, with a proof computed from the
+  backend token, so the vault can check it without a list and no PC can make another's. The backend sends
+  `PUT /v1/access` with the first generation that counts for each PC: that is how a key is taken back when
+  a PC is disconnected or connected again. The vault keeps that list with its index, so a restart does
+  not bring an old key back. Another PC's key, or one that no longer counts, gets **401**.
+- **The shared key** (`REVENANT_VAULT_AGENT_TOKEN`) is from before that: one for all PCs, good for any of
+  them. It works until the backend says that no connected PC needs it any more. A PC that is set up by
+  hand starts with it.
 - **Integrity.** SHA-256 is verified on push (claimed vs actual) and again on every read; a corrupted
   blob fails the read instead of returning bad bytes, and recovery then uses the next older version.
 - **Never fills the disk.** Below `REVENANT_VAULT_MIN_FREE_MB` (default 1024) of free space, pushes are
@@ -56,10 +64,11 @@ here maps cleanly onto Garage or SeaweedFS buckets.
 | GET | `/v1/versions/{id}/content` | backend | download a version's bytes (re-verified, streamed), `X-Sha256` header; **409** when they are damaged |
 | GET | `/v1/versions/{id}/check` | backend | re-verify a version without sending it; **409** when it is damaged |
 | GET | `/v1/stats` | backend | files, versions and bytes held, and the free space on the disk |
+| PUT | `/v1/access` | backend | which agent keys count: `{shared_key, generations: {"<endpoint_id>": <first that counts>}}`; always the whole list |
 | DELETE | `/v1/versions/{id}` | backend | delete a version |
 
 ```bash
-python -m pytest vault      # the store, the two-role API, streamed pushes, the TLS rule
+python -m pytest vault      # the store, the two-role API, the keys, streamed pushes, the TLS rule
 python -m revenant_vault.serve --host 0.0.0.0 --port 8100   # needs REVENANT_VAULT_TLS_CERT/KEY
 ```
 

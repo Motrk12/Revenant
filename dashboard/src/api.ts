@@ -16,6 +16,7 @@ export type EndpointStatus =
   | 'quarantined'
   | 'restoring'
   | 'recovered'
+  | 'disconnected'
 
 /** How far a PC's agent is with copying the files that were already there. */
 export interface BackupStatus {
@@ -39,6 +40,10 @@ export interface Endpoint {
   status: EndpointStatus
   agent_version: string
   last_seen: string | null
+  /** When the admin disconnected this PC; null while it is connected. */
+  disconnected_at: string | null
+  /** False while its agent still uses the vault key that all PCs shared in earlier versions. */
+  own_vault_key: boolean
   /** Null until the agent has said something about it; agents before 0.2 never do. */
   backup: BackupStatus | null
 }
@@ -201,6 +206,8 @@ export function endpointLabel(ep: { hostname: string; client_cn: string | null }
   return name && name.toLowerCase() !== ep.hostname.toLowerCase() ? `${name} (${ep.hostname})` : ep.hostname
 }
 
+export const isConnected = (ep: Endpoint): boolean => !ep.disconnected_at
+
 /** Everything an endpoint account may see: its own endpoint and nothing about any other. */
 export interface MyEndpoint {
   endpoint: Endpoint
@@ -228,6 +235,8 @@ export interface EnrollCode {
   code: string
   common_name: string
   label: string
+  /** The PC it connects again; null when it is for a new one. */
+  endpoint_id: number | null
   expires_in_seconds: number
   server_url: string
   command: string
@@ -237,6 +246,7 @@ export interface EnrollCodeRow {
   id: string
   common_name: string
   label: string
+  endpoint_id: number | null
   expires_in_seconds: number
   state: 'active' | 'used' | 'expired'
 }
@@ -259,8 +269,12 @@ export const auth = {
     postJson<AssistantReply>(`/api/v1/my/assistant/incidents/${id}/chat`, { question, history }),
   enrollInfo: () => getJson<EnrollInfo>('/api/v1/enroll/info'),
   enrollCodes: () => getJson<EnrollCodeRow[]>('/api/v1/enroll/codes'),
-  createEnrollCode: (name: string | null, label: string) =>
+  createEnrollCode: (name: string, label: string) =>
     send<EnrollCode>('POST', '/api/v1/enroll/codes', { name: name || null, label }),
+  /** A code for a PC that is known already: whoever uses it becomes that PC. */
+  createReconnectCode: (endpointId: number, label: string) =>
+    send<EnrollCode>('POST', '/api/v1/enroll/codes', { endpoint_id: endpointId, label }),
+  disconnect: (endpointId: number) => send<Endpoint>('POST', `/api/v1/endpoints/${endpointId}/disconnect`),
   revokeEnrollCode: (id: string) => send<void>('DELETE', `/api/v1/enroll/codes/${id}`),
 }
 

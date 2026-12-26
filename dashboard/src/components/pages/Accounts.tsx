@@ -1,11 +1,11 @@
-/** System → Endpoint accounts: sign-ins that show one endpoint its own status page.
+/** System → Endpoints: sign-ins that show one endpoint its own status page.
  *
  * Only the network admin can see this page, and creating or deleting an account works only from
  * the management server itself (the backend refuses it from anywhere else). Passwords are stored as scrypt
  * hashes and are never shown again after creation.
  */
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { auth, endpointLabel, type Endpoint, type EndpointAccount } from '../../api'
+import { auth, endpointLabel, isConnected, type Endpoint, type EndpointAccount } from '../../api'
 import { Empty, Panel, when } from '../Appliance'
 import { PasswordInput } from '../PasswordInput'
 
@@ -31,7 +31,7 @@ export function Accounts({ endpoints, fromHost, tick }: { endpoints: Endpoint[];
   }, [load, tick])
 
   // Listed by the name given at enrollment, so the PC is found under the name the admin chose.
-  const byName = [...endpoints].sort((a, b) => endpointLabel(a).localeCompare(endpointLabel(b)))
+  const byName = endpoints.filter(isConnected).sort((a, b) => endpointLabel(a).localeCompare(endpointLabel(b)))
   const chosen = endpointId || (byName[0] ? String(byName[0].id) : '')
 
   const create = async (e: FormEvent) => {
@@ -88,8 +88,12 @@ export function Accounts({ endpoints, fromHost, tick }: { endpoints: Endpoint[];
         title="New endpoint account"
         note="The account sees only the endpoint chosen here: its status, detections, incidents and restores."
       >
-        {endpoints.length === 0 ? (
-          <Empty>No endpoint has registered yet. Start the agent on a PC first.</Empty>
+        {byName.length === 0 ? (
+          <Empty>
+            {endpoints.length === 0
+              ? 'No endpoint has registered yet. Start the agent on a PC first.'
+              : 'Every endpoint is disconnected. Connect one first.'}
+          </Empty>
         ) : (
           <form className="au-account-form" onSubmit={create}>
             <label>

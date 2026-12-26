@@ -5,7 +5,7 @@
  * than over the admin's live-updates socket.
  */
 import { useEffect, useState } from 'react'
-import { auth, type MyEndpoint, type SessionInfo } from '../api'
+import { auth, isConnected, type MyEndpoint, type SessionInfo } from '../api'
 import { Empty, Led, Panel, endpointLevel, severityLevel, when } from './Appliance'
 import { BackupState } from './BackupState'
 import { IncidentAssistant } from './IncidentAssistant'
@@ -68,6 +68,12 @@ export function EndpointHome({ session, onSignOut }: { session: SessionInfo; onS
           <p className="au-error" role="alert">
             {error}
           </p>
+        )}
+        {ep && !isConnected(ep) && (
+          <div className="fx-banner-warn" role="note">
+            This PC is disconnected from the server: it is not protected, and its files are no longer backed up. What was
+            stored before is kept. The network admin can connect it again with a new code.
+          </div>
         )}
         <div className="au-grid">
           <Panel title="Status">

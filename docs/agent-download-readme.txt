@@ -9,7 +9,7 @@ are granted when the PC connects, in exchange for a one-time code.
 2. Open RevenantAgent.exe and allow it to make changes (it installs a Windows service).
 
 3. The window finds the Revenant server on your network by itself. On the management
-   server, open the console -> System -> Endpoints -> "Enroll a new endpoint" and
+   server, open the console -> System -> Endpoints -> "Enroll an endpoint" and
    type the code it shows. Pick the folder to protect and press
    "Connect and start protection".
 
@@ -29,6 +29,10 @@ UPDATING an agent that is already on this PC: extract the new folder next to the
 open RevenantAgent.exe in the NEW folder and press "Update". It replaces the program
 and keeps the connection, the protected folders and the settings. You can delete the
 new folder afterwards.
+
+CONNECTING THIS PC AGAIN keeps its history and its backups on the server. If Windows
+was installed anew or the old agent folder is gone, ask for a code that is made for this
+PC (console -> System -> Endpoints -> "Connect again").
 
 Without the window: .\Revenant.Agent.exe --enroll <code> --server http://<server-ip>:8000
 then .\Revenant.Agent.exe (see docs/two-machine-setup.md).

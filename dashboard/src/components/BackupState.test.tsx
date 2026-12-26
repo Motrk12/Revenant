@@ -19,9 +19,11 @@ const pc = (over: Partial<Endpoint>): Endpoint => ({
   hostname: 'PC-01',
   client_cn: null,
   os_version: 'Windows 11',
-  status: 'online',
+  status: 'healthy',
   agent_version: '0.2.0.0',
   last_seen: null,
+  disconnected_at: null,
+  own_vault_key: true,
   backup: null,
   ...over,
 })
@@ -56,5 +58,10 @@ describe('backup of a PC', () => {
     expect(shown({ agent_version: '1.0.0' })).toBe('—')
     expect(shown({ agent_version: '' })).toBe('—')
     expect(shown({ backup: copying })).toContain('3,400 of 12,000')
+  })
+
+  it('does not show old progress for a PC that is disconnected', () => {
+    const text = shown({ backup: copying, status: 'disconnected', disconnected_at: '2026-12-26T03:00:00Z' })
+    expect(text).toBe('stoppedwhat is stored is kept')
   })
 })

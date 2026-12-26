@@ -31,7 +31,11 @@ and the React dashboard. The control unit decides and issues signed commands; re
 last known-clean version and hash-verifies it.
 
 ## Data model (PostgreSQL)
-endpoints(id, hostname, os_version, status, backup)              -- backup: progress of the first copy
+endpoints(id, hostname, os_version, status, backup, client_cn, cert_serial, new_cert_serial, disconnected_at,
+          vault_generation, own_vault_key)
+                                                                 -- backup: progress of the first copy;
+                                                                 -- the rest: which certificate and which
+                                                                 -- vault key count (services/identity.py)
 events(id, endpoint_id, type, ts, payload)
 detections(id, event_id, verdict, score, technique)
 incidents(id, severity, state, opened_at)

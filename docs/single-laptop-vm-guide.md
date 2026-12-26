@@ -309,16 +309,20 @@ can be pointed at that CA; `--ssl-no-revoke` because a local CA publishes no rev
 $vault = "https://192.168.188.1:8100"
 $ca = "C:\revenant-agent\agent\certs\ca.crt"
 $token = (Get-Content C:\revenant-agent\agent\appsettings.json -Raw | ConvertFrom-Json).Agent.VaultToken
+$id = (Get-Content C:\revenant-agent\agent\status.json -Raw | ConvertFrom-Json).endpoint_id   # this PC's number on the server
 $bytes = [Text.Encoding]::UTF8.GetBytes("vault write-only test")
 $sha = -join ([Security.Cryptography.SHA256]::Create().ComputeHash($bytes) | ForEach-Object { $_.ToString('x2') })
 [IO.File]::WriteAllBytes("$env:TEMP\vault-test.txt", $bytes)
 $auth = "Authorization: Bearer $token"
 
 # PUSH: allowed. Prints the new version as JSON.
-curl.exe -s --ssl-no-revoke --cacert $ca -H $auth -H "Content-Type: application/octet-stream" --data-binary "@$env:TEMP\vault-test.txt" "$vault/v1/versions/stream?endpoint_id=1&path=C%3A%2FProtectedData%2Fvault-test.txt&sha256=$sha"
+curl.exe -s --ssl-no-revoke --cacert $ca -H $auth -H "Content-Type: application/octet-stream" --data-binary "@$env:TEMP\vault-test.txt" "$vault/v1/versions/stream?endpoint_id=$id&path=C%3A%2FProtectedData%2Fvault-test.txt&sha256=$sha"
+
+# The same for another PC: must print 401. The key is good for this PC's backups only.
+curl.exe -s -o NUL -w "%{http_code}`n" --ssl-no-revoke --cacert $ca -H $auth -H "Content-Type: application/octet-stream" --data-binary "@$env:TEMP\vault-test.txt" "$vault/v1/versions/stream?endpoint_id=$($id + 1)&path=C%3A%2FProtectedData%2Fvault-test.txt&sha256=$sha"
 
 # LIST, READ, DELETE: each must print 403.
-curl.exe -s -o NUL -w "%{http_code}`n" --ssl-no-revoke --cacert $ca -H $auth "$vault/v1/versions?endpoint_id=1&path=C%3A%2FProtectedData%2Fvault-test.txt"
+curl.exe -s -o NUL -w "%{http_code}`n" --ssl-no-revoke --cacert $ca -H $auth "$vault/v1/versions?endpoint_id=$id&path=C%3A%2FProtectedData%2Fvault-test.txt"
 curl.exe -s -o NUL -w "%{http_code}`n" --ssl-no-revoke --cacert $ca -H $auth "$vault/v1/versions/1/content"
 curl.exe -s -o NUL -w "%{http_code}`n" --ssl-no-revoke --cacert $ca -H $auth -X DELETE "$vault/v1/versions/1"
 
@@ -326,8 +330,8 @@ curl.exe -s -o NUL -w "%{http_code}`n" --ssl-no-revoke --cacert $ca -H $auth -X 
 curl.exe -s -m 5 http://192.168.188.1:8100/health; "exit code $LASTEXITCODE"
 ```
 
-Three **403**s and a failed plain-HTTP request are the pass. Ransomware running on the PC holds
-exactly this token, and it can add versions but can never see, read or destroy the backups; nobody
+One **401**, three **403**s and a failed plain-HTTP request are the pass. Ransomware running on the PC
+holds exactly this key, and it can add versions but can never see, read or destroy the backups; nobody
 watching the host-only network sees the file contents or the token.
 
 ### B9 · Stop
@@ -386,10 +390,11 @@ applies to both at once and survives a restart.
 ### 5.3 Everything else
 
 These are already documented in `docs/two-machine-setup.md` §6 and `docs/evaluation.md`:
-- The vault speaks TLS but not mutual TLS: a push is authorised by the write-only token, not by the
-  agent's certificate.
+- The vault speaks TLS but not mutual TLS: a push is authorised by the PC's own write-only key, not by
+  the agent's certificate.
 - The console's API uses sign-in sessions over plain HTTP, not mutual TLS.
-- There is no certificate revocation.
+- A disconnected PC is refused by the server's database, not by a revocation list: the TLS handshake
+  still succeeds, and every request after it is answered with 403.
 - Timings measured on one laptop are a lower bound, not real-network numbers.
 - One endpoint only.
 
