@@ -197,7 +197,7 @@ export function vaultProblem(v: VaultStatus | null): { level: 'warn' | 'bad'; te
   if (free === undefined) return null
   const reserve = v.min_free_bytes ?? 0
   if (free < reserve) {
-    return { level: 'bad', text: `The vault's disk is full (${bytes(free)} free): new backups are refused. Free up space on the management server.` }
+    return { level: 'bad', text: `The vault's disk is full (${bytes(free)} free): new backups are refused. Free up space on the management server, or move the data to a larger disk (Revenant.exe --move-data).` }
   }
   if (free < reserve + WARN_BYTES) {
     return { level: 'warn', text: `The vault's disk is nearly full: ${bytes(free)} free, and new backups stop at ${bytes(reserve)}.` }

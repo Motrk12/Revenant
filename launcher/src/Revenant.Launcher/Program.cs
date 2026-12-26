@@ -12,7 +12,7 @@ namespace Revenant.Launcher;
 /// Revenant.exe: run the management server side on this machine and open the console.
 ///
 /// It starts the vault and the backend natively from the project's own Python environment (no
-/// Docker needed), keeps the database (SQLite) and the vault's versions under %LOCALAPPDATA%\Revenant,
+/// Docker needed), keeps the database (SQLite) and the vault's versions in one folder (DataFolder),
 /// waits until both answer their health checks, and opens http://localhost:8000. By default the
 /// console is open to the network and the agent API listens on 8443; --local-only binds everything to
 /// 127.0.0.1. The development identity header is always OFF.
@@ -103,6 +103,10 @@ public static class Program
 
         // ---- 2. already running? then just open it
         var url = $"http://localhost:{o.BackendPort}/";
+        if (o.MoveDataTo is not null && !(PortFree(o.BackendPort) && PortFree(o.VaultPort)))
+        {
+            throw new LaunchException("Revenant is running. Close its window first, then move the data.");
+        }
         if (await IsHealthyAsync($"http://127.0.0.1:{o.BackendPort}/health", "backend"))
         {
             // A copy started without --with-agent-api has no 8443 listener, so the agent could
@@ -126,7 +130,16 @@ public static class Program
         }
 
         // ---- 3. data folder, database schema
-        var data = o.DataDir ?? Paths.DefaultDataDir();
+        var data = DataFolder.Choose(o.DataDir, env);
+        if (o.MoveDataTo is { } target)
+        {
+            return MoveData(repo, data, target, o.KeepOld);
+        }
+        Directory.CreateDirectory(data);
+        if (!Directory.EnumerateFileSystemEntries(data).Any())
+        {
+            Protect(data); // a new one
+        }
         var vaultDir = Path.Combine(data, "vault");
         var logs = Path.Combine(data, "logs");
         Directory.CreateDirectory(vaultDir);
@@ -188,6 +201,8 @@ public static class Program
             ["REVENANT_VAULT_URL"] = $"{vaultScheme}://127.0.0.1:{o.VaultPort}",
             ["REVENANT_CA_CERT_PATH"] = caCert,
             ["REVENANT_VAULT_BACKEND_TOKEN"] = backendToken,
+            // An agent on this computer leaves this folder out, or it would back up the backups.
+            ["REVENANT_DATA_DIR"] = data,
             // Never on: the header lets a caller claim any endpoint identity.
             ["REVENANT_DEV_TRUST_CN_HEADER"] = "false",
             ["REVENANT_OPERATOR_TOKEN"] = operatorToken,
@@ -288,6 +303,30 @@ public static class Program
         Console.WriteLine("stopping…");
         StopAll();
         return 0;
+    }
+
+    private static int MoveData(string repo, string from, string to, bool keepOld)
+    {
+        Step($"data      {from}");
+        var (files, bytes, left) = DataFolder.Move(from, to, keepOld, dir => EnvFile.Save(repo, DataFolder.Setting, dir), Step);
+        Ok($"Moved {files:N0} files ({DataFolder.Size(bytes)}). Revenant uses the new folder from the next start on.");
+        if (left is not null)
+        {
+            Warn(keepOld ? $"the old folder is still there: {left}" : $"the old folder could not be deleted completely; delete it yourself: {left}");
+        }
+        return Pause(0);
+    }
+
+    private static void Protect(string folder)
+    {
+        try
+        {
+            DataFolder.Protect(folder);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or InvalidOperationException)
+        {
+            Warn($"other users of this computer may be able to open {folder}: {ex.Message}");
+        }
     }
 
     private static async Task EnsureConsoleBuiltAsync(string repo)

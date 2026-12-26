@@ -255,7 +255,8 @@ make run-agent-api   # the mutual-TLS listener the agent connects to
 ```
 
 **Without Docker, on Windows:** build and run `Revenant.exe` from [`launcher/`](launcher/). It runs
-the management server natively with SQLite and keeps its data under `%LOCALAPPDATA%\Revenant`.
+the management server natively with SQLite and keeps its data under `%LOCALAPPDATA%\Revenant`, or in the
+folder you move it to with `Revenant.exe --move-data D:\Revenant`.
 
 **Train / evaluate the models** (the trained models are already committed; this is only to rebuild them):
 ```bash

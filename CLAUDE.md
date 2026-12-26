@@ -92,7 +92,8 @@ No secrets in the repo. Never weaken a constraint above to make something pass â
 - The agent builds in the .NET 8 SDK container when no local SDK is installed:
   `docker run --rm -v "<repo>:/src" -w /src/agent mcr.microsoft.com/dotnet/sdk:8.0 dotnet test -p:EnableWindowsTargeting=true`.
 - `launcher/` builds `Revenant.exe`, which runs the management server side natively from the `.venv` with
-  SQLite and the vault under `%LOCALAPPDATA%\Revenant` (Docker compose uses PostgreSQL instead).
+  SQLite and the vault in one data folder: `DATA_DIR` in `infra/.env`, else `%LOCALAPPDATA%\Revenant`
+  (Docker compose uses PostgreSQL instead).
 - Ports: console/backend 8000, agent API 8443 (mutual TLS), vault 8100, discovery UDP 8444,
   postgres 5432 (compose only), dashboard dev server 5173. The vault serves TLS whenever another
   machine can reach it (`python -m revenant_vault.serve` refuses a network address without a

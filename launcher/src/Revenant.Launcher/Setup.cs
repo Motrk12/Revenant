@@ -11,6 +11,8 @@ public sealed record Options
 {
     public string? Repo { get; init; }
     public string? DataDir { get; init; }
+    public string? MoveDataTo { get; init; }
+    public bool KeepOld { get; init; }
     public int BackendPort { get; init; } = 8000;
     public int VaultPort { get; init; } = 8100;
     public bool OpenBrowser { get; init; } = true;
@@ -36,6 +38,8 @@ public sealed record Options
             {
                 "--repo" => o with { Repo = Next() },
                 "--data" => o with { DataDir = Next() },
+                "--move-data" => o with { MoveDataTo = Next() },
+                "--keep-old" => o with { KeepOld = true },
                 "--port" => o with { BackendPort = int.Parse(Next()) },
                 "--no-browser" => o with { OpenBrowser = false },
                 "--with-agent-api" => o with { WithAgentApi = true },
@@ -82,8 +86,12 @@ public sealed record Options
                                            lower means fewer missed attacks and more false responses.
                                            RESPOND_THRESHOLD=0.75 in infra\.env sets it for every start
           Revenant.exe --repo <path>       use this project folder
-          Revenant.exe --data <path>       keep the database and vault here
-                                           (default %LOCALAPPDATA%\Revenant)
+          Revenant.exe --move-data <path>  move the database, the vault and the logs to this new
+                                           folder, for example on a larger disk, and use it from
+                                           then on (DATA_DIR in infra\.env). Every file is compared
+                                           before the old folder is deleted; --keep-old keeps it
+          Revenant.exe --data <path>       use this data folder, for this start only
+                                           (default: DATA_DIR, else %LOCALAPPDATA%\Revenant)
 
         Close the window or press Ctrl+C to stop everything.
         """;
@@ -184,6 +192,23 @@ public static class EnvFile
         File.WriteAllText(envPath, WithSecret(File.ReadAllText(envPath), key, secret), new UTF8Encoding(false));
         values[key] = secret;
         return secret;
+    }
+
+    /// <summary>Remember a setting in infra\.env. The file also holds every secret, so the new one is
+    /// complete before it takes the place of the old one.</summary>
+    public static void Save(string repo, string key, string value)
+    {
+        var envPath = Path.Combine(repo, "infra", ".env");
+        var temp = envPath + ".new";
+        File.WriteAllText(temp, With(File.ReadAllText(envPath), key, value), new UTF8Encoding(false));
+        File.Move(temp, envPath, overwrite: true);
+    }
+
+    /// <summary>Set the <c>KEY=</c> line to <paramref name="value"/>, or append it.</summary>
+    public static string With(string text, string key, string value)
+    {
+        var line = new Regex($"(?m)^{Regex.Escape(key)}=[^\\r\\n]*");
+        return line.IsMatch(text) ? line.Replace(text, _ => $"{key}={value}", 1) : WithSecret(text, key, value);
     }
 
     /// <summary>Set an empty <c>KEY=</c> line to <paramref name="secret"/>, or append the line.</summary>
