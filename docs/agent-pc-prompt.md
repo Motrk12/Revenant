@@ -33,7 +33,8 @@ that.
 - agent\certs\agent.pfx     — this agent's client certificate and private key (PKCS#12).
 - agent\certs\ca.crt        — my local CA, so the agent can verify it is talking to MY backend.
 - agent\certs\command-signing.pub — the Ed25519 PUBLIC key, to verify signed commands.
-- agent\appsettings.json    — already pointed at the management server, with the vault's write-only token.
+- agent\appsettings.json    — already pointed at the management server, with a write-only key for the
+  vault. The agent replaces that key with one of its own after its first report.
 - two-machine-setup.md      — the full runbook, including every failure mode and what it means.
 
 There is no CA private key, no command-signing private key and no vault backend token here, and

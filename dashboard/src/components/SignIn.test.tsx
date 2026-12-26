@@ -30,6 +30,8 @@ const pc: Endpoint = {
   status: 'suspicious',
   agent_version: '0.1.0.0',
   last_seen: new Date().toISOString(),
+  disconnected_at: null,
+  own_vault_key: true,
   backup: null,
 }
 
@@ -123,6 +125,23 @@ describe('which screen a browser gets', () => {
 })
 
 describe('endpoint page', () => {
+  it('says what it means when the PC is disconnected', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        reply(200, {
+          endpoint: { ...pc, status: 'disconnected', disconnected_at: new Date().toISOString() },
+          detections: [],
+          incidents: [],
+          recovery: { files_total: 0, restored: 0, hash_mismatch: 0, no_clean_version: 0, failed: 0, changed_since: 0, pending: 0 },
+        }),
+      ),
+    )
+    render(<EndpointHome session={session({ role: 'endpoint', username: 'pc01' })} onSignOut={vi.fn()} />)
+    expect((await screen.findByRole('note')).textContent).toMatch(/not protected, and its files are no longer backed up/)
+    expect(screen.getByText('stopped')).toBeTruthy() // the backup
+  })
+
   it('says when nothing has happened instead of showing empty tables', async () => {
     vi.stubGlobal(
       'fetch',
@@ -208,6 +227,16 @@ describe('endpoint accounts', () => {
     expect(options[0].value).toBe('6')
   })
 
+  it('offers no disconnected PC for a new account', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply(200, [])))
+    const gone: Endpoint = { ...pc, id: 7, client_cn: 'old', status: 'disconnected', disconnected_at: new Date().toISOString() }
+    const { rerender } = render(<Accounts endpoints={[gone, pc]} fromHost tick={0} />)
+    expect(Array.from((screen.getByLabelText('Endpoint') as HTMLSelectElement).options).map((o) => o.value)).toEqual(['1'])
+    rerender(<Accounts endpoints={[gone]} fromHost tick={0} />)
+    expect(screen.getByText('Every endpoint is disconnected. Connect one first.')).toBeTruthy()
+    await screen.findByText('No endpoint account yet.')
+  })
+
   it('is read-only away from the management server', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply(200, [])))
     render(<Accounts endpoints={[pc]} fromHost={false} tick={0} />)
@@ -237,7 +266,7 @@ describe('enrollment', () => {
 
   it('creates an enrollment code and shows it once, with the agent window steps', async () => {
     const code = {
-      id: 'c1', code: 'aa-bb-cc', common_name: 'agent-pc02', label: 'lab PC',
+      id: 'c1', code: 'aa-bb-cc', common_name: 'agent-pc02', label: 'lab PC', endpoint_id: null,
       expires_in_seconds: 1800, server_url: 'http://192.168.1.128:8000',
       command: '.\\Revenant.Agent.exe --enroll aa-bb-cc --server http://192.168.1.128:8000',
     }
@@ -249,7 +278,7 @@ describe('enrollment', () => {
     })
     vi.stubGlobal('fetch', fetchMock)
     const { Enrollment } = await import('./pages/Enrollment')
-    render(<Enrollment fromHost tick={0} />)
+    render(<Enrollment endpoints={[]} fromHost tick={0} onChanged={vi.fn()} />)
 
     fireEvent.click(screen.getByRole('button', { name: 'Create enrollment code' }))
     expect(await screen.findByText(code.code)).toBeTruthy()
@@ -258,13 +287,15 @@ describe('enrollment', () => {
     expect(screen.getByText(code.command)).toBeTruthy() // still there, folded, for a terminal
     const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!
     expect(post[0]).toBe('/api/v1/enroll/codes')
+    expect(screen.queryByLabelText('This code is for')).toBeNull() // no other PC to choose
   })
 
   it('cannot create codes away from the management server', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply(200, [])))
     const { Enrollment } = await import('./pages/Enrollment')
-    render(<Enrollment fromHost={false} tick={0} />)
+    render(<Enrollment endpoints={[pc]} fromHost={false} tick={0} onChanged={vi.fn()} />)
     expect(screen.getByRole('note').textContent).toMatch(/only on the management server itself/)
     expect(screen.queryByRole('button', { name: 'Create enrollment code' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Disconnect|again/ })).toBeNull()
   })
 })

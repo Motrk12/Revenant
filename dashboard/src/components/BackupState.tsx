@@ -1,5 +1,5 @@
 /** How far the copy of the files a PC already had has come, as its agent reports it. */
-import type { BackupStatus, Endpoint } from '../api'
+import { isConnected, type BackupStatus, type Endpoint } from '../api'
 import { Led, type Level } from './Appliance'
 
 const n = (count: number) => count.toLocaleString('en-US')
@@ -36,6 +36,14 @@ export function describeBackup(b: BackupStatus): { level: Level; text: string; n
 }
 
 export function BackupState({ endpoint }: { endpoint: Endpoint }) {
+  if (!isConnected(endpoint)) {
+    return (
+      <>
+        <Led level="idle">stopped</Led>
+        <div className="fx-widget-sub">what is stored is kept</div>
+      </>
+    )
+  }
   if (!endpoint.backup) {
     return endpoint.agent_version && !copiesExisting(endpoint.agent_version) ? (
       <>

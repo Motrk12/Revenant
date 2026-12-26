@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
-import { api, type AppConfig, type SessionInfo, type VaultStatus } from './api'
+import { api, type AppConfig, type Endpoint, type SessionInfo, type VaultStatus } from './api'
 
 const session: SessionInfo = {
   role: 'admin', username: null, endpoint_id: null, hostname: null, auth_required: true, from_host: true,
@@ -42,6 +42,25 @@ afterEach(() => {
 })
 
 const seconds = (n: number) => act(() => vi.advanceTimersByTimeAsync(n * 1000))
+
+describe('the PC named in the sidebar', () => {
+  const pc: Endpoint = {
+    id: 1, hostname: 'OLD-PC', client_cn: 'old', os_version: '', status: 'disconnected', agent_version: '0.1.0.0',
+    last_seen: null, disconnected_at: '2026-12-26T03:00:00Z', own_vault_key: false, backup: null,
+  }
+
+  it('is never one that is disconnected', async () => {
+    vi.mocked(api.endpoints).mockResolvedValue([pc])
+    const { rerender } = render(<App session={session} onSignOut={() => {}} />)
+    await seconds(1)
+    expect(screen.getByText('no endpoint connected')).toBeTruthy()
+
+    vi.mocked(api.endpoints).mockResolvedValue([pc, { ...pc, id: 2, hostname: 'PC-02', status: 'healthy', disconnected_at: null }])
+    await seconds(5)
+    rerender(<App session={session} onSignOut={() => {}} />)
+    expect(screen.getByText('protecting PC-02')).toBeTruthy()
+  })
+})
 
 describe('the console looks for news by itself', () => {
   it('warns about a stopped vault and takes the warning back, without anybody refreshing', async () => {

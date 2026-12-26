@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   api,
   connectUpdates,
+  isConnected,
   type ActionLogEntry,
   type Alert,
   type AppConfig,
@@ -57,6 +58,12 @@ function readCollapsed(): boolean {
   } catch {
     return false
   }
+}
+
+function protecting(endpoints: Endpoint[]): string {
+  const first = endpoints.find(isConnected)
+  if (first) return `protecting ${first.hostname}`
+  return endpoints.length ? 'no endpoint connected' : 'no endpoint'
 }
 
 export default function App({ session, onSignOut }: { session: SessionInfo; onSignOut: () => void }) {
@@ -188,7 +195,7 @@ export default function App({ session, onSignOut }: { session: SessionInfo; onSi
         page={page}
         onNavigate={navigate}
         collapsed={collapsed}
-        host={endpoints[0] ? `protecting ${endpoints[0].hostname}` : 'no endpoint'}
+        host={protecting(endpoints)}
         version={config?.system.version ?? '—'}
       />
       <div className="fx-main">
@@ -290,8 +297,8 @@ export default function App({ session, onSignOut }: { session: SessionInfo; onSi
           )}
           {page === 'sys-accounts' && (
             <>
-              <PageTitle title="Endpoints" sub="enroll a protected PC, and manage its sign-in" />
-              <Enrollment fromHost={session.from_host} tick={tick} />
+              <PageTitle title="Endpoints" sub="connect and disconnect PCs, and manage their sign-ins" />
+              <Enrollment endpoints={endpoints} fromHost={session.from_host} tick={tick} onChanged={refresh} />
               <Accounts endpoints={endpoints} fromHost={session.from_host} tick={tick} />
             </>
           )}

@@ -96,7 +96,7 @@ export function endpointLevel(status: string): Level {
   if (status === 'healthy' || status === 'recovered') return 'ok'
   if (status === 'suspicious' || status === 'restoring') return 'warn'
   if (status === 'infected' || status === 'quarantined') return 'bad'
-  return 'idle'
+  return 'idle' // also "disconnected": nothing is watched there, because the admin wanted that
 }
 
 export function severityLevel(severity: string): Level {

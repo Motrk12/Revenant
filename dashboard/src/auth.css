@@ -162,6 +162,12 @@
 }
 
 /* ----------------------------------------------------------------- enrollment */
+.au-form-note { grid-column: 1 / -1; }
+.au-pc-hint { margin: 0 0 10px; }
+.au-scroll { overflow-x: auto; }
+.au-scroll td:nth-child(-n + 2) { white-space: nowrap; }
+.au-row-actions { display: flex; justify-content: flex-end; gap: 6px; }
+.au-row-actions .ap-btn { white-space: nowrap; }
 .au-enroll {
   margin-top: 16px;
   padding-top: 14px;

@@ -1,7 +1,7 @@
 # Project Revenant
 
 **An AI intrusion-detection and self-healing file-recovery system.**
-Software Engineering course project — Misr International University.
+
 
 Revenant protects a single Windows PC. A native Windows agent watches files, processes and network
 flows and streams them over mutual TLS to a management server. The management server runs machine-learning models
@@ -76,8 +76,9 @@ These are settled and must not be changed (they are what make the design defensi
 
 **Trust boundaries.** All agent↔backend traffic is mutual TLS (the agent presents a CA-signed client
 certificate). Commands are Ed25519-signed by the management server and verified by the agent. The agent's vault
-credential is **write-only** — it can push a new version but can never list, read, overwrite or
-delete, so ransomware on the PC cannot reach the backups.
+key is **write-only** — it can push a new version but can never list, read, overwrite or
+delete, so ransomware on the PC cannot reach the backups. Every PC has its own key, good for its own
+backups only, and disconnecting a PC in the console ends both its certificate and its key.
 
 ---
 
@@ -87,10 +88,10 @@ Each component is a self-contained package with its own README.
 
 | Path | Component | Key features |
 | --- | --- | --- |
-| [`agent/`](agent/) | Windows endpoint agent (C# / .NET 8) | File/process monitoring, live capture of the PC's own network flows (83 CICFlowMeter features), a first copy of every protected file and every later version pushed to the vault (write-only), event streaming over mTLS with an offline spool, signed-command execution with a freshness/replay guard, server discovery on UDP 8444, enrollment by one-time code, Windows service + `RevenantAgent.exe` GUI |
+| [`agent/`](agent/) | Windows endpoint agent (C# / .NET 8) | File/process monitoring, live capture of the PC's own network flows (83 CICFlowMeter features), a first copy of every protected file and every later version pushed to the vault (write-only), event streaming over mTLS with an offline spool, signed-command execution with a freshness/replay guard, server discovery on UDP 8444, enrollment by one-time code (a PC that is connected again keeps its history and backups), Windows service + `RevenantAgent.exe` GUI |
 | [`backend/`](backend/) | FastAPI service (Python 3.11) | Agent + dashboard APIs, rules ahead of the models (files turning to encrypted content; DoS vs port scan from flow bursts), ONNX inference host, live static scanning of backed-up executables, control unit, recovery orchestrator, PostgreSQL via SQLAlchemy/Alembic (SQLite for the native launcher) |
 | [`ml/`](ml/) | Model training & evaluation (Python) | Dataset loaders, time-based splits, LightGBM + PyTorch models, ONNX export, evaluation metrics, inference wrapper |
-| [`vault/`](vault/) | Backup store (Python) | Append-only versioned store, two-role access (agent write-only / backend restore), SHA-256 integrity |
+| [`vault/`](vault/) | Backup store (Python) | Append-only versioned store, two-role access (agent write-only / backend restore), a key per PC, SHA-256 integrity |
 | [`dashboard/`](dashboard/) | Operator console (React + TS + Vite) | Appliance-style console laid out like firewall firmware: Status, Protection, Firewall, Incidents, Logs, Tools. Three-mode response switch with staged **Apply/Revert**, approvals, blocked-source rules, the hash-chained audit trail, diagnostics, live WebSocket |
 | [`sim/`](sim/) | Safe test harness | Benign encryptor, mass-delete & benign-binary simulators, flow replayer, end-to-end scenario — all sandbox-guarded |
 | [`infra/`](infra/) | Deployment & PKI | docker-compose (backend + postgres + vault), mTLS cert generation, dev/test container |

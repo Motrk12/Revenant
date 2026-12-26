@@ -108,7 +108,7 @@ export const NAV: NavGroup[] = [
     items: [
       { id: 'sys-status', label: 'Status' },
       { id: 'sys-diagnostics', label: 'Diagnostics' },
-      { id: 'sys-accounts', label: 'Endpoint accounts' },
+      { id: 'sys-accounts', label: 'Endpoints' },
     ],
   },
 ]
@@ -389,7 +389,7 @@ function AdminMenu({
           Sign out
         </button>
       )}
-      <p className="fx-pop-note">Endpoint accounts: System → Endpoint accounts, on the management server itself.</p>
+      <p className="fx-pop-note">Endpoint accounts: System → Endpoints, on the management server itself.</p>
     </div>
   )
 }

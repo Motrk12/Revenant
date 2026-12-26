@@ -33,6 +33,8 @@ const endpoint: Endpoint = {
   status: 'infected',
   agent_version: '0.1.0',
   last_seen: new Date().toISOString(),
+  disconnected_at: null,
+  own_vault_key: true,
   backup: null,
 }
 

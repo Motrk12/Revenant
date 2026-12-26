@@ -9,9 +9,11 @@ under `/api/v1` unless noted.
 - **Agent (mTLS).** The backend serves the agent API with an SSL context that requires a client
   certificate signed by the local CA (`ssl.CERT_REQUIRED`). The certificate's common name (CN)
   identifies the endpoint; a connection with no valid client certificate cannot be established, and a
-  request whose CN cannot be resolved is rejected with `403`. In local development, when
-  `REVENANT_DEV_TRUST_CN_HEADER=true`, the CN may be supplied in an `X-Client-Cert-CN` header instead
-  (never enable this in deployment).
+  request whose CN cannot be resolved is rejected with `403`. A valid certificate is also answered
+  `403` when the admin has disconnected that PC, or when the PC was connected again since and this is
+  the certificate it had before; `detail` says which, and the agent shows it. In local development,
+  when `REVENANT_DEV_TRUST_CN_HEADER=true`, the CN and the serial number may be supplied in
+  `X-Client-Cert-CN` and `X-Client-Cert-Serial` headers instead (never enable this in deployment).
 - **Dashboard (operator).** When `REVENANT_OPERATOR_TOKEN` is set, dashboard routes require that token
   in an `X-Operator-Token` header; otherwise they are open (local development only).
 
@@ -52,13 +54,14 @@ under `/api/v1` unless noted.
   ],
   "backup": {"state": "copying", "files_total": 12000, "files_stored": 3400, "bytes_total": 9000000000,
              "bytes_stored": 2000000000, "unreadable": 0, "cloud_only": 0, "problem": null},
+  "vault_key": "9f2c4e1ab07d3365",
   "captured_at": "2026-01-01T00:00:00Z",
   "age_seconds": 0.4
 }
 ```
 
 Response: `{endpoint_id, accepted_events, detections: [{id, model_kind, verdict, score, technique}],
-backup_set, server_data}`.
+backup_set, server_data, vault_token}`.
 A non-benign detection at or above the alert threshold also raises an alert.
 
 **First backup.** `found` (at most 5,000 per batch) lists files the agent copied because they were
@@ -70,6 +73,11 @@ them are scanned like any other. `backup` says how far the PC is: `state` is `ch
 vault; when it changes, the agent copies everything again. `server_data` is this server's own data
 folder and only sent to an agent on the same computer, which leaves that folder out
 ([`services/first_backup.py`](../backend/src/revenant_backend/services/first_backup.py)).
+
+**Vault key.** `vault_key` says which key the agent has for the vault: the first 16 hex digits of the
+key's SHA-256, never the key itself. When that is not the key this PC should have (an agent from before
+0.3 was given the one all PCs shared), the answer carries the right one as `vault_token`, and the agent
+uses it from then on ([`services/identity.py`](../backend/src/revenant_backend/services/identity.py)).
 
 **Static scanning.** A `file_version` event whose path is an executable (`.exe`, `.dll`, `.sys`,
 `.scr`, `.cpl`, `.ocx`, `.drv`, `.efi`, `.com`) of at most 50 MB is also judged by the `static`
@@ -173,26 +181,34 @@ always configures one.
 | DELETE | `/api/v1/accounts/{id}` | Admin, from the management server itself only. Also ends that account's sessions. |
 | WS | `/ws/updates` | Live updates: admin only; anyone else's handshake is refused. |
 
-## Endpoint enrollment
+## Connecting and disconnecting PCs
 
-How a new PC gets its certificate without a USB stick. The agent generates its own key pair, so the
+How a PC gets its certificate without a USB stick. The agent generates its own key pair, so the
 private key never leaves it; the management server signs the request in exchange for a one-time code. See
 `docs/two-machine-setup.md`.
+
+**The same PC again.** Everything a PC has (incidents, history, backups) belongs to its entry in
+`/endpoints`, so connecting it again must lead back to that entry. The server takes it for the same PC in
+two cases: the code was made for that entry (`endpoint_id`), or the request carries `previous`, the
+certificate the PC had and a signature made with its key. A computer name proves nothing. The old
+certificate keeps working until the new one is first used, so an answer that got lost or an
+installation that failed leaves the PC protected as it was.
 
 | Method | Path | Description |
 | --- | --- | --- |
 | GET | `/api/v1/enroll/info` | Public: whether the agent program can be downloaded here, for the sign-in page. |
 | GET | `/download/revenant-agent.zip` | Public: the agent program (no secrets), when one has been built (`tasks.ps1 agent-download`). |
-| POST | `/api/v1/enroll/codes` | Admin, **from the management server itself only**: create a one-time code. `{"name"?, "label"?}`; `name` becomes the certificate common name (auto if omitted). Returns the code and the command to run, shown once. |
+| POST | `/api/v1/enroll/codes` | Admin, **from the management server itself only**: create a one-time code. `{"name"?, "label"?, "endpoint_id"?}`; `name` becomes the certificate common name (auto if omitted), `409` when a PC has it already. With `endpoint_id` the code connects that known PC again and `name` is ignored. Returns the code and the command to run, shown once. |
 | GET | `/api/v1/enroll/codes` | Admin: the pending codes (state and time left, never a used code's value). |
 | DELETE | `/api/v1/enroll/codes/{id}` | Admin, from the management server itself only: revoke a code. |
-| POST | `/api/v1/enroll` | Public but code-gated: `{"code", "csr"}` (a PEM certificate request). Signs the CSR with the CA and returns the certificate, the CA certificate, the command-signing public key, the write-only vault token, and the `backend_url`/`vault_url` to dial (derived from the address the agent reached the management server on). One-time; a wrong, used or expired code is `401`. Case, spaces and dashes in the typed code are ignored. |
+| POST | `/api/v1/endpoints/{id}/disconnect` | Admin, from the management server itself only: refuse this PC from now on, its reports as well as new versions of its files. Its entry, history and backups stay, with status `disconnected`; a new code connects it again. |
+| POST | `/api/v1/enroll` | Public but code-gated: `{"code", "csr", "previous"?}`. `csr` is a PEM certificate request; `previous` is `{"certificate", "signature"}`, where the signature (ECDSA with SHA-256, base64) covers the line `revenant: this request comes from the same PC` followed by the CSR. A `previous` that proves nothing is ignored. Signs the CSR with the CA and returns the certificate, the CA certificate, the command-signing public key, this PC's own write-only vault key, `reconnected` (true when the server knew this PC), and the `backend_url`/`vault_url` to dial (derived from the address the agent reached the management server on). One-time; a wrong, used or expired code is `401`. Case, spaces and dashes in the typed code are ignored. |
 
 ## Dashboard-facing (network admin)
 
 | Method | Path | Description |
 | --- | --- | --- |
-| GET | `/api/v1/endpoints` | All protected endpoints and their status. |
+| GET | `/api/v1/endpoints` | All protected endpoints and their status (`disconnected` while the admin has them disconnected, with `disconnected_at`). `own_vault_key` is false for a PC that still uses the shared vault key. |
 | GET | `/api/v1/alerts` | Recent alerts with detection verdict, score and ATT&CK technique. |
 | GET | `/api/v1/incidents` | Incidents, newest first. |
 | GET | `/api/v1/incidents/{id}` | One incident with its action timeline and recovery jobs. |

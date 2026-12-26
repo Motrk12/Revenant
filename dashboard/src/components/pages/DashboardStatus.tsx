@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { Area, AreaChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import {
   api,
+  isConnected,
   type AppConfig,
   type Endpoint,
   type Incident,
@@ -94,6 +95,7 @@ export function DashboardStatus({
     value: incidents.filter((i) => i.severity === s).length,
     color: SEVERITY_COLORS[s],
   }))
+  const gone = endpoints.filter((e) => !isConnected(e)).length
   const open = incidents.filter((i) => !i.resolved_at && i.state !== 'resolved').length
   const rec = metrics?.recovery
   const topThreats = (threats?.threats ?? []).slice(0, 6)
@@ -131,7 +133,9 @@ export function DashboardStatus({
             </tr>
             <tr>
               <th>Endpoints</th>
-              <td>{endpoints.length} registered</td>
+              <td>
+                {endpoints.length} registered{gone > 0 && `, ${gone} disconnected`}
+              </td>
             </tr>
             <tr>
               <th>Evidence rows</th>
@@ -383,7 +387,8 @@ export function DashboardStatus({
 /** PC — management server — vault, with each trust link drawn in the state the backend reports for it. */
 function Topology({ config, endpoints }: { config: AppConfig | null; endpoints: Endpoint[] }) {
   const sys = config?.system
-  const pc = endpoints[0]
+  const connected = endpoints.filter(isConnected)
+  const pc = connected[0]
   const tone = (ok: boolean | undefined) => (ok === undefined ? 'idle' : ok ? 'ok' : 'warn')
   const mtls = tone(sys?.mtls_enforced)
   const signing = tone(sys?.signing_key_loaded)
@@ -406,9 +411,9 @@ function Topology({ config, endpoints }: { config: AppConfig | null; endpoints: 
       <path d="M95 128 C95 190, 440 190, 440 132" className={`fx-topo-link dashed fx-topo-${vault}`} markerEnd="url(#fx-arrow)" />
       <text x="268" y="196" className="fx-topo-linklabel" textAnchor="middle">file versions · write-only (PC cannot list, read or delete)</text>
 
-      <Node x={20} title="PROTECTED PC" lines={[pc ? pc.hostname : 'no endpoint yet', pc ? `agent ${pc.agent_version || '—'}` : '']} level={pcLevel} state={pc ? pc.status : 'none'} />
-      {endpoints.length > 1 && (
-        <text x="95" y="20" className="fx-topo-linklabel" textAnchor="middle">+{endpoints.length - 1} more</text>
+      <Node x={20} title="PROTECTED PC" lines={[pc ? pc.hostname : endpoints.length ? 'none connected' : 'no endpoint yet', pc ? `agent ${pc.agent_version || '—'}` : '']} level={pcLevel} state={pc ? pc.status : 'none'} />
+      {connected.length > 1 && (
+        <text x="95" y="20" className="fx-topo-linklabel" textAnchor="middle">+{connected.length - 1} more</text>
       )}
       <Node
         x={210}
