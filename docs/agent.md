@@ -71,7 +71,8 @@ while the agent was not running. They are reported in `found`, not as events, be
 happened to them: the encryption rule does not count them.
 
 Not copied: temporary Office files (`~$…`), files that are both hidden and system, the recycle bin,
-Revenant's own folders, and what lies behind links and junctions. Files that exist only in the cloud
+the agent's own folder, the data folder of a server on the same PC (the server names it in its answers;
+kept as `ServerDataFolder`), and what lies behind links and junctions. Files that exist only in the cloud
 (OneDrive placeholders) are counted and shown, but not downloaded. A file changed in the last minute is
 left to the watcher and looked at again a minute later.
 

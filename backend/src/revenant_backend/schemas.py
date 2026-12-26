@@ -113,6 +113,8 @@ class EventBatchResult(BaseModel):
     # Names the database and the vault the PC's backups are in. When it changes, they are not in
     # there any more and the agent copies everything again.
     backup_set: str | None = None
+    # This server's own folder, for an agent on the same computer: not to be watched or copied.
+    server_data: str | None = None
 
 
 class CommandAckIn(BaseModel):

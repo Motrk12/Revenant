@@ -16,6 +16,10 @@ class Settings(BaseSettings):
     # Database. Empty in unit tests, which build their own SQLite engine.
     database_url: str = ""
 
+    # The folder with the database, the vault and the logs, when all of them are on this computer.
+    # Told to an agent on the same computer only, so that it does not back up the backups.
+    data_dir: Path | None = None
+
     # Vault connection (backend restore role). Empty disables auto-recovery.
     vault_url: str = ""
     vault_backend_token: str = ""

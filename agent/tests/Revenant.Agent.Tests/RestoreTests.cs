@@ -184,7 +184,7 @@ public class BackupMessagesTests
     [InlineData("""{"endpoint_id": 1}""", null)] // a server from before the first backup
     [InlineData("not json", null)]
     public void TheServerSaysWhichBackupsItHas(string reply, string? set) =>
-        Assert.Equal(set, BackendClient.ParseBackupSet(reply));
+        Assert.Equal(set, BackendClient.ParseText(reply, "backup_set"));
 
     [Fact]
     public void OrdersInProgressAreNamedWhenAskingForNewOnes()

@@ -51,6 +51,8 @@ public static class AgentSettingsFile
         agent["VaultUrl"] = vaultUrl;
     });
 
+    public static void SetServerDataFolder(string path, string folder) => Edit(path, agent => agent["ServerDataFolder"] = folder);
+
     public static void SetSandboxMode(string path, bool sandbox) => Edit(path, agent => agent["SandboxMode"] = sandbox);
 
     public static void SetCaptureNetwork(string path, bool capture) => Edit(path, agent => agent["CaptureNetwork"] = capture);

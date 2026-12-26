@@ -91,7 +91,11 @@ public sealed class Worker(
 
         // Learn the endpoint id before anything is backed up: versions filed under the wrong id are
         // invisible to recovery. If the backend is unreachable, the first batch that lands teaches it.
-        await backend.SendBatchAsync(NewBatch(), stoppingToken);
+        if (await backend.SendBatchAsync(NewBatch(), stoppingToken))
+        {
+            LeaveOutTheServersFolder();
+        }
+
         CheckBackupsAreStillThere();
         WriteStatus();
 
@@ -498,6 +502,31 @@ public sealed class Worker(
         return false;
     }
 
+    /// <summary>
+    /// A server on this same PC writes a copy of every file into its folder. When a protected folder is
+    /// around that one, such as a whole drive, copying from there would never end. Only called when the
+    /// server has just answered: while it is away, what it said last still counts.
+    /// </summary>
+    private void LeaveOutTheServersFolder()
+    {
+        var folder = backend.ServerData ?? "";
+        if (!folders.LeaveOut(folder))
+        {
+            return;
+        }
+
+        logger.LogInformation("the server's own data on this PC, which is not backed up: {Folder}", folder.Length > 0 ? folder : "none");
+        firstBackup.StartOver();
+        try
+        {
+            AgentSettingsFile.SetServerDataFolder(_settingsPath, folder);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning("could not save the server's data folder: {Reason}", ex.Message);
+        }
+    }
+
     /// <summary>The state of the backups, for the console and the Revenant Agent window.</summary>
     private BackupStatus BackupNow()
     {
@@ -604,6 +633,7 @@ public sealed class Worker(
         {
             _lastBatch = now;
             _reportedBackup = backup;
+            LeaveOutTheServersFolder();
             known = CheckBackupsAreStillThere();
         }
         else if (batch.Events.Count > 0 || batch.Features.Count > 0 || batch.Found.Count > 0)

@@ -17,13 +17,16 @@ public sealed class ProtectedFolders
 {
     private const FileAttributes RecallOnOpen = (FileAttributes)0x0004_0000;
     private const FileAttributes RecallOnDataAccess = (FileAttributes)0x0040_0000;
-    private const string ServerData = @"\AppData\Local\Revenant\";
+    private const string UsualServerData = @"\AppData\Local\Revenant\";
 
     private readonly string _own;
+    private volatile string _serverData = "";
 
     /// <param name="ownFolder">The folder this agent runs from.</param>
-    public ProtectedFolders(IEnumerable<string> configured, string ownFolder)
+    /// <param name="serverData">See <see cref="LeaveOut"/>.</param>
+    public ProtectedFolders(IEnumerable<string> configured, string ownFolder, string? serverData = null)
     {
+        LeaveOut(serverData);
         _own = Ending(System.IO.Path.GetFullPath(ownFolder));
         var all = configured
             .Where(f => !string.IsNullOrWhiteSpace(f))
@@ -36,9 +39,31 @@ public sealed class ProtectedFolders
     /// <summary>The configured folders, each once and without those inside another.</summary>
     public IReadOnlyList<string> Roots { get; }
 
+    /// <summary>
+    /// The folder of a management server on this same PC. Only the server itself says so, over the
+    /// authenticated connection: a mark in the folder could be put into any folder by malware, which
+    /// would then not be protected any more. A server that names none is another machine: then nothing
+    /// is left out any longer.
+    /// </summary>
+    /// <returns>True when this is news.</returns>
+    public bool LeaveOut(string? serverData)
+    {
+        var folder = !string.IsNullOrWhiteSpace(serverData) && System.IO.Path.IsPathFullyQualified(serverData)
+            ? Ending(System.IO.Path.GetFullPath(serverData))
+            : "";
+        if (folder.Equals(_serverData, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        _serverData = folder;
+        return true;
+    }
+
     public bool IsOurOwn(string path) =>
         path.StartsWith(_own, StringComparison.OrdinalIgnoreCase)
-        || path.Contains(ServerData, StringComparison.OrdinalIgnoreCase);
+        || (_serverData.Length > 0 && path.StartsWith(_serverData, StringComparison.OrdinalIgnoreCase))
+        || path.Contains(UsualServerData, StringComparison.OrdinalIgnoreCase);
 
     public static bool IsUnder(string path, string folder) =>
         path.StartsWith(Ending(folder), StringComparison.OrdinalIgnoreCase);

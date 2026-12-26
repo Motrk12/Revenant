@@ -223,6 +223,22 @@ def test_the_console_sees_how_far_a_pc_is(client, send):
     assert client.get("/api/v1/endpoints").json()[0]["backup"] == status
 
 
+# ---- a server on the same PC as the agent ----
+def test_only_an_agent_on_this_computer_is_told_where_the_server_keeps_its_data(
+    app, settings, agent_headers, tmp_path,
+):
+    def told(address):
+        reply = TestClient(app, client=(address, 5000)).post(
+            "/api/v1/events", headers=agent_headers, json={"hostname": "PC-01"})
+        assert reply.status_code == 200, reply.text
+        return reply.json()["server_data"]
+
+    assert told("127.0.0.1") is None  # not known, as with the Docker set-up
+    settings.data_dir = tmp_path
+    assert told("127.0.0.1") == str(tmp_path)
+    assert told("192.168.1.127") is None
+
+
 # ---- whose list of stored files is still true ----
 def test_the_agent_is_told_when_its_backups_are_gone(app, send, vault, tmp_path):
     caretaker = Caretaker(app, jobs=(note_backup_set,))

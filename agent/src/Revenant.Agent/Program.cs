@@ -36,7 +36,8 @@ builder.Services.AddSingleton<IBackupStore>(sp => sp.GetRequiredService<VaultCli
 builder.Services.AddSingleton<BackupReports>();
 builder.Services.AddSingleton<Func<int>>(sp => () => sp.GetRequiredService<BackendClient>().AssignedEndpointId);
 builder.Services.AddSingleton(sp => new ProtectedFolders(
-    sp.GetRequiredService<AgentOptions>().ProtectedFolders, AppContext.BaseDirectory));
+    sp.GetRequiredService<AgentOptions>().ProtectedFolders, AppContext.BaseDirectory,
+    sp.GetRequiredService<AgentOptions>().ServerDataFolder));
 builder.Services.AddSingleton(sp => new BackupRecord(
     Path.Combine(AppContext.BaseDirectory, "stored-files.jsonl"), sp.GetRequiredService<ILogger<BackupRecord>>()));
 builder.Services.AddSingleton<ChangedFiles>();

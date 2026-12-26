@@ -47,6 +47,9 @@ public sealed class BackendClient : Execution.IRestoreSource, IDisposable
     /// <summary>Names the database and the vault this PC's backups are in, once the server has said so.</summary>
     public string? BackupSet { get; private set; }
 
+    /// <summary>The server's own folder, which it names only when it runs on this same PC.</summary>
+    public string? ServerData { get; private set; }
+
     public string BaseUrl => _http.BaseAddress?.ToString().TrimEnd('/') ?? "";
 
     /// <summary>When the server last answered anything; null until it has.</summary>
@@ -127,7 +130,8 @@ public sealed class BackendClient : Execution.IRestoreSource, IDisposable
 
             Answered(null);
             var reply = await resp.Content.ReadAsStringAsync(ct);
-            BackupSet = ParseBackupSet(reply) ?? BackupSet;
+            BackupSet = ParseText(reply, "backup_set") ?? BackupSet;
+            ServerData = ParseText(reply, "server_data");
             var assigned = ParseAssignedEndpointId(reply);
             if (assigned > 0 && assigned != AssignedEndpointId)
             {
@@ -162,16 +166,16 @@ public sealed class BackendClient : Execution.IRestoreSource, IDisposable
         }
     }
 
-    /// <summary>The backup_set of a batch reply; null when it does not carry one (yet).</summary>
-    public static string? ParseBackupSet(string json)
+    /// <summary>A text field of a batch reply; null when the reply does not carry it (yet).</summary>
+    public static string? ParseText(string json, string field)
     {
         try
         {
             using var doc = JsonDocument.Parse(json);
             return doc.RootElement.ValueKind == JsonValueKind.Object
-                && doc.RootElement.TryGetProperty("backup_set", out var set)
-                && set.ValueKind == JsonValueKind.String
-                    ? set.GetString()
+                && doc.RootElement.TryGetProperty(field, out var value)
+                && value.ValueKind == JsonValueKind.String
+                    ? value.GetString()
                     : null;
         }
         catch (JsonException)

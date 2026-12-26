@@ -14,6 +14,10 @@ public sealed class AgentOptions
     /// <summary>Base URL of the vault (write-only push), e.g. https://192.168.1.20:8100.</summary>
     public string VaultUrl { get; set; } = "https://localhost:8100";
 
+    /// <summary>The folder of a management server that runs on this same PC, as that server named it: it
+    /// holds the backups, so it is not backed up itself. Empty when the server is another machine.</summary>
+    public string ServerDataFolder { get; set; } = "";
+
     /// <summary>
     /// Endpoint id to file vault versions under until the backend assigns one; the agent adopts the
     /// id from the backend's first reply, so this normally stays 0.

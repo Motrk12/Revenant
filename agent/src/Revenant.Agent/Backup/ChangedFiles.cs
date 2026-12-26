@@ -13,7 +13,7 @@ namespace Revenant.Agent.Backup;
 /// the list of stored files.
 /// </summary>
 public sealed class ChangedFiles(
-    IBackupStore store, BackupRecord record, BackupReports reports, Func<int> endpointId,
+    ProtectedFolders folders, IBackupStore store, BackupRecord record, BackupReports reports, Func<int> endpointId,
     ILogger<ChangedFiles> logger, BackupTiming? timing = null)
 {
     private const int Workers = 4;
@@ -205,6 +205,11 @@ public sealed class ChangedFiles(
     /// <summary>Copy one file. Returns when to try it again, or null when it is done with.</summary>
     private async Task<TimeSpan?> CopyAsync(Item item, CancellationToken ct)
     {
+        if (folders.IsOurOwn(item.Path))
+        {
+            return null; // the server has said so since this was queued
+        }
+
         string? previous;
         (FileMeasurement Content, DateTime WrittenUtc)? known;
         lock (_gate)

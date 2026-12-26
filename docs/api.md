@@ -58,7 +58,7 @@ under `/api/v1` unless noted.
 ```
 
 Response: `{endpoint_id, accepted_events, detections: [{id, model_kind, verdict, score, technique}],
-backup_set}`.
+backup_set, server_data}`.
 A non-benign detection at or above the alert threshold also raises an alert.
 
 **First backup.** `found` (at most 5,000 per batch) lists files the agent copied because they were
@@ -67,7 +67,8 @@ there, not because it saw them change. They become versions with `first_backup` 
 today, even if it was copied a minute before. The encryption rule leaves them out; executables among
 them are scanned like any other. `backup` says how far the PC is: `state` is `checking`, `copying`,
 `waiting` (`problem` says for what) or `done`. `backup_set` in the answer names the database and the
-vault; when it changes, the agent copies everything again
+vault; when it changes, the agent copies everything again. `server_data` is this server's own data
+folder and only sent to an agent on the same computer, which leaves that folder out
 ([`services/first_backup.py`](../backend/src/revenant_backend/services/first_backup.py)).
 
 **Static scanning.** A `file_version` event whose path is an executable (`.exe`, `.dll`, `.sys`,

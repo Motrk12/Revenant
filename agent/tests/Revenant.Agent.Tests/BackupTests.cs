@@ -21,8 +21,9 @@ internal sealed class BackupLab : IBackupStore, IDisposable
         Protected = Directory.CreateDirectory(Path.Combine(Home, "documents")).FullName;
         Agent = Directory.CreateDirectory(Path.Combine(Home, "agent")).FullName;
         Record = new BackupRecord(RecordFile, NullLogger.Instance);
-        Changed = new ChangedFiles(this, Record, Reports, () => EndpointId, NullLogger<ChangedFiles>.Instance, Timing);
-        First = new FirstBackup(new ProtectedFolders([Protected], Agent), this, Record, Changed, Reports,
+        Folders = new ProtectedFolders([Protected], Agent);
+        Changed = new ChangedFiles(Folders, this, Record, Reports, () => EndpointId, NullLogger<ChangedFiles>.Instance, Timing);
+        First = new FirstBackup(Folders, this, Record, Changed, Reports,
             () => EndpointId, NullLogger<FirstBackup>.Instance, Timing);
     }
 
@@ -43,6 +44,7 @@ internal sealed class BackupLab : IBackupStore, IDisposable
     public string Agent { get; }
     public string RecordFile => Path.Combine(Agent, "stored-files.jsonl");
     public int EndpointId { get; set; } = 7;
+    public ProtectedFolders Folders { get; }
     public BackupRecord Record { get; }
     public BackupReports Reports { get; } = new();
     public ChangedFiles Changed { get; }
@@ -244,6 +246,29 @@ public class BackupRecordTests
         Assert.Equal(emptied, record.BelongTo(endpoint, set));
         Assert.Equal(emptied ? 0 : 1, record.Count);
         Assert.Equal(emptied ? 0 : 1, Open(file).Count);
+    }
+
+    [Fact]
+    public void AServersFolderOnThisPcIsLeftOutOnceTheServerNamesIt()
+    {
+        using var lab = new BackupLab();
+        lab.Write("report.docx", "a");
+        var copy = lab.Write(@"Revenant\vault\blobs\1.bin", "a copy");
+        lab.Write(@"Revenant files\mine.txt", "b"); // only the name begins alike
+        var folders = new ProtectedFolders([lab.Protected], lab.Agent);
+        Assert.Equal(3, folders.Files(lab.Protected).Count());
+
+        Assert.False(folders.LeaveOut(null));
+        Assert.False(folders.LeaveOut("Revenant"));
+        Assert.True(folders.LeaveOut(Path.Combine(lab.Protected, "revenant")));
+        Assert.False(folders.LeaveOut(Path.Combine(lab.Protected, "Revenant") + "\\")); // no news
+
+        Assert.True(folders.IsOurOwn(copy));
+        Assert.Equal(["mine.txt", "report.docx"], folders.Files(lab.Protected).Select(f => Path.GetFileName(f.Path)).Order());
+        Assert.Equal(2, new ProtectedFolders([lab.Protected], lab.Agent, Path.Combine(lab.Protected, "Revenant")).Files(lab.Protected).Count());
+
+        Assert.True(folders.LeaveOut(null)); // the server is another machine now, so this is a folder like any other
+        Assert.Equal(3, folders.Files(lab.Protected).Count());
     }
 
     [Fact]
@@ -461,6 +486,19 @@ public class FirstBackupTests
 
 public class ChangedFilesTests
 {
+    [Fact]
+    public async Task AServersOwnFilesThatWereQueuedBeforeItNamedItsFolderAreDropped()
+    {
+        using var lab = new BackupLab { EndpointId = 0 };
+        lab.See(lab.Write(@"Revenant\revenant.db", "the server's"));
+        lab.See(lab.Write("report.docx", "mine"));
+        lab.StartChanged();
+        lab.Folders.LeaveOut(Path.Combine(lab.Protected, "Revenant"));
+        lab.EndpointId = 7;
+        await BackupLab.Until(() => lab.Changed.Waiting == 0, "the queue");
+        Assert.Equal(["report.docx"], lab.Pushed.Select(p => p.Name));
+    }
+
     [Fact]
     public async Task AChangedFileIsCopiedAndReported()
     {

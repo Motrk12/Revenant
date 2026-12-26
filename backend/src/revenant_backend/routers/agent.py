@@ -28,6 +28,7 @@ from revenant_backend.schemas import (
     EventBatchIn,
     EventBatchResult,
 )
+from revenant_backend.security.operator_auth import from_host
 from revenant_backend.security.signing import CommandSigner
 from revenant_backend.services import commands as command_service
 from revenant_backend.services import recovery
@@ -59,6 +60,8 @@ async def post_events(
     )
     for message in notifications:
         await runtime.hub.publish(message)
+    if settings.data_dir and from_host(request):
+        result.server_data = str(settings.data_dir)
     return result
 
 
