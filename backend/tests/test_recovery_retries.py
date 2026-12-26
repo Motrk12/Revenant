@@ -92,7 +92,7 @@ def _recover(session, signer, vault, incident, paths) -> RecoveryJob:
 def _files(session, job) -> dict[str, RecoveryFile]:
     session.expire_all()
     return {f.path: f for f in session.scalars(
-        select(RecoveryFile).where(RecoveryFile.job_id == job.id)
+        select(RecoveryFile).where(RecoveryFile.job_id == job.id).order_by(RecoveryFile.id)
     )}
 
 

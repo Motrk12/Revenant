@@ -216,8 +216,8 @@ class RecoveryJob(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     incident_id: Mapped[int] = mapped_column(ForeignKey("incidents.id"), index=True)
-    # pending | running | done | failed
-    status: Mapped[str] = mapped_column(String(16), default="pending")
+    # pending | running | done | completed_with_errors
+    status: Mapped[str] = mapped_column(String(32), default="pending")
     total_files: Mapped[int] = mapped_column(Integer, default=0)
     restored_files: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

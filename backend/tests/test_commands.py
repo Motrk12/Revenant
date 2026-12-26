@@ -145,6 +145,9 @@ def test_the_lookups_on_every_poll_do_not_read_the_commands_themselves(session):
     must come from the indexes, or each poll gets slower with every recovery."""
     from sqlalchemy import text
 
+    if session.get_bind().dialect.name != "sqlite":
+        pytest.skip("asks SQLite how it would look them up")
+
     def plan(sql):
         return " ".join(r[-1] for r in session.execute(text("EXPLAIN QUERY PLAN " + sql)))
 
