@@ -36,6 +36,9 @@ builder.Services.AddSingleton(sp =>
 builder.Services.AddSingleton<VaultKey>();
 builder.Services.AddSingleton<BackendClient>();
 builder.Services.AddSingleton<VaultClient>();
+builder.Services.AddSingleton(sp => new WaitingReports(
+    sp.GetRequiredService<AgentOptions>().SpoolDirectory, sp.GetRequiredService<AgentOptions>().SpoolLimitMegabytes * 1_000_000L,
+    sp.GetRequiredService<ILogger<WaitingReports>>()));
 builder.Services.AddSingleton<CommandExecutor>();
 builder.Services.AddSingleton(sp => new Firewall(
     Firewall.Netsh, LocalNetwork.Current, Path.Combine(AppContext.BaseDirectory, "isolated.json"), sp.GetRequiredService<ILogger<Firewall>>()));

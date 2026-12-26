@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Security.Cryptography.X509Certificates;
@@ -126,11 +127,14 @@ public sealed class BackendClient : Execution.IRestoreSource, IDisposable
     private HttpClient NewClient(string baseUrl) =>
         new(_handler, disposeHandler: false) { BaseAddress = new Uri(baseUrl), Timeout = Timeout.InfiniteTimeSpan };
 
-    public async Task<bool> SendBatchAsync(EventBatch batch, CancellationToken ct)
+    public async Task<bool> SendBatchAsync(EventBatch batch, CancellationToken ct) =>
+        await DeliverAsync(batch, ct) == Delivery.Received;
+
+    public async Task<Delivery> DeliverAsync(EventBatch batch, CancellationToken ct)
     {
         if (HoldsBack())
         {
-            return false;
+            return Delivery.NotNow;
         }
 
         batch.AgeSeconds = batch.AgeAt(DateTimeOffset.UtcNow);
@@ -142,7 +146,13 @@ public sealed class BackendClient : Execution.IRestoreSource, IDisposable
             if (!resp.IsSuccessStatusCode)
             {
                 await NoteErrorAsync("a report", resp, timeout.Token);
-                return false;
+                return resp.StatusCode switch
+                {
+                    HttpStatusCode.BadRequest or HttpStatusCode.RequestEntityTooLarge
+                        or HttpStatusCode.UnprocessableEntity => Delivery.Refused,
+                    HttpStatusCode.InternalServerError => Delivery.Failed,
+                    _ => Delivery.NotNow,
+                };
             }
 
             Answered(null);
@@ -161,11 +171,11 @@ public sealed class BackendClient : Execution.IRestoreSource, IDisposable
                 _logger.LogInformation("backend assigned this agent endpoint id {Id}", assigned);
             }
 
-            return true;
+            return Delivery.Received;
         }
         catch (Exception ex) when (Unreachable(ex, ct))
         {
-            return false;
+            return Delivery.NotNow;
         }
     }
 
@@ -315,7 +325,7 @@ public sealed class BackendClient : Execution.IRestoreSource, IDisposable
     /// has been replaced. The server says which, and the window shows that.</summary>
     private async Task NoteErrorAsync(string what, HttpResponseMessage response, CancellationToken ct)
     {
-        if (response.StatusCode != System.Net.HttpStatusCode.Forbidden)
+        if (response.StatusCode != HttpStatusCode.Forbidden)
         {
             Answered($"the server refused {what} ({(int)response.StatusCode} {response.ReasonPhrase})");
             return;

@@ -48,4 +48,7 @@ public sealed class AgentOptions
 
     /// <summary>Directory where events are buffered to disk while the backend is unreachable.</summary>
     public string SpoolDirectory { get; set; } = "spool";
+
+    /// <summary>How much room the waiting reports may take before the oldest ones are shortened.</summary>
+    public int SpoolLimitMegabytes { get; set; } = 200;
 }
