@@ -37,13 +37,13 @@ public sealed class Worker(
     NetworkMonitor networkMonitor,
     FolderHistory folderHistory,
     Firewall firewall,
+    WaitingReports waiting,
     ILogger<Worker> logger) : BackgroundService
 {
     private readonly AgentOptions _options = options.Value;
     private readonly string _settingsPath = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
     private readonly string _statusPath = Path.Combine(AppContext.BaseDirectory, AgentStatus.FileName);
 
-    private const int ResendPerCycle = 25;
     private const int StoredFilesPerBatch = 2000;
     private const int RestoresAtOnce = 3;
 
@@ -673,7 +673,7 @@ public sealed class Worker(
         else if (batch.Events.Count > 0 || batch.Features.Count > 0 || batch.Found.Count > 0)
         {
             batch.Backup = null; // by the time it is sent again, that is old
-            if (!Spool(batch))
+            if (!waiting.Add(batch))
             {
                 stored.ForEach(reports.Add);
                 return;
@@ -688,7 +688,7 @@ public sealed class Worker(
 
         if (sent)
         {
-            await ResendSpooledAsync(ct);
+            await waiting.SendAsync(backend.DeliverAsync, ct);
         }
     }
 
@@ -936,9 +936,7 @@ public sealed class Worker(
                 EndpointId = backend.AssignedEndpointId,
                 Sandbox = _options.SandboxMode,
                 ProtectedFolders = _options.ProtectedFolders,
-                WaitingBatches = Directory.Exists(_options.SpoolDirectory)
-                    ? Directory.EnumerateFiles(_options.SpoolDirectory, "*.json").Count()
-                    : 0,
+                WaitingBatches = waiting.Count,
                 Note = backend.UnreachableInARow > 0 ? _note : null,
                 Backup = BackupNow(),
             });
@@ -946,58 +944,6 @@ public sealed class Worker(
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             logger.LogDebug(ex, "could not write {Path}", _statusPath);
-        }
-    }
-
-    private bool Spool(EventBatch batch)
-    {
-        try
-        {
-            Directory.CreateDirectory(_options.SpoolDirectory);
-            var file = Path.Combine(_options.SpoolDirectory, $"{Guid.NewGuid():N}.json");
-            File.WriteAllText(file, System.Text.Json.JsonSerializer.Serialize(batch));
-            return true;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            logger.LogWarning(ex, "failed to spool batch");
-            return false;
-        }
-    }
-
-    private async Task ResendSpooledAsync(CancellationToken ct)
-    {
-        if (!Directory.Exists(_options.SpoolDirectory))
-        {
-            return;
-        }
-
-        // Oldest first, and a slice per cycle: after a long outage the backlog runs to hundreds of
-        // batches, and sending them all at once kept the agent from fetching its commands for minutes.
-        var backlog = Directory.GetFiles(_options.SpoolDirectory, "*.json")
-            .OrderBy(File.GetLastWriteTimeUtc)
-            .Take(ResendPerCycle);
-        foreach (var file in backlog)
-        {
-            try
-            {
-                var batch = System.Text.Json.JsonSerializer.Deserialize<EventBatch>(
-                    await File.ReadAllTextAsync(file, ct));
-                if (batch is not null)
-                {
-                    // Spooled by an agent from before captured_at existed: the file's own time is when.
-                    batch.CapturedAt ??= new DateTimeOffset(File.GetLastWriteTimeUtc(file), TimeSpan.Zero);
-                }
-
-                if (batch is not null && await backend.SendBatchAsync(batch, ct))
-                {
-                    File.Delete(file);
-                }
-            }
-            catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException)
-            {
-                logger.LogWarning(ex, "failed to resend spooled batch {File}", file);
-            }
         }
     }
 }

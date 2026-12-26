@@ -17,6 +17,7 @@ and executes a command only after verifying the backend's Ed25519 signature.
 | `CommandPublicKeyPath` | backend's Ed25519 command-signing **public** key (PEM) |
 | `VaultToken` | this PC's **write-only** key for the vault; the agent saves a new one here when the server sends it |
 | `BatchIntervalSeconds` | event flush cadence |
+| `SpoolDirectory`, `SpoolLimitMegabytes` | where reports wait for a server that cannot be reached, and how much room they may take (200 MB). Beyond that the oldest lose what the PC was doing then, never which files were backed up. A report the server refuses is set aside in `spool\refused`. |
 | `SandboxMode` | when true, commands are logged but not performed (safe dry-run) |
 
 ## Events (agent → backend, `POST /api/v1/events`)
