@@ -1,7 +1,7 @@
 # Project Revenant
 
 **An AI intrusion-detection and self-healing file-recovery system.**
-Software Engineering course project — Misr International University.
+
 
 Revenant protects a single Windows PC. A native Windows agent watches files, processes and network
 flows and streams them over mutual TLS to a management server. The management server runs machine-learning models
