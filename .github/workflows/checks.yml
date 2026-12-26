@@ -28,13 +28,15 @@ jobs:
           cache-dependency-path: "*/pyproject.toml"
       - run: python -m pip install -e backend[dev] -e vault[dev] -e ml[dev] -e sim[dev]
       - run: python -m ruff check backend vault ml sim
-      - run: python -m pytest -q backend
-      - run: python -m pytest -q vault
+      - run: python -m pytest -q backend --junitxml=backend.xml
+      - run: python -m pytest -q vault --junitxml=vault.xml
         if: ${{ !cancelled() }}
-      - run: python -m pytest -q ml
+      - run: python -m pytest -q ml --junitxml=ml.xml
         if: ${{ !cancelled() }}
-      - run: python -m pytest -q sim
+      - run: python -m pytest -q sim --junitxml=sim.xml
         if: ${{ !cancelled() }}
+      - run: python .github/failures.py backend.xml vault.xml ml.xml sim.xml
+        if: ${{ failure() }}
 
   postgresql:
     name: Server on PostgreSQL
@@ -61,7 +63,9 @@ jobs:
           cache: pip
           cache-dependency-path: "*/pyproject.toml"
       - run: python -m pip install -e backend[dev] -e vault[dev]
-      - run: python -m pytest -q backend
+      - run: python -m pytest -q backend --junitxml=backend.xml
+      - run: python .github/failures.py backend.xml
+        if: ${{ failure() }}
 
   agent:
     name: Agent and launcher (.NET)
