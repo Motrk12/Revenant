@@ -19,6 +19,12 @@ if (enrollArgs is not null)
 // relative to the program's own folder.
 Directory.SetCurrentDirectory(AppContext.BaseDirectory);
 
+// Before anything in this folder is read or trusted. Only the service: an agent started by hand, such as
+// a developer's, leaves the permissions of its folder alone.
+var folder = Microsoft.Extensions.Hosting.WindowsServices.WindowsServiceHelpers.IsWindowsService()
+    ? new FolderLock(AppContext.BaseDirectory).Apply()
+    : new LockReport(WasOpen: false, Problem: null);
+
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddWindowsService(options => options.ServiceName = "RevenantAgent");
 builder.Logging.AddProvider(new Revenant.Agent.Logging.FileLoggerProvider(Path.Combine(AppContext.BaseDirectory, "logs")));
@@ -79,5 +85,17 @@ builder.Services.AddSingleton(new CommandGuard(Path.Combine(AppContext.BaseDirec
 
 builder.Services.AddHostedService<Worker>();
 
-builder.Build().Run();
+var agent = builder.Build();
+var log = agent.Services.GetRequiredService<ILogger<FolderLock>>();
+if (folder.WasOpen)
+{
+    log.LogWarning("the agent's folder was open to other programs on this PC; it is closed now");
+}
+
+if (folder.Problem is not null)
+{
+    log.LogWarning("{Problem}", folder.Problem);
+}
+
+agent.Run();
 return 0;

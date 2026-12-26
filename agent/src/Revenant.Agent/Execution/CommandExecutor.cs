@@ -120,6 +120,7 @@ public sealed class CommandExecutor(AgentOptions options, Firewall firewall, Pat
         }
 
         File.Move(real, dest, overwrite: true);
+        FolderLock.TakeIn(dest);
         return new ExecutionResult(true, $"quarantined to {dest}");
     }
 

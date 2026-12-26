@@ -164,3 +164,33 @@ does not undo its settings either.
 - The vault client is **write-only** — it can push a new version but has no list/read/delete method,
   so ransomware on the PC cannot reach the backups.
 - In `SandboxMode` the agent performs no destructive action, for safe testing in the offline VM.
+
+### The agent's own folder
+
+The service runs with every right on the PC. A program that could write to its folder could have its own
+code run with those rights, and one that could read it had the PC's key. So the folder is closed when the
+service is installed, when it is started from the window, after an update, and each time the service
+starts (`FolderLock.cs`): it belongs to the administrators, takes no permissions from the folder around
+it, and only Windows (SYSTEM) and administrators may read or write what is in it. Everybody may see the
+file names and start `RevenantAgent.exe`, which asks for administrator rights. Settings, certificate,
+waiting reports, logs and quarantined files are not readable for others. Opening them in Explorer or
+Notepad needs administrator rights, and so does deleting the folder. An agent started by hand in a terminal
+changes no permissions.
+
+The lock is not set where it would do harm or cannot work. Then protection starts all the same, and the
+window (after installing) and the log say why:
+
+- the program lies directly in a shared folder such as Downloads or the desktop, or among other files;
+- the drive has no permissions (FAT, exFAT) or is a network drive;
+- there is a link to another place in the folder.
+
+What the lock cannot do:
+
+- **Folders around it.** Whoever may rename a folder the agent's folder lies in can put another one in its
+  place while the service is not running, for example just after Windows started. That is so for
+  everything below a user's own folder, such as Downloads, and is reported. In `C:\\Revenant` or in
+  Program Files it is not possible.
+- **The time before.** It does not check whether the program was changed before the first lock. If the PC
+  may have been infected then, delete the folder and use a new download.
+- **Administrators.** A program that already runs with administrator rights can change everything,
+  including this.

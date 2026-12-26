@@ -385,6 +385,7 @@ internal sealed class MainForm : Form
         try
         {
             update.ReplaceFiles();
+            _service.Lock(update.To); // the new files too
         }
         finally
         {
@@ -557,6 +558,10 @@ internal sealed class MainForm : Form
         if (_service.NeedsInstall())
         {
             _service.Install();
+            if (_service.Weakness is { } weakness)
+            {
+                Invoke(() => MessageBox.Show(this, weakness, "Revenant Agent", MessageBoxButtons.OK, MessageBoxIcon.Warning));
+            }
         }
 
         var strays = AgentService.AgentsInWindows();

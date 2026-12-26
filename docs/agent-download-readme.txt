@@ -4,7 +4,8 @@ This folder is the agent PROGRAM only. It holds no certificate and no token; tho
 are granted when the PC connects, in exchange for a one-time code.
 
 1. Extract this folder somewhere it can stay, for example C:\Revenant.
-   (Do not run it from inside the zip.)
+   (Do not run it from inside the zip, and do not leave it in Downloads or on the
+   desktop: other programs could replace it there.)
 
 2. Open RevenantAgent.exe and allow it to make changes (it installs a Windows service).
 
@@ -24,6 +25,9 @@ the response mode.
 The agent starts in Simulation mode: it reports threats and logs what it WOULD do,
 but changes nothing on this PC. Switch to Active mode in the window only when you want
 Revenant to stop programs, quarantine files, isolate the PC and restore files here.
+
+The folder is closed to other programs once protection starts. To look into it or to
+delete it, Windows asks for administrator rights.
 
 UPDATING an agent that is already on this PC: extract the new folder next to the old one,
 open RevenantAgent.exe in the NEW folder and press "Update". It replaces the program
