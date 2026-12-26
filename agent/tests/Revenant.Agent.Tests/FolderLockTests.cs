@@ -6,12 +6,15 @@ using Xunit;
 namespace Revenant.Agent.Tests;
 
 /// <summary>
-/// The lock on throwaway folders. The tests have no administrator rights, so the account they run under
-/// takes the administrators' place; everything else is as on a real PC.
+/// The lock on throwaway folders. Without administrator rights the account the tests run under takes the
+/// administrators' place; everything else is as on a real PC. With them, as on GitHub, all of it is.
 /// </summary>
 public sealed class FolderLockTests : IDisposable
 {
-    private static readonly SecurityIdentifier Me = WindowsIdentity.GetCurrent().User!;
+    private static readonly SecurityIdentifier Administrators =
+        new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator)
+            ? new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null)
+            : WindowsIdentity.GetCurrent().User!;
     private static readonly SecurityIdentifier LocalSystem = new(WellKnownSidType.LocalSystemSid, null);
     private static readonly SecurityIdentifier Users = new(WellKnownSidType.BuiltinUsersSid, null);
     private static readonly SecurityIdentifier Everybody = new(WellKnownSidType.WorldSid, null);
@@ -38,7 +41,7 @@ public sealed class FolderLockTests : IDisposable
 
     public void Dispose() => GuardLab.Remove(_home);
 
-    private LockReport Lock() => new FolderLock(_agent, administrators: Me).Apply();
+    private LockReport Lock() => new FolderLock(_agent, administrators: Administrators).Apply();
 
     private static void Open(string folder, SecurityIdentifier who, FileSystemRights rights)
     {
@@ -52,11 +55,11 @@ public sealed class FolderLockTests : IDisposable
     private static FileSystemRights OthersMay(string path)
     {
         FileSystemSecurity security = Directory.Exists(path) ? new DirectoryInfo(path).GetAccessControl() : new FileInfo(path).GetAccessControl();
-        Assert.Contains(security.GetOwner(typeof(SecurityIdentifier)), new IdentityReference[] { Me, LocalSystem });
+        Assert.Contains(security.GetOwner(typeof(SecurityIdentifier)), new IdentityReference[] { Administrators, LocalSystem });
         var rules = security.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>().ToList();
         Assert.Contains(rules, r => r.IdentityReference == LocalSystem && r.FileSystemRights == FileSystemRights.FullControl);
-        Assert.Contains(rules, r => r.IdentityReference == Me && r.FileSystemRights == FileSystemRights.FullControl);
-        return rules.Where(r => r.IdentityReference != LocalSystem && r.IdentityReference != Me)
+        Assert.Contains(rules, r => r.IdentityReference == Administrators && r.FileSystemRights == FileSystemRights.FullControl);
+        return rules.Where(r => r.IdentityReference != LocalSystem && r.IdentityReference != Administrators)
             .Aggregate((FileSystemRights)0, (all, r) => all | r.FileSystemRights);
     }
 
@@ -166,7 +169,7 @@ public sealed class FolderLockTests : IDisposable
     {
         var link = Path.Combine(_home, "shortcut");
         GuardLab.Link(link, _agent);
-        Assert.Contains($"{link} is a link", new FolderLock(link, administrators: Me).Apply().Problem);
+        Assert.Contains($"{link} is a link", new FolderLock(link, administrators: Administrators).Apply().Problem);
     }
 
     [Fact]
@@ -191,17 +194,17 @@ public sealed class FolderLockTests : IDisposable
         Directory.Move(_agent, agent);
         Open(around, Users, FileSystemRights.Modify);
 
-        new FolderLock(agent, administrators: Me).Apply();
+        new FolderLock(agent, administrators: Administrators).Apply();
         Assert.Equal(FileSystemRights.ReadAndExecute | FileSystemRights.Synchronize, OthersMay(around));
 
         // With other things in it, it is not only the agent's.
         Open(around, Users, FileSystemRights.Modify);
         File.WriteAllText(Path.Combine(around, "notes.txt"), "mine");
-        Assert.Contains($"they can rename {around}", new FolderLock(agent, administrators: Me).Apply().Problem);
+        Assert.Contains($"they can rename {around}", new FolderLock(agent, administrators: Administrators).Apply().Problem);
         Assert.True(OthersMay(around).HasFlag(FileSystemRights.Modify));
     }
 
     [Fact]
     public void AFolderThatIsNotThereIsReportedNotThrown() =>
-        Assert.NotNull(new FolderLock(Path.Combine(_home, "nowhere"), administrators: Me).Apply().Problem);
+        Assert.NotNull(new FolderLock(Path.Combine(_home, "nowhere"), administrators: Administrators).Apply().Problem);
 }

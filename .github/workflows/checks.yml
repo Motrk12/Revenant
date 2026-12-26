@@ -76,11 +76,13 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 8.0.x
-      - run: dotnet test --nologo
+      - run: dotnet test --nologo --logger "trx;LogFileName=agent.trx" --results-directory ${{ github.workspace }}
         working-directory: agent
-      - run: dotnet test --nologo
+      - run: dotnet test --nologo --logger "trx;LogFileName=launcher.trx" --results-directory ${{ github.workspace }}
         working-directory: launcher
         if: ${{ !cancelled() }}
+      - run: python .github/failures.py agent.trx launcher.trx
+        if: ${{ failure() }}
 
   console:
     name: Console
