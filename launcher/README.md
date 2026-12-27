@@ -65,6 +65,25 @@ start: beginning with an empty folder would look as if every backup were gone.
 Another drive letter is not always another disk. A second partition gives room, but a broken disk takes
 both; that needs a second copy on another device.
 
+## Show it on Discord
+
+While Revenant runs, your Discord profile can show it the way it shows a game. This is off until you set
+it up:
+
+1. Open <https://discord.com/developers/applications>, choose **New Application** and give it the name
+   that your profile should show, for example `Revenant Management Server`.
+2. Copy the **Application ID** from its **General Information** page. It is a number and no secret.
+3. Add this line to `infra\.env` with your number, and start Revenant again:
+
+   ```
+   DISCORD_APP_ID=123456789012345678
+   ```
+
+Discord has to run on the same computer, as the program and not in a browser. It shows the name of the
+application, the line "Intrusion detection and file recovery" and how long Revenant has been running.
+Nothing about your PCs, addresses or incidents is passed on. Whether other people see it is decided in
+Discord, in the activity settings. Delete the line to switch it off.
+
 ## What it runs, and what it does not
 
 | | Launcher (`Revenant.exe`) | Docker stack (`tasks.ps1 run-backend`) |

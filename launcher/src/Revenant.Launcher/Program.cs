@@ -20,6 +20,7 @@ namespace Revenant.Launcher;
 public static class Program
 {
     private static readonly List<Service> Services = [];
+    private static DiscordStatus? _discord;
 
     // Fixed by revenant_backend.serve; the agent's BackendUrl dials it.
     private const int AgentApiPort = 8443;
@@ -278,6 +279,7 @@ public static class Program
         Console.WriteLine("  Close this window or press Ctrl+C to stop everything.");
         Console.WriteLine();
         OpenBrowser(o, url);
+        _discord = DiscordStatus.Start(env, Step, Warn);
 
         var stop = new TaskCompletionSource();
         Console.CancelKeyPress += (_, e) =>
@@ -478,6 +480,7 @@ public static class Program
 
     private static void StopAll()
     {
+        _discord?.Dispose();
         foreach (var s in Services.AsEnumerable().Reverse())
         {
             s.Stop();
