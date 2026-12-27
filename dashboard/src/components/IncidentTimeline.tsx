@@ -15,6 +15,7 @@ const STEP_LABEL: Record<string, string> = {
   retry_recovery: 'Recovery tried again by an operator',
   block_ip: 'Blocked address',
   approve: 'Approved by an operator',
+  close_incident: 'Closed by an operator',
   skip_terminate_critical: 'Critical process — not terminated (alerted)',
   skip_quarantine_interpreter: 'Interpreter kept — process stopped, program file not moved',
 }
@@ -40,7 +41,7 @@ export function IncidentTimeline({ incident }: { incident: IncidentDetail }) {
               <span className="step-kind">{a.result === NOT_NEEDED ? 'Kept restored file' : a.result === ONLY_COPY ? 'Kept the only copy' : (STEP_LABEL[a.kind] ?? a.kind)}</span>
               {a.target && <code>{a.target}</code>}
               <StatusBadge value={a.result} />
-              <span className="muted">{a.autonomous ? 'autonomous' : isWithdrawn(a.result) ? 'no approval needed' : 'approved'}</span>
+              <span className="muted">{a.autonomous ? 'autonomous' : a.result === 'awaiting_approval' ? 'not done yet, waits for you' : a.result === 'declined' ? 'not done' : isWithdrawn(a.result) ? 'no approval needed' : 'approved'}</span>
             </li>
           ))}
         </ol>

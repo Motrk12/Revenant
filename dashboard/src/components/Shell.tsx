@@ -257,9 +257,9 @@ export function TopBar({
     ).slice(0, 8)
   }, [query])
 
-  // Recent serious alerts: anything high or critical in the last 24 hours.
+  // Recent serious alerts: anything high or critical in the last 24 hours that nobody closed.
   const serious = alerts
-    .filter((a) => (a.severity === 'critical' || a.severity === 'high') && Date.now() - new Date(a.created_at).getTime() < 86_400_000)
+    .filter((a) => !a.acknowledged && (a.severity === 'critical' || a.severity === 'high') && Date.now() - new Date(a.created_at).getTime() < 86_400_000)
     .slice(0, 6)
   const count = pending.length + serious.length
 

@@ -7,7 +7,7 @@
 import { useState } from 'react'
 import { api, type CommandRow, type DetectionRow, type EventRow } from '../../api'
 import { RestoreButton } from '../RestoreButton'
-import { Empty, Led } from '../Appliance'
+import { Empty, Led, Verdict } from '../Appliance'
 import { Details, Drawer, PageTitle, Widget, WidgetGrid, useApi } from '../Widget'
 import { eventSummary } from './DashboardTelemetry'
 
@@ -110,12 +110,12 @@ export function LogViewer({ view, tick }: { view: View; tick: number }) {
               <td className="mono">{d.hostname}</td>
               <td>{d.model_kind}</td>
               <td>
-                <Led level={d.verdict === 'benign' ? 'ok' : d.score >= 0.85 ? 'bad' : 'warn'}>{d.verdict}</Led>
+                <Verdict of={d} />
               </td>
               <td className="mono">{d.technique ?? '—'}</td>
               <td className="num">{d.score.toFixed(4)}</td>
               <td>
-                <RestoreButton detectionId={d.id} verdict={d.verdict} host={d.hostname} />
+                <RestoreButton detectionId={d.id} verdict={d.dismissed ? 'benign' : d.verdict} host={d.hostname} />
               </td>
             </tr>
           ))}
@@ -244,6 +244,7 @@ function RowDrawer({ view, row, onClose }: { view: View; row: DetectionRow | Eve
             ['Endpoint', `${d.hostname} (#${d.endpoint_id})`],
             ['Model', d.model_kind],
             ['Verdict', d.verdict],
+            ['Conclusion', d.dismissed ? 'No attack: nothing else bears the verdict out, or it was closed as a false alarm' : 'As the verdict says'],
             ['Threat score', `${d.score.toFixed(6)} (1 − P(benign))`],
             ['ATT&CK technique', d.technique ?? '—'],
             ['Event', d.event_id === null ? '—' : `#${d.event_id}`],

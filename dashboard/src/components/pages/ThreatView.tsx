@@ -1,8 +1,8 @@
 /** Threat View — ranked threats and endpoints, with drill-down to the detections behind each row.
- *  Benign verdicts are counted in the totals but never ranked as threats. */
+ *  Benign and dismissed verdicts are counted in the totals but never ranked as threats. */
 import { useState } from 'react'
 import { api, type Endpoint, type EndpointThreatRow, type ThreatRow } from '../../api'
-import { Empty, Led, endpointLevel } from '../Appliance'
+import { Empty, Led, Verdict, endpointLevel } from '../Appliance'
 import { BarCell, Details, Drawer, Kpi, PageTitle, Widget, WidgetGrid, ago, useApi } from '../Widget'
 
 type Pick = { kind: 'threat'; row: ThreatRow } | { kind: 'endpoint'; row: EndpointThreatRow } | null
@@ -117,7 +117,7 @@ export function ThreatView({ view, endpoints, tick }: { view: 'threats' | 'endpo
 
 function DrillDown({ pick, endpoints, onClose }: { pick: NonNullable<Pick>; endpoints: Endpoint[]; onClose: () => void }) {
   const verdict = pick.kind === 'threat' ? pick.row.verdict : undefined
-  const { data } = useApi(() => api.detections({ limit: 500, verdict }), [verdict])
+  const { data } = useApi(() => api.detections({ limit: 500, verdict, threats: verdict ? 'true' : undefined }), [verdict])
   const rows = (data ?? []).filter((d) =>
     pick.kind === 'threat'
       ? d.technique === pick.row.technique && d.model_kind === pick.row.model_kind
@@ -170,7 +170,7 @@ function DrillDown({ pick, endpoints, onClose }: { pick: NonNullable<Pick>; endp
               <tr key={d.id}>
                 <td className="num">{d.id}</td>
                 <td className="mono">{new Date(d.ts).toLocaleString()}</td>
-                <td className="mono">{pick.kind === 'threat' ? d.hostname : d.verdict}</td>
+                <td className="mono">{pick.kind === 'threat' ? d.hostname : <Verdict of={d} />}</td>
                 <td className="num">{d.score.toFixed(4)}</td>
               </tr>
             ))}

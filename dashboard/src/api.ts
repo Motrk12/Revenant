@@ -211,7 +211,7 @@ export const isConnected = (ep: Endpoint): boolean => !ep.disconnected_at
 /** Everything an endpoint account may see: its own endpoint and nothing about any other. */
 export interface MyEndpoint {
   endpoint: Endpoint
-  detections: { id: number; model_kind: string; verdict: string; score: number; technique: string | null; ts: string }[]
+  detections: { id: number; model_kind: string; verdict: string; score: number; technique: string | null; ts: string; dismissed: boolean }[]
   incidents: { id: number; severity: string; state: string; title: string; opened_at: string; resolved_at: string | null }[]
   recovery: {
     files_total: number
@@ -315,7 +315,7 @@ export const api = {
   systemStatus: () => getJson<SystemStatus>('/api/v1/system/status'),
   timeline: (minutes = 60) => getJson<Timeline>(`/api/v1/stats/timeline${qs({ minutes })}`),
   threatStats: () => getJson<ThreatStats>('/api/v1/stats/threats'),
-  detections: (p: { limit?: number; verdict?: string; min_score?: number } = {}) =>
+  detections: (p: { limit?: number; verdict?: string; min_score?: number; threats?: 'true' } = {}) =>
     getJson<DetectionRow[]>(`/api/v1/detections${qs(p)}`),
   events: (p: { limit?: number; type?: string } = {}) =>
     getJson<EventRow[]>(`/api/v1/events${qs(p)}`),
@@ -329,6 +329,9 @@ export const api = {
   policyTable: () => getJson<PolicyTable>('/api/v1/policy/table'),
   restoreFromDetection: (detectionId: number) =>
     send<RestoreResult>('POST', `/api/v1/detections/${detectionId}/restore`),
+  /** What waits for a decision holds an incident open, unless it is declined with it. */
+  closeIncidents: (ids: number[], how: { decline_waiting?: boolean; false_alarm?: boolean } = {}) =>
+    send<CloseResult>('POST', '/api/v1/incidents/close', { ids, ...how }),
   approve: async (incidentId: number): Promise<IncidentDetail> => {
     const res = await fetch(`/api/v1/incidents/${incidentId}/approve`, {
       method: 'POST',
@@ -473,6 +476,12 @@ export interface ThreatStats {
   endpoints: EndpointThreatRow[]
 }
 
+export interface CloseResult {
+  closed: number[]
+  /** Those that stay open, and why. */
+  left: { id: number; reason: string }[]
+}
+
 export interface DetectionRow {
   id: number
   ts: string
@@ -483,6 +492,8 @@ export interface DetectionRow {
   score: number
   technique: string | null
   event_id: number | null
+  /** The verdict is what the model said; this says that it was found to be no attack. */
+  dismissed: boolean
 }
 
 export interface EventRow {

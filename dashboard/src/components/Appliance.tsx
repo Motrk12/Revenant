@@ -11,6 +11,12 @@ export function Led({ level, children }: { level: Level; children: ReactNode }) 
   return <span className={`ap-led ap-led-${level}`}>{children}</span>
 }
 
+/** A model's verdict, and whether it stood: one connection that looks like a probe is no port scan. */
+export function Verdict({ of: d }: { of: { verdict: string; score: number; dismissed: boolean } }) {
+  if (d.dismissed) return <Led level="ok">no attack ({d.verdict} dismissed)</Led>
+  return <Led level={d.verdict === 'benign' ? 'ok' : d.score >= 0.85 ? 'bad' : 'warn'}>{d.verdict}</Led>
+}
+
 export function Panel({
   title,
   sub,

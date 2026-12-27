@@ -243,7 +243,7 @@ export default function App({ session, onSignOut }: { session: SessionInfo; onSi
           {(page === 'incidents' || page === 'history') && (
             <>
               <PageTitle title={labelOf(page) + ' incidents'} sub="every step is an entry in the audit log" />
-              <Incidents incidents={incidents} selected={selected} onSelect={openIncident} history={page === 'history'} />
+              <Incidents incidents={incidents} selected={selected} onSelect={openIncident} history={page === 'history'} onChanged={refresh} />
             </>
           )}
           {page === 'policy-mode' && (

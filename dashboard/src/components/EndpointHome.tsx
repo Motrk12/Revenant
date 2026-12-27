@@ -6,7 +6,7 @@
  */
 import { useEffect, useState } from 'react'
 import { auth, isConnected, type MyEndpoint, type SessionInfo } from '../api'
-import { Empty, Led, Panel, endpointLevel, severityLevel, when } from './Appliance'
+import { Empty, Led, Panel, Verdict, endpointLevel, severityLevel, when } from './Appliance'
 import { BackupState } from './BackupState'
 import { IncidentAssistant } from './IncidentAssistant'
 import { LogoMark } from './Logo'
@@ -160,7 +160,7 @@ export function EndpointHome({ session, onSignOut }: { session: SessionInfo; onS
                   <tr key={d.id}>
                     <td className="mono">{when(d.ts)}</td>
                     <td>
-                      <Led level={d.verdict === 'benign' ? 'ok' : d.score >= 0.85 ? 'bad' : 'warn'}>{d.verdict}</Led>
+                      <Verdict of={d} />
                     </td>
                     <td className="num">{(d.score * 100).toFixed(1)}%</td>
                     <td className="mono">{d.technique ?? '—'}</td>
