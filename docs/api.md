@@ -222,6 +222,7 @@ installation that failed leaves the PC protected as it was.
 | GET | `/api/v1/incidents` | Incidents, newest first. |
 | GET | `/api/v1/incidents/{id}` | One incident with its action timeline and recovery jobs. |
 | POST | `/api/v1/incidents/{id}/approve` | Approve an incident's actions that are awaiting approval. Holds released in this order: stop the process, restore the damaged files (in `manual` mode), delete. A held `delete` whose file has been restored is not issued; its result becomes `not_needed_restored`. One whose original has no clean version becomes `kept_only_copy`: the encrypted file is all that is left of it. |
+| POST | `/api/v1/incidents/close` | `{"ids", "decline_waiting", "false_alarm"}`: close incidents that are dealt with. Answer: `{"closed": [ids], "left": [{"id", "reason"}]}`. One that waits for a decision stays open unless `decline_waiting` says that the answer is no; its steps get the result `declined`. One whose files are being restored stays open in any case. With `false_alarm` what waits is declined too, and the detections no longer count as attacks. Audited as `close_incident`. A PC is `healthy` again once its last incident is closed. |
 | POST | `/api/v1/detections/{id}/restore` | Operator restore: every file the endpoint wrote from 35 s before the detection on goes back to its newest vault version from before then, as signed restore commands. Opens an `operator restore` incident so it is audited and hash-verified; 503 without a vault or signing key. |
 | POST | `/api/v1/recovery-jobs/{id}/retry` | Try the files of a recovery again that are not back (`waiting`, `failed`, `no_clean_version`, `hash_mismatch`). Audited as `retry_recovery`. 503 without a vault or signing key, 409 for a recovery planned before this server kept what a retry needs. |
 | POST | `/api/v1/assistant/incidents/{id}/explain` | Plain-English explanation of an incident from the local model. Text only. |
@@ -264,9 +265,9 @@ command, change a setting or edit a row.
 | --- | --- | --- |
 | GET | `/api/v1/system/status` | Management server host, platform, uptime, CPU / memory / disk (stdlib only; `null` where a platform offers no reading) and row counts per evidence table. |
 | GET | `/api/v1/stats/timeline?minutes=60` | Per-bucket counts of events, threat and benign detections, alerts, actions and commands. 1-minute buckets up to 3 h, then 5-minute; `minutes` 5–1440. |
-| GET | `/api/v1/stats/threats` | Top threats grouped by verdict, technique and model (count, max score, last seen, endpoints) and top endpoints. Benign verdicts are counted, never ranked as threats. |
+| GET | `/api/v1/stats/threats` | Top threats grouped by verdict, technique and model (count, max score, last seen, endpoints) and top endpoints. Benign and dismissed verdicts are counted, never ranked as threats. |
 | GET | `/api/v1/policy/table` | The mode × action table **computed by calling `services/policy.py`** for every pair, plus each action's hit count in the audit log. The console never keeps its own copy. |
-| GET | `/api/v1/detections?limit&verdict&min_score` | Every model verdict, benign included, newest first. |
+| GET | `/api/v1/detections?limit&verdict&min_score&threats` | Every model verdict, benign included, newest first. `dismissed`: it was found to be no attack, because nothing else bore the verdict out or because its incident was closed as a false alarm. `threats=true` leaves those and the benign ones out. |
 | GET | `/api/v1/events?limit&type` | Raw telemetry as reported. Payloads are attacker-influenced text and are rendered as text only. |
 | GET | `/api/v1/command-log?limit&status` | The signed command channel with issue / delivery / ack times. **Argument values are withheld** (only their names are listed): a restore carries the file's bytes. |
 | GET | `/api/v1/recovery-jobs?limit` | Each recovery run with how many of its files are in which state (table above) and how many are hash-verified. |

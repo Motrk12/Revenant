@@ -117,10 +117,41 @@ def test_flows_that_say_nothing_are_not_even_judged(send, model):
     assert model.calls == 0
 
 
-def test_a_program_that_keeps_asking_a_closed_port_is_no_scan(send, model, outcome):
+def test_a_program_that_keeps_asking_a_closed_port_is_no_scan(send, model, outcome, client):
     for _ in range(120):
         assert send(features=[refused(445, TV)])[0]["verdict"] == "portscan"  # in the log
     assert outcome() == NOTHING
+    # The console does not count what the model said as attacks.
+    totals = client.get("/api/v1/stats/threats").json()["totals"]
+    assert totals == {"detections": 120, "threats": 0, "benign": 120}
+
+
+@pytest.mark.parametrize("score", [0.6, 0.98])
+@pytest.mark.parametrize("late", [{}, {"age_seconds": 6 * 86400}])
+def test_what_this_pc_asks_by_itself_is_not_counted_as_an_attack(
+    send, model, outcome, client, score, late
+):
+    """Eight days of waiting reports, December 2026: a program that asked port 55566 of a computer
+    that was not there, every few seconds, and a video call."""
+    model.score = score
+    for _ in range(10):
+        send(features=[flow(55566, fwd=2), flow(443), flow(24581, protocol=17, syn=0)], **late)
+    assert outcome() == NOTHING
+    assert client.get("/api/v1/stats/threats").json()["totals"]["threats"] == 0
+    assert client.get("/api/v1/detections?threats=true").json() == []
+
+
+def test_a_model_that_is_not_sure_counts_only_against_that_flow(send, model, outcome):
+    model.score = 0.6
+    for port in (22, 80, 135, 139, 3389):
+        send(features=[refused(port, SCANNER)])
+    assert outcome() == NOTHING
+    model.score = 0.98
+    send(features=[refused(5900, SCANNER)])
+    assert outcome() == NOTHING
+    model.score = 0.6
+    send(features=[refused(8080, SCANNER)])
+    assert outcome() == (0, 1, [])  # with the sure one before it
 
 
 def test_a_health_check_is_no_attack(send, model, outcome):
@@ -130,8 +161,12 @@ def test_a_health_check_is_no_attack(send, model, outcome):
 
 
 def test_what_this_pc_starts_never_isolates_it(send, model, outcome):
-    """A video call or a game reaches many ports; a virus that looks for victims does too."""
-    send(features=[request(20000 + i) for i in range(25)])
+    """A virus that looks for victims reaches many services. A download from many peers, a video
+    call or a game reaches many ports too, but high ones."""
+    send(features=[request(20000 + i) for i in range(60)])
+    send(features=[flow(6881 + i % 90, protocol=17, syn=0) for i in range(150)])
+    assert outcome() == NOTHING
+    send(features=[request(1 + i) for i in range(25)])
     model.verdict = "botnet"
     send(features=[request(6667) for _ in range(10)])
     incidents, alerts, orders = outcome()

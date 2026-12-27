@@ -226,6 +226,7 @@ class MyDetectionOut(BaseModel):
     score: float
     technique: str | None
     ts: UtcDatetime
+    dismissed: bool
 
 
 class MyIncidentOut(BaseModel):

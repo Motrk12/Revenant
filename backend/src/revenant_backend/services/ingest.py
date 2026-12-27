@@ -207,9 +207,9 @@ def ingest_batch(
         fallback = None if "suspect" in batch.model_fields_set else target_process
         if actionable(detection):
             damaged, suspect, at_most = None, frozenset(), "respond"
-            if control_unit.decide(detection.score, settings) != "respond":
-                pass  # the score alone keeps it below a response
-            elif detection.model_kind == "behaviour":
+            # Below that the score alone keeps it from a response.
+            sure = control_unit.decide(detection.score, settings) == "respond"
+            if detection.model_kind == "behaviour" and sure:
                 window = settings.evidence_window_seconds
                 if corroboration.files_confirm(session, endpoint.id, window):
                     # The sample judges the last 30 s, not just this batch, so restore everything
@@ -219,8 +219,9 @@ def ingest_batch(
                     at_most = "alert"
             elif detection.model_kind == "network":
                 at_most = "alert" if flow is None else runtime.flows.level(
-                    endpoint.id, sample.source_ip, flow, detection.verdict
+                    endpoint.id, sample.source_ip, flow, detection.verdict, sure=sure
                 )
+                detection.dismissed = at_most == "log"
             control_unit.handle_detection(
                 session, runtime, signer, settings, endpoint, detection,
                 target_process=_offender(sample, fallback), target_files=target_files,
@@ -228,6 +229,12 @@ def ingest_batch(
                 notify=notifications.append, damaged_files=damaged, suspect_hashes=suspect,
                 at_most=at_most,
             )
+        elif late and detection.model_kind == "network" and (
+            detection.verdict == corroboration.PORT_SCAN
+        ):
+            # What else the address did back then is not looked up, and one probe is no scan. A
+            # real one is a burst, which the rule above has recognised.
+            detection.dismissed = True
 
     # Executables this batch backed up, judged by the static model (services/static_scan.py). A
     # verdict is about one file, so the response is about that file alone: it is quarantined

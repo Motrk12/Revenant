@@ -42,6 +42,7 @@ def list_alerts(session: Session = Depends(get_session), limit: int = 100) -> li
     rows = session.execute(
         select(Alert, Detection)
         .join(Detection, Alert.detection_id == Detection.id)
+        .where(Detection.dismissed.is_(False))  # a false alarm is no alert any more
         .order_by(Alert.id.desc())
         .limit(limit)
     ).all()

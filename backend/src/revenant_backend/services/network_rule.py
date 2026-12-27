@@ -17,7 +17,10 @@ as the other.
 
 What this PC does itself is judged more carefully. A browser that reopens its tabs also finishes a
 hundred connections to one port at once, so of the PC's own flows only those of a few packets count,
-and the server raises an alert for them instead of taking the PC off the network.
+and the server raises an alert for them instead of taking the PC off the network. Nor is every
+program that reaches many ports looking for victims: a download from many peers or a game does too,
+at the high ports those choose for themselves. Services to break into are at the low ones, so of
+the PC's own flows only the ports below ``SERVICE_PORTS`` make a scan.
 
 It needs a burst. A slow attack (a few connections a second, or Slowloris until its held
 connections time out) stays under ``BURST_FLOWS`` and is left to the model; so is a ping flood,
@@ -50,6 +53,8 @@ DOS_SHARE = 0.8
 # knock and its answer), so a program really talking to many peers does not count as scanning them.
 SCAN_PORTS = 20
 SCAN_PROBE_PACKETS = 10
+# The ports of well-known services (file sharing, remote access, web, mail) are below this one.
+SERVICE_PORTS = 1024
 
 
 @dataclass(frozen=True)
@@ -113,7 +118,10 @@ def classify(samples: Sequence[FeatureSampleIn]) -> Decision:
         (_, port), hits = Counter((f.protocol, f.port) for f in flows).most_common(1)[0]
         if hits >= DOS_SHARE * len(flows):
             verdicts.append(Verdict("dos", source, len(flows), port))
-        elif len({f.port for f in flows if f.packets <= SCAN_PROBE_PACKETS}) >= SCAN_PORTS:
+        elif len({
+            f.port for f in flows
+            if f.packets <= SCAN_PROBE_PACKETS and (source is not None or f.port < SERVICE_PORTS)
+        }) >= SCAN_PORTS:
             verdicts.append(Verdict("portscan", source, len(flows)))
         else:
             continue  # a burst of neither shape: the model judges it

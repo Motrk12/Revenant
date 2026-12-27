@@ -66,6 +66,16 @@ def test_of_this_pcs_own_flows_only_probes_count():
     assert len(network_rule.classify([flow(443, packets=40) for _ in range(150)]).verdicts) == 1
 
 
+def test_this_pc_scans_when_it_knocks_on_services_not_when_it_has_many_peers():
+    [verdict] = network_rule.classify(scan(source=None)).verdicts
+    assert verdict.verdict == "portscan" and verdict.source_ip is None
+    # A torrent on 21 December 2026: 100 ports, of them 80, 443, 53 and 123 below 1024.
+    peers = [flow(port, None) for port in range(6881, 6981)]
+    peers += [flow(port, None) for port in (80, 443, 443, 443, 53, 53, 123)]
+    assert network_rule.classify(peers).verdicts == []
+    assert len(network_rule.classify([flow(p) for p in range(6881, 7001)]).verdicts) == 1
+
+
 def test_a_dos_still_counts_with_some_other_traffic_in_the_burst():
     samples = flood(130) + [flow(443) for _ in range(20)]  # 87% to port 8000
     [verdict] = network_rule.classify(samples).verdicts

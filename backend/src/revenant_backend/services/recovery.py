@@ -568,6 +568,17 @@ def _settle(session: Session, job: RecoveryJob) -> None:
     session.flush()
 
 
+def give_up(session: Session, job: RecoveryJob, reason: str) -> None:
+    """A person decided not to restore the files that were held for that decision. They can still be
+    asked for one by one, like every file that is not back."""
+    held = [f for f in job.files if f.status == "pending"]
+    for record in held:
+        _finish(record, "failed", reason)
+    session.flush()
+    if held:
+        _settle(session, job)
+
+
 def _file_of(session: Session, command: Command) -> RecoveryFile | None:
     return session.scalar(select(RecoveryFile).where(RecoveryFile.command_id == command.id))
 

@@ -12,7 +12,8 @@ server blocks an address, takes a PC off the network or stops a program:
 * a behaviour verdict by what the files hold now (``files_confirm``).
 
 Without that it becomes an alert, or, for a single knock on a single port, only a line in the
-detection log. What the rules decide (network_rule.py, encryption_rule.py) needs no backing.
+detection log that says it was dismissed. What the rules decide (network_rule.py,
+encryption_rule.py) needs no backing.
 """
 
 import ipaddress
@@ -98,22 +99,29 @@ class FlowWindow:
         with self._lock:
             self._ruled[endpoint_id, source_ip] = self._clock()
 
-    def level(self, endpoint_id: int, source_ip: str | None, flow: Flow, verdict: str) -> str:
+    def level(
+        self, endpoint_id: int, source_ip: str | None, flow: Flow, verdict: str, sure: bool = True
+    ) -> str:
         """Remember this flow, which the model judged to be `verdict`, and say what all of them
-        together allow: "respond", "alert" or "log"."""
+        together allow: "respond", "alert" or "log". One the model was not `sure` about is judged
+        by what is remembered, but does not count against later ones."""
         source = attacker(source_ip)
+        this = _Judged(self._clock(), flow.protocol, flow.port, verdict, flow.opened)
         with self._lock:
-            now = self._clock()
+            now = this.at
             self._sweep(now)
             seen = self._judged.setdefault((endpoint_id, source), deque(maxlen=2 * BURST_FLOWS))
-            seen.append(_Judged(now, flow.protocol, flow.port, verdict, flow.opened))
-            recent = [j for j in seen if now - j.at <= WINDOW_SECONDS]
+            recent = [j for j in seen if now - j.at <= WINDOW_SECONDS] + [this]
+            if sure:
+                seen.append(this)
             ruled = source and now - self._ruled.get((endpoint_id, source), -1e9) <= WINDOW_SECONDS
 
-        knocked = len({(j.protocol, j.port) for j in recent if j.verdict == PORT_SCAN})
+        ports = {(j.protocol, j.port) for j in recent if j.verdict == PORT_SCAN}
+        knocked = len(ports)
         if source is None:
             # This PC opened the connections. Whatever they are, no address is to be blocked for it.
-            many = knocked >= network_rule.SCAN_PORTS
+            services = sum(port < network_rule.SERVICE_PORTS for _, port in ports)
+            many = services >= network_rule.SCAN_PORTS
             return "alert" if verdict != PORT_SCAN or many else "log"
         here = [j for j in recent if (j.protocol, j.port) == (flow.protocol, flow.port)]
         # To the model a storm of short connections to one port is a "scan" too. A program that asks

@@ -88,6 +88,9 @@ class Detection(Base):
     score: Mapped[float] = mapped_column(Float)  # threat score 1 - P(benign)
     technique: Mapped[str | None] = mapped_column(String(32), default=None)  # MITRE ATT&CK id
     ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True, default=_now)
+    # The verdict is what the model said. True: it is no attack, because the server found nothing
+    # that bears it out (services/corroboration.py), or because a person said so (closing.py).
+    dismissed: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
     event: Mapped["Event | None"] = relationship(back_populates="detections")
     alert: Mapped["Alert | None"] = relationship(back_populates="detection", uselist=False)

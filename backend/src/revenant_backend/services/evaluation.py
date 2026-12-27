@@ -13,7 +13,7 @@ subtracting one from the other would otherwise raise.
 
 from datetime import UTC, datetime
 
-from sqlalchemy import case, func, select
+from sqlalchemy import case, func, literal_column, null, select
 from sqlalchemy.orm import Session, load_only
 
 from revenant_backend.models import (
@@ -69,6 +69,10 @@ def _summarise(samples: list[float]) -> dict:
     }
 
 
+# Written into the statement: to PostgreSQL two parameters with the same value are not the same.
+BENIGN = literal_column("'benign'")
+
+
 def _counts(session: Session, column) -> dict[str, int]:
     rows = session.execute(select(column, func.count()).group_by(column)).all()
     return {str(value): int(count) for value, count in rows}
@@ -77,11 +81,13 @@ def _counts(session: Session, column) -> dict[str, int]:
 def detection_metrics(session: Session) -> dict:
     """What was detected, and which ATT&CK techniques were actually exercised."""
     scores = [row[0] for row in session.execute(select(Detection.score)).all()]
+    # What a detection came to in the end: a dismissed one was no attack.
+    dismissed = Detection.dismissed.is_(True)
     return {
         "total": len(scores),
-        "by_verdict": _counts(session, Detection.verdict),
+        "by_verdict": _counts(session, case((dismissed, BENIGN), else_=Detection.verdict)),
         "by_model_kind": _counts(session, Detection.model_kind),
-        "by_technique": _counts(session, Detection.technique),
+        "by_technique": _counts(session, case((dismissed, null()), else_=Detection.technique)),
         "score": _summarise(scores),
         "alerts_raised": int(session.scalar(select(func.count(Alert.id))) or 0),
     }

@@ -14,7 +14,7 @@ from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import distinct, func, or_, select
+from sqlalchemy import and_, distinct, func, or_, select
 from sqlalchemy.orm import Session, defer
 
 from revenant_backend.deps import get_session, get_vault
@@ -40,6 +40,8 @@ from revenant_backend.vault_client import VaultUnavailable
 router = APIRouter(prefix="/api/v1", tags=["monitor"], dependencies=[Depends(require_operator)])
 
 BENIGN = "benign"
+# What a model said, unless it was found to be no attack.
+IS_THREAT = and_(Detection.verdict != BENIGN, Detection.dismissed.is_(False))
 
 
 def _utc(ts: datetime | None) -> datetime | None:
@@ -128,10 +130,10 @@ def timeline(
             series[key][i] += 1
 
     add("events", session.scalars(select(Event.ts).where(Event.ts >= since)))
-    for ts, verdict in session.execute(
-        select(Detection.ts, Detection.verdict).where(Detection.ts >= since)
+    for ts, threat in session.execute(
+        select(Detection.ts, IS_THREAT).where(Detection.ts >= since)
     ):
-        add("benign" if verdict == BENIGN else "threats", [ts])
+        add("threats" if threat else "benign", [ts])
     add("alerts", session.scalars(select(Alert.created_at).where(Alert.created_at >= since)))
     add("actions", session.scalars(select(Action.ts).where(Action.ts >= since)))
     add("commands", session.scalars(select(Command.issued_at).where(Command.issued_at >= since)))
@@ -150,7 +152,8 @@ def timeline(
 @router.get("/stats/threats")
 def threat_stats(session: Session = Depends(get_session)) -> dict:
     """Top threats (by verdict and technique) and top endpoints, over every detection recorded:
-    the threat-view pages. Benign detections are counted but never listed as threats."""
+    the threat-view pages. Benign and dismissed detections are counted but never listed as
+    threats."""
     threats = [
         {
             "verdict": verdict,
@@ -171,7 +174,7 @@ def threat_stats(session: Session = Depends(get_session)) -> dict:
                 func.max(Detection.ts),
                 func.count(distinct(Detection.endpoint_id)),
             )
-            .where(Detection.verdict != BENIGN)
+            .where(IS_THREAT)
             .group_by(Detection.verdict, Detection.technique, Detection.model_kind)
             .order_by(func.count(Detection.id).desc())
         )
@@ -181,12 +184,12 @@ def threat_stats(session: Session = Depends(get_session)) -> dict:
     per_endpoint: dict[int, dict] = defaultdict(
         lambda: {"detections": 0, "threats": 0, "max_score": 0.0, "last_seen": None}
     )
-    for endpoint_id, verdict, score, ts in session.execute(
-        select(Detection.endpoint_id, Detection.verdict, Detection.score, Detection.ts)
+    for endpoint_id, threat, score, ts in session.execute(
+        select(Detection.endpoint_id, IS_THREAT, Detection.score, Detection.ts)
     ):
         row = per_endpoint[endpoint_id]
         row["detections"] += 1
-        if verdict != BENIGN:
+        if threat:
             row["threats"] += 1
             row["max_score"] = max(row["max_score"], score)
         ts = _utc(ts)
@@ -227,13 +230,17 @@ def list_detections(
     limit: int = 200,
     verdict: str | None = None,
     min_score: float | None = None,
+    threats: bool = False,
 ) -> list[dict]:
-    """Every model verdict, benign ones included, newest first: the Log & Report detection log."""
+    """Every model verdict, benign ones included, newest first: the Log & Report detection log.
+    `threats` leaves out those that are benign or were dismissed."""
     query = select(Detection).order_by(Detection.id.desc()).limit(_limit(limit))
     if verdict:
         query = query.where(Detection.verdict == verdict)
     if min_score is not None:
         query = query.where(Detection.score >= min_score)
+    if threats:
+        query = query.where(IS_THREAT)
     hosts = _hostnames(session)
     return [
         {
@@ -246,6 +253,7 @@ def list_detections(
             "score": d.score,
             "technique": d.technique,
             "event_id": d.event_id,
+            "dismissed": d.dismissed,
         }
         for d in session.scalars(query)
     ]
