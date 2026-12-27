@@ -51,9 +51,15 @@ NEIGHBOUR_PORTS = frozenset({67, 68, 137, 138, 1900, 3702, 5353, 5355})
 def says_nothing(flow: Flow, source_ip: str | None) -> bool:
     """Whether a flow is no basis for any verdict, so the model is not asked about it: the rest of
     a connection whose beginning was not seen, a device announcing itself, or an answer that came
-    after the question was forgotten. The agent leaves most of these out; older ones do not."""
+    after the question was forgotten. The agent leaves most of these out; older ones do not.
+
+    Nor is half a connection. In December 2026 an agent reported 50,537 TCP connections its PC had
+    made in five days, web pages and a database among them, and not one packet that came back. What
+    a scan, a flood or stolen data on its way out look like to the model is much sent and nothing
+    received, so it found all three. This holds for the PC's own connections only: what somebody
+    else sends counts whether this PC answers or not."""
     if flow.protocol != UDP:
-        return not flow.begins
+        return not flow.begins or (source_ip is None and flow.one_sided)
     if flow.port in NEIGHBOUR_PORTS and flow.backward == 0:
         return True
     return source_ip is not None and flow.port >= CLIENT_PORTS

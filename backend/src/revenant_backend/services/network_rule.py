@@ -20,7 +20,9 @@ hundred connections to one port at once, so of the PC's own flows only those of 
 and the server raises an alert for them instead of taking the PC off the network. Nor is every
 program that reaches many ports looking for victims: a download from many peers or a game does too,
 at the high ports those choose for themselves. Services to break into are at the low ones, so of
-the PC's own flows only the ports below ``SERVICE_PORTS`` make a scan.
+the PC's own flows only the ports below ``SERVICE_PORTS`` make a scan. Some of its own flows do not
+count at all (``_probes``): the rest of older connections, those of which only the PC's side was
+seen, and answered questions, since opening many pages at once looks up a hundred names.
 
 It needs a burst. A slow attack (a few connections a second, or Slowloris until its held
 connections time out) stays under ``BURST_FLOWS`` and is left to the model; so is a ping flood,
@@ -65,6 +67,9 @@ class Flow:
     backward: float = 0.0  # of them, those that came back
     begins: bool = True  # False for the rest of a TCP connection whose beginning was not seen
     opened: bool = True  # False when a TCP connection was asked for but not made
+    # True when the caller acknowledged something, though nothing that came back was seen. There was
+    # an answer, then, and the agent missed it.
+    one_sided: bool = False
 
 
 @dataclass(frozen=True)
@@ -91,13 +96,23 @@ def read(sample: FeatureSampleIn) -> Flow | None:
         # Every packet of a connection but its first acknowledges something, unless it resets it.
         # A probe that is neither (a FIN, NULL or Xmas scan) belongs to no connection: it is all
         # there is. Whatever came back may do either.
-        alone = float(values[ACK_FLAGS]) <= backward and float(values[RST_FLAGS]) <= backward
+        acks = float(values[ACK_FLAGS])
+        alone = acks <= backward and float(values[RST_FLAGS]) <= backward
         return Flow(
             port, protocol, float(values[FWD_PACKETS]) + backward, backward,
             begins=protocol != TCP or syn > 0 or alone, opened=protocol != TCP or syn >= 2,
+            one_sided=protocol == TCP and backward == 0 and syn > 0 and acks > 0,
         )
     except (TypeError, ValueError, OverflowError):  # a NaN or infinite port: not a flow to judge
         return None
+
+
+def _probes(flow: Flow) -> bool:
+    """Whether a flow this PC started can be part of a flood or a scan by it."""
+    answered = flow.protocol == UDP and flow.backward > 0
+    return (
+        flow.packets <= SCAN_PROBE_PACKETS and flow.begins and not flow.one_sided and not answered
+    )
 
 
 def classify(samples: Sequence[FeatureSampleIn]) -> Decision:
@@ -105,7 +120,7 @@ def classify(samples: Sequence[FeatureSampleIn]) -> Decision:
     by_source: dict[str | None, list[tuple[int, Flow]]] = defaultdict(list)
     for index, sample in enumerate(samples):
         flow = read(sample)
-        if flow is None or (sample.source_ip is None and flow.packets > SCAN_PROBE_PACKETS):
+        if flow is None or (sample.source_ip is None and not _probes(flow)):
             continue
         by_source[sample.source_ip].append((index, flow))
 

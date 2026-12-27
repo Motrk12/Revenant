@@ -76,6 +76,22 @@ def test_this_pc_scans_when_it_knocks_on_services_not_when_it_has_many_peers():
     assert len(network_rule.classify([flow(p) for p in range(6881, 7001)]).verdicts) == 1
 
 
+def test_looking_up_many_names_at_once_is_no_dos_but_a_flood_of_packets_is():
+    # 22 December 2026: 62 lookups with an answer, 30 without, and what was left of 41 connections.
+    lookups = [flow(53, None, protocol=17) for _ in range(62)]
+    lookups += [flow(53, None, protocol=17, packets=0) for _ in range(30)]
+    leftovers = [flow(443, None) for _ in range(41)]
+    for sample in leftovers:
+        sample.values[network_rule.ACK_FLAGS] = 2.0
+    assert network_rule.classify(lookups + leftovers).verdicts == []
+    assert network_rule.classify([flow(53, None, protocol=17)] * 150).verdicts == []
+    unanswered = [flow(53, None, protocol=17, packets=0)] * 150
+    assert [v.verdict for v in network_rule.classify(unanswered).verdicts] == ["dos"]
+    # From somebody else, all of it counts.
+    assert [v.verdict for v in network_rule.classify([flow(53, protocol=17)] * 150).verdicts] == [
+        "dos"]
+
+
 def test_a_dos_still_counts_with_some_other_traffic_in_the_burst():
     samples = flood(130) + [flow(443) for _ in range(20)]  # 87% to port 8000
     [verdict] = network_rule.classify(samples).verdicts

@@ -208,6 +208,20 @@ or a late answer is not given to the model at all. The network rule keeps decidi
 of a hundred flows in five seconds, except that a burst this PC started is an alert too: a browser that
 reopens its tabs does that.
 
+**Half a connection (27 December 2026).** The same laptop's agent had kept 6,830 reports while the server
+was off. They hold 50,537 TCP connections the laptop had made, and not one packet that came back, though
+26,895 of them acknowledged some. To the model that is a port scan (13,195 flows) or infiltration (9), and
+the network rule called two bursts of web pages a DoS. The server now leaves out a connection of the PC's
+own of which only one side was seen, and the rule no longer counts answered name lookups or the rest of
+older connections. Of the 5,572 reports with network traffic none leads to an alert or counts as an attack
+any more, and the recorded attacks are still answered. These reports hold no attack, so they say nothing
+about what is missed.
+
+**Known limit.** That agent also reported no TCP connection from outside at all, so a port scan or a flood
+over TCP from another device would not have been seen on this PC. UDP was seen both ways. The likely reason
+is Windows Firewall, which can keep incoming TCP from a raw socket whose program has no inbound rule. This
+is not confirmed yet, and nothing in the agent has been changed for it.
+
 A verdict of the behaviour model leads to a response only when at least two files lost their content
 in the same 35 seconds: ordinary content became random-looking, a known format is gone, a file became
 clearly more random (attackers in a hurry encrypt only parts of each file), or random bytes appeared

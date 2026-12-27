@@ -117,6 +117,36 @@ def test_flows_that_say_nothing_are_not_even_judged(send, model):
     assert model.calls == 0
 
 
+# This PC's own connections as an agent reported them that saw nothing of what came back: a page, a
+# connection used for two minutes, a program that gives up, a database.
+ONE_SIDED = [
+    flow(443, fwd=5, ack=4, rst=1), flow(2096, fwd=46, ack=45), flow(55566, fwd=3, ack=2, rst=1),
+    flow(5432, fwd=759, ack=758),
+]
+
+
+@pytest.mark.parametrize("verdict", ["portscan", "infiltration", "dos", "botnet"])
+@pytest.mark.parametrize("late", [{}, {"age_seconds": 6 * 86400}])
+def test_half_a_connection_is_no_attack(send, model, outcome, verdict, late):
+    model.verdict = verdict
+    assert send(features=ONE_SIDED, **late) == []
+    # 21 December 2026: a hundred web connections in one report were a "dos".
+    assert send(features=[ONE_SIDED[0]] * 150, **late) == []
+    assert model.calls == 0 and outcome() == NOTHING
+
+
+def test_what_somebody_else_sends_counts_though_this_pc_does_not_answer(send, model, outcome):
+    [found] = send(features=[flow(8000, SCANNER, fwd=3, ack=2)] * 150)
+    assert (found["model_kind"], found["verdict"]) == ("network_rule", "dos")
+    assert ("block_ip", SCANNER) in outcome()[2]
+
+
+def test_what_this_pc_sends_out_whole_is_still_reported(send, model, outcome):
+    model.verdict = "infiltration"
+    assert send(features=[flow(443, fwd=700, bwd=300, syn=2, ack=999)]) != []
+    assert outcome() == (0, 1, [])
+
+
 def test_a_program_that_keeps_asking_a_closed_port_is_no_scan(send, model, outcome, client):
     for _ in range(120):
         assert send(features=[refused(445, TV)])[0]["verdict"] == "portscan"  # in the log
@@ -131,8 +161,7 @@ def test_a_program_that_keeps_asking_a_closed_port_is_no_scan(send, model, outco
 def test_what_this_pc_asks_by_itself_is_not_counted_as_an_attack(
     send, model, outcome, client, score, late
 ):
-    """Eight days of waiting reports, December 2026: a program that asked port 55566 of a computer
-    that was not there, every few seconds, and a video call."""
+    """A program that asks a computer that is not there, a page that is slow, and a video call."""
     model.score = score
     for _ in range(10):
         send(features=[flow(55566, fwd=2), flow(443), flow(24581, protocol=17, syn=0)], **late)
