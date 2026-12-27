@@ -9,6 +9,7 @@ dead, as damaged files do from the vault).
 | `revenant-mark-on-dark.svg` | the mark on dark grounds: green `#3aa585`, eyes in the ground colour `#10171d` |
 | `revenant-mark-512.png`, `revenant-mark-192.png` | raster copies for documents and slides |
 | `revenant-mark-on-dark-512.png` | raster copy for dark slides |
+| `revenant-discord-icon.png` | 1024 x 1024 on the ground colour, with room for Discord's round crop |
 
 In the console the mark is drawn inline by `dashboard/src/components/Logo.tsx`, so it follows the
 theme's accent colour; the browser tab uses `dashboard/public/favicon.svg`.

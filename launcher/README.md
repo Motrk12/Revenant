@@ -71,7 +71,8 @@ While Revenant runs, your Discord profile can show it the way it shows a game. T
 it up:
 
 1. Open <https://discord.com/developers/applications>, choose **New Application** and give it the name
-   that your profile should show, for example `Revenant Management Server`.
+   that your profile should show, for example `Revenant Management Server`. Its icon can be
+   `docs/brand/revenant-discord-icon.png`.
 2. Copy the **Application ID** from its **General Information** page. It is a number and no secret.
 3. Add this line to `infra\.env` with your number, and start Revenant again:
 
