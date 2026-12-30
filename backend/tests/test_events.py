@@ -327,3 +327,19 @@ def test_a_write_the_agent_could_not_back_up_is_still_restored(session, client, 
     assert client.post("/api/v1/events", headers=agent_headers, json=batch).status_code == 200
     endpoint = session.scalars(select(Endpoint)).one()
     assert _recently_changed(session, endpoint.id, 35) == (["C:/doc1.txt"], frozenset())
+
+
+def test_a_report_kept_from_before_an_update_does_not_bring_the_old_version_back(
+    client, session, agent_headers
+):
+    # An agent hands in what it could not send for days, in turns with what happens now.
+    def report(**batch):
+        answer = client.post(
+            "/api/v1/events", headers=agent_headers,
+            json={"hostname": "PC-01", "events": [], "features": [], **batch})
+        assert answer.status_code == 200, answer.text
+        return session.scalar(select(Endpoint.agent_version))
+
+    assert report(agent_version="0.3.1.0", age_seconds=1) == "0.3.1.0"
+    assert report(agent_version="0.1.0.0", age_seconds=2 * 86_400) == "0.3.1.0"
+    assert report(agent_version="0.3.2.0", age_seconds=1) == "0.3.2.0"
