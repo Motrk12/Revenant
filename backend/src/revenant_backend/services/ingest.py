@@ -24,6 +24,7 @@ from revenant_backend.services import (
     corroboration,
     encryption_rule,
     first_backup,
+    fresh_start,
     identity,
     network_rule,
     recovery,
@@ -77,6 +78,8 @@ def ingest_batch(
     vault=None,
     scanner=None,
 ) -> tuple[EventBatchResult, list[dict]]:
+    if fresh_start.predates(session, batch.age_seconds):
+        return _answer(session, settings, endpoint, batch), []
     late = _is_late(session, endpoint, batch, settings.evidence_window_seconds)
     if not late:  # a report kept from before an update still names the old version
         endpoint.hostname = batch.hostname or endpoint.hostname
@@ -247,17 +250,26 @@ def ingest_batch(
                     quarantine_files=[str(event.payload["path"])], recover=False,
                 )
 
-    result = EventBatchResult(
+    result = _answer(session, settings, endpoint, batch)
+    result.accepted_events = len(persisted)
+    result.detections = detections
+    result.rejected_samples = rejected
+    return result, notifications
+
+
+def _answer(
+    session: Session, settings: Settings, endpoint: Endpoint, batch: EventBatchIn
+) -> EventBatchResult:
+    """What every report is answered with: who the PC is here, and where its backups belong."""
+    return EventBatchResult(
         vault_token=identity.missing_vault_key(
             endpoint, batch.vault_key, settings.vault_backend_token
         ),
         endpoint_id=endpoint.id,
-        accepted_events=len(persisted),
-        detections=detections,
-        rejected_samples=rejected,
+        accepted_events=0,
+        detections=[],
         backup_set=first_backup.current_set(session),
     )
-    return result, notifications
 
 
 def _is_late(session: Session, endpoint: Endpoint, batch: EventBatchIn, window: float) -> bool:
