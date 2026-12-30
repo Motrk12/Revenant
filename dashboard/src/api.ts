@@ -599,6 +599,16 @@ export interface UpdateMessage {
   [key: string]: unknown
 }
 
+/** Whether the server has a newer console than the page that is open. The build names its script after
+ *  the content, so another name is another version. False where there is no build (npm run dev). */
+export async function isOutdated(): Promise<boolean> {
+  const running = document.querySelector('script[src^="/assets/"]')?.getAttribute('src')
+  if (!running) return false
+  const reply = await fetch('/', { cache: 'no-cache' })
+  const page = reply.ok ? await reply.text() : ''
+  return page.includes('src="/assets/') && !page.includes(`src="${running}"`)
+}
+
 // Connect to the live-update WebSocket, auto-reconnecting. Returns a disposer.
 export function connectUpdates(onMessage: (m: UpdateMessage) => void): () => void {
   let socket: WebSocket | null = null

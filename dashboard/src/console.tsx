@@ -13,6 +13,8 @@ export interface ConsoleData {
   metrics: OperationalMetrics | null
   vault: VaultStatus | null
   offline: boolean
+  /** The server has a newer console than this page. */
+  outdated: boolean
   /** Goes up with every refresh: what a page loads by itself is loaded again. */
   tick: number
   /** The same for what costs the server more: goes up twice a minute. */

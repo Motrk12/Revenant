@@ -40,7 +40,7 @@ export const config = (system: Partial<AppConfig['system']> = {}): AppConfig => 
 export function show(page: ReactElement, over: Partial<ConsoleData> = {}) {
   const data: ConsoleData = {
     session: session(), endpoints: [], incidents: [], warnings: [], mode: 'semi_auto', config: config(), metrics: null, vault: null,
-    offline: false, tick: 0, slowTick: 0, autoRefresh: true, setAutoRefresh: vi.fn(), refresh: vi.fn(async () => {}), signOut: vi.fn(), ...over,
+    offline: false, outdated: false, tick: 0, slowTick: 0, autoRefresh: true, setAutoRefresh: vi.fn(), refresh: vi.fn(async () => {}), signOut: vi.fn(), ...over,
   }
   const around = (inside: ReactElement, more: Partial<ConsoleData> = {}) => <ConsoleContext value={{ ...data, ...more }}>{inside}</ConsoleContext>
   const view = render(around(page))

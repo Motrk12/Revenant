@@ -167,7 +167,7 @@ export function Page({
   needsListed?: boolean
   children: ReactNode
 }) {
-  const { mode, config, offline, vault } = useConsole()
+  const { mode, config, offline, outdated, vault } = useConsole()
   useEffect(() => {
     document.title = title === 'Revenant' ? title : `${title} - Revenant`
   }, [title])
@@ -191,6 +191,14 @@ export function Page({
       {offline && (
         <p className="banner bad-banner" role="alert">
           The server does not answer. What you see is the last it said. Check that Revenant is running on the management server.
+        </p>
+      )}
+      {outdated && !offline && (
+        <p className="banner row no-print" role="status">
+          <span className="grow">There is a newer version of this console.</span>
+          <button type="button" className="btn" onClick={() => location.reload()}>
+            Load it
+          </button>
         </p>
       )}
       {vaultNeed && (

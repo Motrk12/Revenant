@@ -68,6 +68,20 @@ def test_warnings_are_the_alerts_nothing_was_done_about(client, session):
     assert client.get("/api/v1/alerts", params={"severity": "high"}).json() == []
 
 
+def test_a_browser_asks_whether_the_console_is_still_the_same(settings, tmp_path):
+    (tmp_path / "dist" / "assets").mkdir(parents=True)
+    (tmp_path / "dist" / "index.html").write_text("<title>Revenant</title>")
+    (tmp_path / "dist" / "assets" / "index-abc.js").write_text("1")
+    settings.dashboard_dist = tmp_path / "dist"
+    client = TestClient(create_app(settings))
+
+    page = client.get("/")
+    assert page.status_code == 200 and page.headers["cache-control"] == "no-cache"
+    again = client.get("/", headers={"If-None-Match": page.headers["etag"]})
+    assert again.status_code == 304 and again.headers["cache-control"] == "no-cache"
+    assert "immutable" in client.get("/assets/index-abc.js").headers["cache-control"]
+
+
 def test_times_carry_utc_offset(client, session):
     # SQLite returns naive datetimes. Sent without an offset, a browser reads them as local time,
     # and an endpoint that checked in a second ago shows as "3h ago" in UTC+3.

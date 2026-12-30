@@ -94,6 +94,28 @@ describe('the console looks for news by itself', () => {
   })
 })
 
+describe('a newer console on the server', () => {
+  const script = document.createElement('script')
+  const serve = (name: string) =>
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, text: async () => `<script type="module" src="/assets/${name}.js"></script>` })))
+
+  beforeEach(() => {
+    script.setAttribute('src', '/assets/index-old.js')
+    document.head.append(script)
+  })
+  afterEach(() => script.remove())
+
+  it('is offered on a page that has been open since before', async () => {
+    serve('index-old')
+    open()
+    await seconds(35)
+    expect(screen.queryByText(/newer version/)).toBeNull()
+    serve('index-new')
+    await seconds(35)
+    expect(screen.getByRole('button', { name: 'Load it' })).toBeTruthy()
+  })
+})
+
 describe('addresses', () => {
   const go = async (hash: string) => {
     act(() => {

@@ -13,7 +13,10 @@ import { Pane } from '../ui'
 import { useHeld } from './Overview'
 
 export function Wall() {
-  const { endpoints, incidents, warnings, metrics, vault, offline } = useConsole()
+  const { endpoints, incidents, warnings, metrics, vault, offline, outdated } = useConsole()
+  useEffect(() => {
+    if (outdated) location.reload() // nobody stands at the wall to press a button
+  }, [outdated])
   const { data: held } = useHeld()
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {

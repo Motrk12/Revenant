@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   api,
   connectUpdates,
+  isOutdated,
   type AppConfig,
   type Endpoint,
   type Incident,
@@ -58,6 +59,7 @@ export default function App({ session, onSignOut }: { session: SessionInfo; onSi
   const [route, setRoute] = useState<Route>(() => readRoute(location.hash))
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [offline, setOffline] = useState(false)
+  const [outdated, setOutdated] = useState(false)
   const [autoRefresh, setAutoRefresh] = useState(true)
   const [tick, setTick] = useState(0)
   const [slowTick, setSlowTick] = useState(0)
@@ -97,6 +99,7 @@ export default function App({ session, onSignOut }: { session: SessionInfo; onSi
       if (Date.now() - lastSlow.current >= SLOW_EVERY_MS) {
         lastSlow.current = Date.now()
         setSlowTick((t) => t + 1)
+        isOutdated().then(setOutdated, () => {}) // no answer says nothing about the version
       }
     }
   }, [])
@@ -127,6 +130,7 @@ export default function App({ session, onSignOut }: { session: SessionInfo; onSi
       metrics: loaded?.metrics ?? null,
       vault: loaded?.vault ?? null,
       offline,
+      outdated,
       tick,
       slowTick,
       autoRefresh,
@@ -134,7 +138,7 @@ export default function App({ session, onSignOut }: { session: SessionInfo; onSi
       refresh,
       signOut: onSignOut,
     }),
-    [session, loaded, offline, tick, slowTick, autoRefresh, refresh, onSignOut],
+    [session, loaded, offline, outdated, tick, slowTick, autoRefresh, refresh, onSignOut],
   )
 
   return (

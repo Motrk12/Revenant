@@ -101,9 +101,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Mounted last so it never shadows the API or health routes.
     dist = Path(settings.dashboard_dist)
     if (dist / "index.html").exists():
-        app.mount("/", StaticFiles(directory=str(dist), html=True), name="dashboard")
+        app.mount("/", ConsoleFiles(directory=str(dist), html=True), name="dashboard")
 
     return app
+
+
+class ConsoleFiles(StaticFiles):
+    """The built console. A browser that is told nothing keeps a page for hours without asking, and
+    went on showing the console of before an update. So it has to ask each time. The files under
+    ``assets`` have a name of their own for every content, so those it may keep."""
+
+    def file_response(self, full_path, *args, **kwargs) -> Response:
+        response = super().file_response(full_path, *args, **kwargs)
+        kept = Path(full_path).parent.name == "assets"
+        response.headers["Cache-Control"] = (
+            "public, max-age=31536000, immutable" if kept else "no-cache"
+        )
+        return response
 
 
 def __getattr__(name: str) -> FastAPI:
