@@ -75,6 +75,20 @@ Not reported, because to the network model each of these looks like one probe of
 The rest of a connection to one of this PC's own services is reported: a flood can be made of such
 packets, and the server recognises one by their number.
 
+**What Windows Firewall hides.** It also decides what a program sees that only watches packets. Without a
+rule for the agent, the sensor gets everything the PC sends and no TCP packet it receives, so a port scan
+or a flood from another device goes unseen. While the sensor runs there is therefore a rule named
+`RevenantSensor`, which lets `Revenant.Agent.exe` receive. It is for that program only. The agent listens
+on no TCP port, and over UDP it only asks where the server is and checks each answer
+against its own certificate, so the rule makes nothing else on the PC reachable. Block rules win over it: a
+blocked attacker stays blocked and an isolated PC isolated. The rule is taken out when the agent stops or
+network monitoring is turned off.
+
+The agent checks that it works (`IncomingCheck.cs`). After twenty connections of the PC's own that were
+answered, though no answer was seen, it adds the rule again and says so in its log. If that does not help,
+for example because an antivirus has a firewall of its own, the Revenant Agent window says that network
+attacks go unseen.
+
 ## Backups
 
 **Changed files.** The watcher hands every created, changed or renamed file to four workers, which

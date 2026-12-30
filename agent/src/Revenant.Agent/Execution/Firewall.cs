@@ -10,6 +10,8 @@ namespace Revenant.Agent.Execution;
 /// The rules Revenant adds to Windows Firewall: blocking one attacker, or everything except the
 /// management server. Windows keeps them across restarts, and so does this class what they were made for:
 /// when the server gets another address, or the PC another network, an isolated PC has its rules renewed.
+///
+/// One more rule opens something: <see cref="ShowIncoming"/> lets the network sensor see what arrives.
 /// </summary>
 public sealed class Firewall
 {
@@ -130,6 +132,40 @@ public sealed class Firewall
             var ok = _netsh($"advfirewall firewall add rule name={name} dir=in action=block remoteip={address}")
                 & _netsh($"advfirewall firewall add rule name={name} dir=out action=block remoteip={address}");
             return new ExecutionResult(ok, ok ? $"blocked {address} (in and out)" : "netsh refused the block rules (is the agent elevated?)");
+        }
+    }
+
+    public const string SensorRule = "RevenantSensor";
+
+    /// <summary>
+    /// Let <paramref name="program"/> receive. Windows Firewall also decides what a program sees that only
+    /// watches packets: without such a rule the sensor got every packet this PC sent and no TCP packet it
+    /// received, so a port scan or a flood from another device went unseen.
+    ///
+    /// The rule is for this one program, which listens on no TCP port. No other program can be reached
+    /// through it, and a block rule still wins, so an attacker that is blocked stays blocked.
+    /// </summary>
+    public bool ShowIncoming(string? program)
+    {
+        // Started as "dotnet Revenant.Agent.dll", the program is the one every .NET program shares.
+        if (string.IsNullOrEmpty(program) || Path.GetFileNameWithoutExtension(program).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        lock (_gate)
+        {
+            _netsh($"advfirewall firewall delete rule name={SensorRule}"); // also one for a folder it was in before
+            return _netsh($"advfirewall firewall add rule name={SensorRule} dir=in action=allow program=\"{program}\"");
+        }
+    }
+
+    /// <summary>Take that rule out again, when the sensor stops or is turned off.</summary>
+    public void HideIncoming(string? program)
+    {
+        lock (_gate)
+        {
+            _netsh($"advfirewall firewall delete rule name={SensorRule} program=\"{program}\"");
         }
     }
 

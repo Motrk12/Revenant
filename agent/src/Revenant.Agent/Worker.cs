@@ -938,6 +938,7 @@ public sealed class Worker(
                 ProtectedFolders = _options.ProtectedFolders,
                 WaitingBatches = waiting.Count,
                 Note = backend.UnreachableInARow > 0 ? _note : null,
+                IncomingHidden = networkMonitor.IncomingHidden,
                 Backup = BackupNow(),
             });
         }

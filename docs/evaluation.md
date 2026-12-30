@@ -217,10 +217,24 @@ older connections. Of the 5,572 reports with network traffic none leads to an al
 any more, and the recorded attacks are still answered. These reports hold no attack, so they say nothing
 about what is missed.
 
-**Known limit.** That agent also reported no TCP connection from outside at all, so a port scan or a flood
-over TCP from another device would not have been seen on this PC. UDP was seen both ways. The likely reason
-is Windows Firewall, which can keep incoming TCP from a raw socket whose program has no inbound rule. This
-is not confirmed yet, and nothing in the agent has been changed for it.
+**Why only half (30 December 2026).** The reason was Windows Firewall: it also hides incoming TCP from a
+program that only watches packets, unless a rule lets that program receive. Measured with the agent's own
+capture class on that laptop, six seconds each, while the same web page was fetched ten times:
+
+| Firewall | TCP packets sent | TCP packets received |
+| --- | --- | --- |
+| no rule | 1,628 | **0** |
+| a rule for this program | 1,644 | **1,782** |
+| the rule removed again | 1,273 | **0** |
+
+So up to version 0.3.0 the agent could not see a port scan or a flood over TCP from another device on such a
+PC. From 0.3.1 it adds that rule while it runs, and notices when it sees only one side
+(`docs/agent.md`, "What Windows Firewall hides"). With its first rule taken away on purpose, it noticed after
+15 seconds, added it again, and saw both sides within the next 5.
+
+Complete connections do not bring the false alarms back, as far as this was tried: of 99 flows recorded in
+85 seconds of ordinary web traffic, the server judged none an attack. That is a small sample. A real scan from
+another device has not been repeated with 0.3.1 yet.
 
 A verdict of the behaviour model leads to a response only when at least two files lost their content
 in the same 35 seconds: ordinary content became random-looking, a known format is gone, a file became

@@ -68,7 +68,7 @@ internal sealed class FakeFirewall : IDisposable
 
     /// <summary>Whether a packet between this PC and another computer is stopped.</summary>
     public bool Stops(string dir, string protocol, string remote, int remotePort = 0) =>
-        Rules.Select(r => r.Rule.Split(' ').Select(p => p.Split('=', 2)).ToDictionary(p => p[0], p => p[1])).Any(r =>
+        Rules.Where(r => r.Name != Firewall.SensorRule).Select(r => r.Rule.Split(' ').Select(p => p.Split('=', 2)).ToDictionary(p => p[0], p => p[1])).Any(r =>
             r["dir"] == dir && r["action"] == "block"
             && (!r.TryGetValue("protocol", out var p) || p == protocol)
             && (!r.TryGetValue("remoteport", out var ports) || Within(ports, port => int.Parse(port), remotePort))

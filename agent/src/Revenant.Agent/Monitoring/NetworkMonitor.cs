@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Revenant.Agent.Communication;
 using Revenant.Agent.Configuration;
+using Revenant.Agent.Execution;
 
 namespace Revenant.Agent.Monitoring;
 
@@ -24,8 +25,11 @@ namespace Revenant.Agent.Monitoring;
 /// Two more things are left out, because they look like single probes of a port scan and are none:
 /// packets for everybody on the network (devices announcing themselves), and what is left of a
 /// connection of this PC's whose beginning was not seen.
+///
+/// While it runs, a firewall rule lets it see what arrives. Whether that works is checked all the time,
+/// because without it no attack from another device is noticed.
 /// </summary>
-public sealed class NetworkMonitor(IOptions<AgentOptions> options, ILogger<NetworkMonitor> logger) : IDisposable
+public sealed class NetworkMonitor(IOptions<AgentOptions> options, Firewall firewall, ILogger<NetworkMonitor> logger) : IDisposable
 {
     private const int UdpProtocol = 17;
 
@@ -37,12 +41,14 @@ public sealed class NetworkMonitor(IOptions<AgentOptions> options, ILogger<Netwo
     private readonly FlowFeatureExtractor _extractor = new();
     private readonly List<RawSocketCapture> _captures = [];
     private readonly Queue<FlowState> _finished = new();
+    private readonly IncomingCheck _incoming = new();
     private readonly object _gate = new();
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     // Replaced whole (never changed in place) when the server moves, so the capture threads reading
     // it need no lock.
     private volatile IReadOnlySet<(IPAddress Address, int Port)> _controlChannel = new HashSet<(IPAddress, int)>();
     private bool _started;
+    private bool _warned;
 
     // Never queue more than one cycle could reasonably send; under a flood the rest are dropped so
     // the agent cannot drown the backend (or its own database) in benign flow rows.
@@ -52,14 +58,23 @@ public sealed class NetworkMonitor(IOptions<AgentOptions> options, ILogger<Netwo
     /// <summary>True once capture is actually running (elevated and at least one interface opened).</summary>
     public bool Capturing { get; private set; }
 
+    /// <summary>True when a firewall keeps from the sensor what arrives, so attacks from other devices go unseen.</summary>
+    public bool IncomingHidden { get; private set; }
+
     public void Start()
     {
-        if (_started || !_options.CaptureNetwork)
+        if (_started)
         {
             return;
         }
 
         _started = true;
+        if (!_options.CaptureNetwork)
+        {
+            firewall.HideIncoming(Environment.ProcessPath); // left behind if the agent was ended by force
+            return;
+        }
+
         UseServer(_options.BackendUrl, _options.VaultUrl);
         var addresses = LocalIPv4Addresses();
         _table = new FlowTable(isOurs: _localSet.Contains);
@@ -83,6 +98,10 @@ public sealed class NetworkMonitor(IOptions<AgentOptions> options, ILogger<Netwo
         }
 
         Capturing = _captures.Count > 0;
+        if (Capturing && !firewall.ShowIncoming(Environment.ProcessPath))
+        {
+            logger.LogWarning("Windows Firewall did not take the rule that lets the agent see incoming connections");
+        }
     }
 
     private void Ingest(ReadOnlyMemory<byte> bytes)
@@ -127,10 +146,12 @@ public sealed class NetworkMonitor(IOptions<AgentOptions> options, ILogger<Netwo
         {
             var now = _clock.Elapsed.Ticks / 10;
             flows = _table.Expired(now);
+            flows.ForEach(_incoming.Add);
             flows.RemoveAll(f => !SaysSomething(f, _localSet));
             while (_finished.Count > 0 && flows.Count < MaxPerDrain)
             {
                 var flow = _finished.Dequeue();
+                _incoming.Add(flow);
                 if (SaysSomething(flow, _localSet))
                 {
                     flows.Add(flow);
@@ -138,6 +159,7 @@ public sealed class NetworkMonitor(IOptions<AgentOptions> options, ILogger<Netwo
             }
         }
 
+        WatchForHiddenPackets();
         var samples = new List<FeatureSample>(flows.Count);
         foreach (var flow in flows.Take(MaxPerDrain))
         {
@@ -153,6 +175,25 @@ public sealed class NetworkMonitor(IOptions<AgentOptions> options, ILogger<Netwo
         }
 
         return samples;
+    }
+
+    private void WatchForHiddenPackets()
+    {
+        IncomingHidden = _incoming.Hidden;
+        if (IncomingHidden && !_warned)
+        {
+            // The rule may have been removed since. When it is back and this goes on, it is something else.
+            var added = firewall.ShowIncoming(Environment.ProcessPath);
+            logger.LogWarning(
+                "none of this PC's last connections was seen from both sides: a firewall hides what arrives, so attacks from "
+                + "other devices go unseen. The rule {Rule} was added again: {Added}", Firewall.SensorRule, added);
+        }
+        else if (!IncomingHidden && _warned)
+        {
+            logger.LogInformation("incoming connections are seen again");
+        }
+
+        _warned = IncomingHidden;
     }
 
     private string? RemoteOf(FlowState flow)
@@ -236,9 +277,17 @@ public sealed class NetworkMonitor(IOptions<AgentOptions> options, ILogger<Netwo
 
     public void Dispose()
     {
+        if (_captures.Count == 0)
+        {
+            return;
+        }
+
         foreach (var capture in _captures)
         {
             capture.Dispose();
         }
+
+        _captures.Clear();
+        firewall.HideIncoming(Environment.ProcessPath);
     }
 }

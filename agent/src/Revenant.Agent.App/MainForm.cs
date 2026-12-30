@@ -565,7 +565,12 @@ internal sealed class MainForm : Form
             Headline(Warning, "Not protected: the server does not accept this PC",
                 $"{status!.Refused}\n\nChanged files are not backed up any more and no attack is stopped, until this PC is connected again with a code from the management server (System → Endpoints). What happens until then is kept on this PC and reported afterwards.");
         }
-        else if (status!.Connected)
+        else if (status!.Connected && status.IncomingHidden)
+        {
+            Headline(Warning, "Files protected, but network attacks go unseen",
+                "A firewall on this PC hides incoming connections from Revenant. If you use a firewall other than the one in Windows, or an antivirus with its own, let Revenant.Agent.exe receive connections there.");
+        }
+        else if (status.Connected)
         {
             Headline(Good, "Protected", $"Connected to the server at {host}. {mode}");
         }

@@ -26,6 +26,9 @@ The agent starts in Simulation mode: it reports threats and logs what it WOULD d
 but changes nothing on this PC. Switch to Active mode in the window only when you want
 Revenant to stop programs, quarantine files, isolate the PC and restore files here.
 
+While it runs, a rule in Windows Firewall lets the agent itself see what arrives, so that it
+notices attacks from other devices. No other program can be reached through it.
+
 The folder is closed to other programs once protection starts. To look into it or to
 delete it, Windows asks for administrator rights.
 

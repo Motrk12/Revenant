@@ -146,6 +146,9 @@ public sealed class FlowState
     /// <summary>False when this is the rest of a TCP connection and its first packet is not in it.</summary>
     public bool BeginningSeen { get; }
 
+    /// <summary>Between two programs on this PC. Both ends have one address, so all of it counts as sent.</summary>
+    public bool ToItself { get; }
+
     /// <summary>A TCP connection both ends have sent something on.</summary>
     public bool Established => Protocol == 6 && FwdPackets > 0 && BwdPackets > 0;
 
@@ -154,6 +157,7 @@ public sealed class FlowState
     {
         BeginningSeen = beginningSeen;
         Protocol = key.Protocol;
+        ToItself = key.A.Equals(key.B);
         DestinationPort = destinationPort;
         ForwardSource = forwardSource;
         FirstMicros = LastMicros = first.TimestampMicros;

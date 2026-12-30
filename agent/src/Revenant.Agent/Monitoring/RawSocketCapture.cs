@@ -8,9 +8,17 @@ namespace Revenant.Agent.Monitoring;
 /// no third-party driver (Npcap) needed, but it requires administrator rights, which the agent
 /// service has. It does one job: read packets and hand their bytes to a callback. All flow logic
 /// lives elsewhere, so this thin, OS-bound piece needs no unit tests.
+///
+/// Windows Firewall hides the incoming TCP packets unless a rule lets this program receive
+/// (<see cref="Execution.Firewall.ShowIncoming"/>). Such a rule also reaches a socket that is already open.
 /// </summary>
+/// <remarks>The bytes given to the callback are only good until it returns: a download is tens of thousands of
+/// packets a second, and copying each would be most of the work.</remarks>
 public sealed class RawSocketCapture : IDisposable
 {
+    // Room for what arrives while the thread waits its turn; the usual 64 KB hold a millisecond of a download.
+    private const int WaitingRoom = 4 * 1024 * 1024;
+
     private readonly IPAddress _address;
     private readonly Action<ReadOnlyMemory<byte>> _onPacket;
     private readonly Action<Exception> _onError;
@@ -30,6 +38,7 @@ public sealed class RawSocketCapture : IDisposable
     public void Start()
     {
         _socket = new Socket(AddressFamily.InterNetwork, SocketType.Raw, ProtocolType.IP);
+        _socket.ReceiveBufferSize = WaitingRoom;
         _socket.Bind(new IPEndPoint(_address, 0));
         _socket.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.HeaderIncluded, true);
         // SIO_RCVALL: receive every packet on this interface, not just ones addressed to this socket.
@@ -50,7 +59,7 @@ public sealed class RawSocketCapture : IDisposable
                 var read = _socket!.Receive(buffer, 0, buffer.Length, SocketFlags.None);
                 if (read > 0)
                 {
-                    _onPacket(new ReadOnlyMemory<byte>(buffer, 0, read).ToArray());
+                    _onPacket(new ReadOnlyMemory<byte>(buffer, 0, read));
                 }
             }
             catch (SocketException) when (!_running)

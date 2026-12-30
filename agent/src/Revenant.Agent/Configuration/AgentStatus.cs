@@ -25,6 +25,9 @@ public sealed class AgentStatus
     [JsonPropertyName("protected_folders")] public string[] ProtectedFolders { get; set; } = [];
     [JsonPropertyName("waiting_batches")] public int WaitingBatches { get; set; }
     [JsonPropertyName("note")] public string? Note { get; set; }
+
+    /// <summary>A firewall keeps from the agent what arrives, so attacks over the network go unseen.</summary>
+    [JsonPropertyName("incoming_hidden")] public bool IncomingHidden { get; set; }
     [JsonPropertyName("backup")] public BackupStatus? Backup { get; set; }
 
     public static void Write(string path, AgentStatus status)
