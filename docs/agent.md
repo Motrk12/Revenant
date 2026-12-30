@@ -59,7 +59,8 @@ sequences arbitrarily. See `docs/evaluation.md`, "The behaviour model on agent d
 **Network flows.** With `CaptureNetwork` on (it needs administrator rights) the agent also sends one
 `{ "kind": "network", "values": [83 numbers], "source_ip": ... }` for each finished conversation of
 this PC, measured as CICFlowMeter does it (`FlowFeatureExtractor`). `source_ip` is the other end if it
-began the conversation, and `null` if this PC did. A flow is finished when the connection closes, after
+began the conversation, `null` if this PC did, and `127.0.0.1` if this PC did with its own address on the
+network (from 0.3.2). A flow is finished when the connection closes, after
 15 seconds of silence, or after two minutes. An established connection this PC opened may be silent for
 the whole two minutes; for one that came from outside the 15 seconds stay, so an attack is not
 reported later. For an hour the agent remembers who began a conversation, so what still comes of it is
@@ -74,6 +75,11 @@ Not reported, because to the network model each of these looks like one probe of
 
 The rest of a connection to one of this PC's own services is reported: a flood can be made of such
 packets, and the server recognises one by their number.
+
+**Attacks started on the PC itself.** One aimed at the PC's own address (`192.168.1.4` on `192.168.1.4`) is
+seen, and a flood or a scan of a hundred connections in five seconds raises an alert. It is never answered:
+there is no address to block. One aimed at `localhost` or `127.0.0.1` stays inside Windows and is not seen,
+because the sensor listens on the network addresses only.
 
 **What Windows Firewall hides.** It also decides what a program sees that only watches packets. Without a
 rule for the agent, the sensor gets everything the PC sends and no TCP packet it receives, so a port scan

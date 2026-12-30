@@ -9,7 +9,8 @@ public sealed class FeatureSample
     [JsonPropertyName("values")] public object Values { get; set; } = Array.Empty<double>();
     [JsonPropertyName("technique_hint")] public string? TechniqueHint { get; set; }
 
-    /// <summary>Network samples: the offending source IP, so the backend can block it.</summary>
+    /// <summary>Network samples: the offending source IP, so the backend can block it. Null when this PC began the
+    /// conversation, 127.0.0.1 when it did with itself.</summary>
     [JsonPropertyName("source_ip")] public string? SourceIp { get; set; }
 
     /// <summary>Behaviour samples: the process that wrote the most during the sample's window.</summary>

@@ -77,14 +77,11 @@ def ingest_batch(
     vault=None,
     scanner=None,
 ) -> tuple[EventBatchResult, list[dict]]:
-    if batch.hostname:
-        endpoint.hostname = batch.hostname
-    if batch.os_version:
-        endpoint.os_version = batch.os_version
-    if batch.agent_version:
-        endpoint.agent_version = batch.agent_version
-
     late = _is_late(session, endpoint, batch, settings.evidence_window_seconds)
+    if not late:  # a report kept from before an update still names the old version
+        endpoint.hostname = batch.hostname or endpoint.hostname
+        endpoint.os_version = batch.os_version or endpoint.os_version
+        endpoint.agent_version = batch.agent_version or endpoint.agent_version
     if batch.backup is not None and not late:
         endpoint.backup = batch.backup.model_dump()
     changed_unseen = first_backup.take_in(session, endpoint.id, batch.found)

@@ -170,7 +170,7 @@ public sealed class NetworkMonitor(IOptions<AgentOptions> options, Firewall fire
                 // The remote end of the flow: what the backend blocks if the model calls it an attack.
                 Suspect = null,
                 TechniqueHint = null,
-                SourceIp = RemoteOf(flow),
+                SourceIp = SourceOf(flow, _localSet),
             });
         }
 
@@ -196,14 +196,17 @@ public sealed class NetworkMonitor(IOptions<AgentOptions> options, Firewall fire
         _warned = IncomingHidden;
     }
 
-    private string? RemoteOf(FlowState flow)
-    {
-        // The flow's forward source is whoever initiated it. For traffic the PC received, that is the
-        // remote attacker; for traffic the PC started, the remote is the destination. Either way the
-        // address that is not ours is the one to report.
-        var forward = flow.ForwardSource;
-        return _localSet.Contains(forward) ? null : forward.ToString();
-    }
+    /// <summary>
+    /// The address the server is told a flow came from: whoever began it, if that was another device, and nothing
+    /// if this PC did. A flow from this PC to its own address came from 127.0.0.1. The server then judges it like an
+    /// attack from outside, since its target is this PC, but has no address to block. Until 0.3.1 such a flow was
+    /// reported as half a connection of the PC's own, which the server leaves out: whoever tried an attack on the
+    /// very laptop it ran on saw nothing at all.
+    /// </summary>
+    public static string? SourceOf(FlowState flow, IReadOnlySet<IPAddress> ours) =>
+        flow.ToItself ? IPAddress.Loopback.ToString()
+        : ours.Contains(flow.ForwardSource) ? null
+        : flow.ForwardSource.ToString();
 
     /// <summary>Whether a packet is addressed to every device on the network: multicast, or a broadcast.</summary>
     public static bool IsForEverybody(IPAddress destination, IReadOnlySet<IPAddress> broadcasts) =>

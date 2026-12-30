@@ -236,6 +236,13 @@ Complete connections do not bring the false alarms back, as far as this was trie
 85 seconds of ordinary web traffic, the server judged none an attack. That is a small sample. A real scan from
 another device has not been repeated with 0.3.1 yet.
 
+**The PC against itself (30 December 2026).** An attack tool on the laptop, aimed at the laptop's own address,
+left no trace, though the sensor received it: up to 54,000 reads in 4.5 seconds, while the network card moved
+1.5 MB. Both ends of such a connection have the same address. The agent told the two directions apart by the
+address alone, so everything counted as sent, and the server left it out as half a connection. From 0.3.2 the
+port decides, and the flow is marked as the PC's own attack on itself. The network rule judges it like one from
+another device; the model does not, since it only learned traffic between machines. The result is an alert.
+
 A verdict of the behaviour model leads to a response only when at least two files lost their content
 in the same 35 seconds: ordinary content became random-looking, a known format is gone, a file became
 clearly more random (attackers in a hurry encrypt only parts of each file), or random bytes appeared

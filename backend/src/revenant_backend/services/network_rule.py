@@ -24,6 +24,10 @@ the PC's own flows only the ports below ``SERVICE_PORTS`` make a scan. Some of i
 count at all (``_probes``): the rest of older connections, those of which only the PC's side was
 seen, and answered questions, since opening many pages at once looks up a hundred names.
 
+An attack of the PC on its own address is the exception (its source is a loopback address, see
+``schemas.FeatureSampleIn``). What it is aimed at is this PC, so every flow and every port counts,
+as from another device. It stays an alert, because no address is to be blocked for it.
+
 It needs a burst. A slow attack (a few connections a second, or Slowloris until its held
 connections time out) stays under ``BURST_FLOWS`` and is left to the model; so is a ping flood,
 which the agent sees as one long flow. A DoS spread over many ports reads as a scan. The agent

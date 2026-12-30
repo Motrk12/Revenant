@@ -19,6 +19,7 @@ public sealed class IncomingCheck
 
     public void Add(FlowState flow)
     {
+        // What the PC sends to itself never arrives from outside, so it proves nothing either way.
         if (flow.Protocol != 6 || flow.ToItself)
         {
             return;

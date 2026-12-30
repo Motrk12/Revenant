@@ -10,6 +10,9 @@ public readonly record struct ParsedPacket(
 {
     public IPAddress DestinationIp => Key.B; // Build puts the sender first
 
+    /// <summary>From one program on this PC to another, by the PC's own address on the network.</summary>
+    public bool ToItself => Key.A.Equals(Key.B);
+
     /// <summary>False for a packet from the middle or the end of a TCP connection. All of those
     /// acknowledge something or reset it; a probe that does neither is all there is.</summary>
     public bool Begins => Key.Protocol != 6 || (!Observation.Ack && !Observation.Rst);

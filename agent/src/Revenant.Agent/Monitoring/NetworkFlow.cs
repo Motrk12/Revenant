@@ -146,7 +146,7 @@ public sealed class FlowState
     /// <summary>False when this is the rest of a TCP connection and its first packet is not in it.</summary>
     public bool BeginningSeen { get; }
 
-    /// <summary>Between two programs on this PC. Both ends have one address, so all of it counts as sent.</summary>
+    /// <summary>Between two programs on this PC, by its own address on the network. Both ends have one address.</summary>
     public bool ToItself { get; }
 
     /// <summary>A TCP connection both ends have sent something on.</summary>

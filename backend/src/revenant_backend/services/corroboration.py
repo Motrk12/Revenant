@@ -57,12 +57,25 @@ def says_nothing(flow: Flow, source_ip: str | None) -> bool:
     made in five days, web pages and a database among them, and not one packet that came back. What
     a scan, a flood or stolen data on its way out look like to the model is much sent and nothing
     received, so it found all three. This holds for the PC's own connections only: what somebody
-    else sends counts whether this PC answers or not."""
+    else sends counts whether this PC answers or not.
+
+    What a PC sends to itself never crosses a network, and the model knows nothing else. Only the
+    network rule judges it, by the number of connections."""
+    if to_itself(source_ip):
+        return True
     if flow.protocol != UDP:
         return not flow.begins or (source_ip is None and flow.one_sided)
     if flow.port in NEIGHBOUR_PORTS and flow.backward == 0:
         return True
     return source_ip is not None and flow.port >= CLIENT_PORTS
+
+
+def to_itself(source_ip: str | None) -> bool:
+    """Whether the agent says that the PC sent this to its own address."""
+    try:
+        return ipaddress.ip_address(source_ip or "").is_loopback
+    except ValueError:
+        return False
 
 
 def attacker(source_ip: str | None) -> str | None:
