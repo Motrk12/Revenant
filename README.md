@@ -92,7 +92,7 @@ Each component is a self-contained package with its own README.
 | [`backend/`](backend/) | FastAPI service (Python 3.11) | Agent + dashboard APIs, rules ahead of the models (files turning to encrypted content; DoS vs port scan from flow bursts), ONNX inference host, live static scanning of backed-up executables, control unit, recovery orchestrator, PostgreSQL via SQLAlchemy/Alembic (SQLite for the native launcher) |
 | [`ml/`](ml/) | Model training & evaluation (Python) | Dataset loaders, time-based splits, LightGBM + PyTorch models, ONNX export, evaluation metrics, inference wrapper |
 | [`vault/`](vault/) | Backup store (Python) | Append-only versioned store, two-role access (agent write-only / backend restore), a key per PC, SHA-256 integrity |
-| [`dashboard/`](dashboard/) | Operator console (React + TS + Vite) | Appliance-style console laid out like firewall firmware: Status, Protection, Firewall, Incidents, Logs, Tools. Three-mode response switch with staged **Apply/Revert**, approvals, blocked-source rules, the hash-chained audit trail, diagnostics, live WebSocket |
+| [`dashboard/`](dashboard/) | Operator console (React + TS + Vite) | Opens with what needs a person and every PC's day; incidents told step by step with yes/no decisions; attack types and coverage per PC; backups and restores; rules and mode; the hash-chained log; printable reports; a wall view; light, dark and phone layouts; live WebSocket |
 | [`sim/`](sim/) | Safe test harness | Benign encryptor, mass-delete & benign-binary simulators, flow replayer, end-to-end scenario — all sandbox-guarded |
 | [`infra/`](infra/) | Deployment & PKI | docker-compose (backend + postgres + vault), mTLS cert generation, dev/test container |
 | [`launcher/`](launcher/) | `Revenant.exe` (C# / .NET 8) | Runs the whole management server natively from the `.venv` with SQLite, no Docker; the console opens by typing the server's IP in a browser |
@@ -258,6 +258,12 @@ make run-agent-api   # the mutual-TLS listener the agent connects to
 **Without Docker, on Windows:** build and run `Revenant.exe` from [`launcher/`](launcher/). It runs
 the management server natively with SQLite and keeps its data under `%LOCALAPPDATA%\Revenant`, or in the
 folder you move it to with `Revenant.exe --move-data D:\Revenant`.
+
+**Starting over with an empty database:** close Revenant, then, in `backend/`, run
+`..\.venv\Scripts\python -m revenant_backend.start_over D:\Revenant D:\Revenant-backups\before --pc NAME`.
+The PCs named with `--pc` stay connected and copy their files again; incidents, detections,
+reports, sign-ins and backups of before are moved to the second folder, not deleted. What an
+agent recorded before that moment and sends later is not taken in.
 
 **Train / evaluate the models** (the trained models are already committed; this is only to rebuild them):
 ```bash

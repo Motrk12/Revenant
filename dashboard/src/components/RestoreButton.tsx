@@ -1,38 +1,37 @@
-/** Rolls an endpoint's files back from the vault, from a detection's evidence window on.
+/** Brings a PC's files back to how they were shortly before a detection.
  *
- * The management server sends each file's last version from before the window as a signed restore command;
- * the agent writes it back and the backend hash-checks the result (Recovery jobs, Self-healing).
+ * The server sends each file's last version from before then as a signed restore command, the agent
+ * writes it, and the server compares the result with that version. Followed under Files and backups.
  */
-import { useState, type MouseEvent } from 'react'
+import { useState } from 'react'
 import { api } from '../api'
+import { many, n } from '../format'
 
-export function RestoreButton({ detectionId, verdict, host }: { detectionId: number; verdict: string; host: string }) {
-  const [state, setState] = useState<'idle' | 'busy' | string>('idle')
-  if (verdict === 'benign') return <>—</>
-  if (state !== 'idle' && state !== 'busy') return <span className="mono">{state}</span>
+export function RestoreButton({ detectionId, harmless, pc }: { detectionId: number; harmless: boolean; pc: string }) {
+  const [busy, setBusy] = useState(false)
+  const [answer, setAnswer] = useState<string | null>(null)
+  if (harmless) return null
+  if (answer) return <span role="status">{answer}</span>
 
-  const restore = async (e: MouseEvent) => {
-    e.stopPropagation() // the row itself opens the detail drawer
-    const ok = window.confirm(
-      `Restore every file ${host} wrote since shortly before this detection, from the vault? ` +
-        `Each goes back to its last version from before then.`,
+  const restore = async () => {
+    const sure = window.confirm(
+      `Restore every file that ${pc} saved since shortly before this?\n\n` + 'Each goes back to its last version from before then. The versions in between stay in the vault.',
     )
-    if (!ok) return
-    setState('busy')
+    if (!sure) return
+    setBusy(true)
     try {
       const r = await api.restoreFromDetection(detectionId)
-      const skipped = r.no_clean_version ? `, ${r.no_clean_version} had no earlier version` : ''
-      const waiting = r.waiting ? `, ${r.waiting} waiting for the vault` : ''
-      const failed = r.failed ? `, ${r.failed} failed` : ''
-      setState(`restoring ${r.restoring} of ${r.files}${waiting}${skipped}${failed}`)
-    } catch (err) {
-      setState(`restore failed: ${(err as Error).message}`)
+      const notes = [r.waiting && `${n(r.waiting)} waiting for the vault`, r.no_clean_version && `${n(r.no_clean_version)} had no earlier version`, r.failed && `${n(r.failed)} failed`]
+      setAnswer([`${n(r.restoring)} of ${many(r.files, 'file')} on the way back`, ...notes.filter(Boolean)].join(', '))
+    } catch (e) {
+      setAnswer(`Not restored: ${(e as Error).message}`)
+    } finally {
+      setBusy(false)
     }
   }
-
   return (
-    <button type="button" className="ap-btn" onClick={restore} disabled={state === 'busy'}>
-      {state === 'busy' ? 'Restoring…' : 'Restore files'}
+    <button type="button" className="btn" disabled={busy} onClick={() => void restore()}>
+      Restore files
     </button>
   )
 }

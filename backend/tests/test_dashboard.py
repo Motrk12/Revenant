@@ -48,6 +48,26 @@ def test_endpoints_alerts_incidents(client, session):
     assert detail["actions"] == [] and detail["recovery_jobs"] == []
 
 
+def test_warnings_are_the_alerts_nothing_was_done_about(client, session):
+    endpoint = _seed(session)
+    flood = Detection(
+        endpoint_id=endpoint.id, model_kind="network_rule", verdict="dos", score=1.0,
+        technique="T1498",
+    )
+    session.add(flood)
+    session.flush()
+    session.add(Alert(detection_id=flood.id, severity="high"))
+    session.commit()
+
+    assert len(client.get("/api/v1/alerts").json()) == 2
+    warnings = client.get("/api/v1/alerts", params={"severity": "high"}).json()
+    assert [w["verdict"] for w in warnings] == ["dos"]
+
+    flood.dismissed = True
+    session.commit()
+    assert client.get("/api/v1/alerts", params={"severity": "high"}).json() == []
+
+
 def test_times_carry_utc_offset(client, session):
     # SQLite returns naive datetimes. Sent without an offset, a browser reads them as local time,
     # and an endpoint that checked in a second ago shows as "3h ago" in UTC+3.

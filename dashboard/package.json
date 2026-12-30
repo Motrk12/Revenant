@@ -11,10 +11,9 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource-variable/hanken-grotesk": "6.0.2",
     "react": "19.3.0",
-    "react-dom": "19.3.0",
-    "react-is": "19.3.0",
-    "recharts": "3.10.1"
+    "react-dom": "19.3.0"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "7.0.1",

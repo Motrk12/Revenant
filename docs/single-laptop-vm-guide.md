@@ -140,18 +140,16 @@ Open these pages, in this order:
 
 | Page | What you should see |
 | --- | --- |
-| **Dashboard → Status** | Gauges moving every 5 s, all three models loaded, the topology diagram, incidents |
-| **Dashboard → Security** | *Guardrail blocks* > 0, the **Guardrails** widget showing one critical process spared and the rate-limited count, response latency |
-| **Threat View → Top threats** | The detection; click it and the drawer lists every matching detection |
-| **Policy & Objects → Policy table** | Six rules, the current mode highlighted, *Hits* counting real audit entries |
-| **Log & Report → Audit trail** | A `skip_terminate_critical` row for `lsass.exe`, and *chain verified* |
-| **Log & Report → Command log** | Exactly 25 commands from the burst, each acknowledged |
-| **Policy & Objects → Response policy** | Click *Semi-automatic*, and a yellow **Apply / Revert** bar appears; nothing changes until you press Apply |
+| **Overview** | The PC's day with a mark where the attack was, the latest incidents, all three models loaded |
+| **Rules → So far** | One program left running because Windows needs it, and how many commands were held back because there were too many |
+| **Attack types** | When ransomware was last seen, and on which PCs Revenant watches for it |
+| **Rules → What happens to each step** | Six steps, the current mode highlighted, *So far* counting real log entries |
+| **Log → What was done** | A row that says `lsass.exe` was not stopped, and *Unbroken* above the list |
+| **Log → Commands** | Exactly 25 commands from the burst, each carried out |
+| **Rules** | Press *Semi-automatic*: it says *Not changed yet* until you press **Change to Semi-automatic** |
 
 Also try:
-- the **Search menu** box in the top bar: type `vault` and press Enter
-- the **bell**, which shows serious alerts and anything waiting for approval
-- **☰**, which collapses the menu to icons
+- the **search** at the top: type the name of a file or a PC and press Enter
 
 ### A5 · Stop
 
@@ -247,7 +245,7 @@ $env:REVENANT_DEV_TRUST_CN_HEADER = "false"
 It must print `client cert : REQUIRED`. It **refuses to start** if the dev header is on, which is
 deliberate.
 
-Open **http://localhost:8000**. **System → Status** must now say **Mutual TLS: enforced**.
+Open **http://localhost:8000**. The page **Server** must now say **Certificates of the PCs: Asked for**.
 
 ### B6 · Build the agent bundle and copy it into the VM
 
@@ -286,7 +284,7 @@ start over.
 
 ### B8 · Test the security boundaries
 
-**1. The agent appears, over real mutual TLS.** In the console, **Dashboard → Status → Endpoints**
+**1. The agent appears, over real mutual TLS.** In the console, the page **PCs**
 lists the VM, named after its certificate. The topology widget shows the PC ↔ management server link with
 *mTLS enforced*.
 
@@ -402,9 +400,9 @@ These are already documented in `docs/two-machine-setup.md` §6 and `docs/evalua
 
 ## 6 · What to show an examiner, in five minutes
 
-1. **Part A3 → A4:** the guardrail run, then the Audit trail row `skip_terminate_critical · lsass.exe`
-   and the Command log capped at 25.
-2. **Part B8.1:** the VM in the console with *Mutual TLS: enforced*.
+1. **Part A3 → A4:** the guardrail run, then the log entry about `lsass.exe`, which was not stopped,
+   and the commands capped at 25.
+2. **Part B8.1:** the VM in the console, with the certificates of the PCs asked for.
 3. **Part B8.2:** a connection without the certificate refused at the handshake.
 4. **Part B8.3:** the three 403s. The PC can write its backups but never read or delete them.
-5. **Policy table:** one rule decides every response, computed from the backend's own policy code.
+5. **Rules:** one table decides every response, computed from the backend's own policy code.

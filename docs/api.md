@@ -119,6 +119,8 @@ than the evidence window (35 s) is a replay from the agent's disk after an outag
 detections are recorded, but the control unit does not act on it, because the process it names has
 gone and its PID may belong to something else. For an agent that sends no age, a batch whose newest
 event is older than that endpoint's newest recorded event by more than the window is treated the same.
+A batch from before the server was started over with an empty database (`start_over.py`) is
+answered, and nothing in it is recorded.
 
 ### Signed commands
 
@@ -218,7 +220,7 @@ installation that failed leaves the PC protected as it was.
 | Method | Path | Description |
 | --- | --- | --- |
 | GET | `/api/v1/endpoints` | All protected endpoints and their status (`disconnected` while the admin has them disconnected, with `disconnected_at`). `own_vault_key` is false for a PC that still uses the shared vault key. |
-| GET | `/api/v1/alerts` | Recent alerts with detection verdict, score and ATT&CK technique. |
+| GET | `/api/v1/alerts?limit&severity` | Recent alerts with detection verdict, score and ATT&CK technique. `critical` ones opened or joined an incident; a `high` one is a warning the control unit did not act on. |
 | GET | `/api/v1/incidents` | Incidents, newest first, each with a short account of itself: `verdict`, `technique`, `score`, `source_ip`, `program`, `steps` (how many of each kind ended how, `{"delete": {"ok": 38}}`), `files_total`, `files_restored`, `stopped_seconds` (from the first sign to the first stopping step the PC carried out; null when a person had to approve it) and `false_alarm`. |
 | GET | `/api/v1/incidents/{id}` | One incident with its action timeline and recovery jobs. |
 | POST | `/api/v1/incidents/{id}/approve` | Approve an incident's actions that are awaiting approval. Holds released in this order: stop the process, restore the damaged files (in `manual` mode), delete. A held `delete` whose file has been restored is not issued; its result becomes `not_needed_restored`. One whose original has no clean version becomes `kept_only_copy`: the encrypted file is all that is left of it. |
@@ -260,8 +262,7 @@ the agent API (`python -m revenant_backend.serve`), or in a lone `main:app` with
 
 ## Monitoring (operator session, read-only)
 
-Served by `routers/monitor.py` for the console's dashboards, Threat View, Log & Report, Recovery
-and System pages. Every route is a `GET`, gated by the operator token, and none of them can issue a
+Served by `routers/monitor.py` for the pages of the console. Every route is a `GET`, gated by the operator token, and none of them can issue a
 command, change a setting or edit a row.
 
 | Method | Path | Description |
@@ -274,11 +275,11 @@ command, change a setting or edit a row.
 | GET | `/api/v1/policy/table` | The mode × action table **computed by calling `services/policy.py`** for every pair, plus each action's hit count in the audit log. The console never keeps its own copy. |
 | GET | `/api/v1/detections?limit&verdict&min_score&threats` | Every model verdict, benign included, newest first. `dismissed`: it was found to be no attack, because nothing else bore the verdict out or because its incident was closed as a false alarm. `threats=true` leaves those and the benign ones out. |
 | GET | `/api/v1/events?limit&type` | Raw telemetry as reported. Payloads are attacker-influenced text and are rendered as text only. |
-| GET | `/api/v1/command-log?limit&status` | The signed command channel with issue / delivery / ack times. **Argument values are withheld** (only their names are listed): a restore carries the file's bytes. |
-| GET | `/api/v1/recovery-jobs?limit` | Each recovery run with how many of its files are in which state (table above) and how many are hash-verified. |
+| GET | `/api/v1/command-log?limit&status&incident_id` | The signed command channel with issue / delivery / ack times. **Argument values are withheld** (only their names are listed): a restore carries the file's bytes. |
+| GET | `/api/v1/recovery-jobs?limit&incident_id` | Each recovery run with how many of its files are in which state (table above) and how many are hash-verified. |
 | GET | `/api/v1/recovery-jobs/{id}/files?limit` | One run's files, the ones that need attention first: clean version, hashes, a `verified` flag, `detail`, `attempts` and `next_try_at`. |
 | GET | `/api/v1/vault/status` | Whether the vault answers, how much it holds, and the free space on its disk. |
-| GET | `/api/v1/vault/inventory?limit&q` | Per-file vault metadata from the backend's own record of pushed versions (versions, latest SHA-256, size, dates of the oldest and latest version). The totals are of everything, `items` are the files stored last whose path or PC contains `q`, and `matching` says how many there are. No bytes. |
+| GET | `/api/v1/vault/inventory?limit&q&endpoint_id` | Per-file vault metadata from the backend's own record of pushed versions (versions, latest SHA-256, size, dates of the oldest and latest version). The totals are of everything, `items` are the files stored last whose path or PC contains `q` (on one PC, if `endpoint_id` names it), and `matching` says how many there are. No bytes. |
 
 ## Certificate & key rotation
 

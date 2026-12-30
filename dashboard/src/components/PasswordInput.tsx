@@ -7,14 +7,10 @@ export function PasswordInput({
   value,
   onChange,
   autoComplete,
-  disabled,
-  autoFocus,
 }: {
   value: string
   onChange: (value: string) => void
   autoComplete: 'current-password' | 'new-password'
-  disabled?: boolean
-  autoFocus?: boolean
 }) {
   const [shown, setShown] = useState(false)
   const [capsLock, setCapsLock] = useState(false)
@@ -23,8 +19,9 @@ export function PasswordInput({
 
   return (
     <>
-      <span className="au-password">
+      <span className="password">
         <input
+          className="field"
           type={shown ? 'text' : 'password'}
           value={value}
           onChange={(e) => onChange(e.target.value)}
@@ -34,29 +31,19 @@ export function PasswordInput({
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}
-          disabled={disabled}
-          autoFocus={autoFocus}
         />
-        <button
-          type="button"
-          className="au-reveal"
-          aria-pressed={shown}
-          aria-label={shown ? 'Hide password' : 'Show password'}
-          onClick={() => setShown(!shown)}
-          disabled={disabled}
-        >
+        <button type="button" className="btn" aria-pressed={shown} aria-label={shown ? 'Hide password' : 'Show password'} onClick={() => setShown(!shown)}>
           {shown ? 'Hide' : 'Show'}
         </button>
       </span>
       {capsLock && (
-        <span className="au-warn" role="status">
+        <span className="warn" role="status">
           Caps Lock is on.
         </span>
       )}
       {otherLanguage && (
-        <span className="au-warn" role="status">
-          The keyboard is typing non-English letters. Switch the language (Windows key + Space) and type it
-          again.
+        <span className="warn" role="status">
+          The keyboard is typing non-English letters. Switch the language (Windows key + Space) and type it again.
         </span>
       )}
     </>

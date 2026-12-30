@@ -1,19 +1,11 @@
-/** Sun / moon button that switches between the light and dark console themes. */
+/** Switches between the light and the dark look. */
 import { setTheme, useTheme } from '../theme'
-import { Icon } from './Icons'
 
-export function ThemeToggle({ className = 'fx-icon-btn fx-top-btn' }: { className?: string }) {
-  const theme = useTheme()
-  const next = theme === 'dark' ? 'light' : 'dark'
+export function ThemeToggle() {
+  const next = useTheme() === 'dark' ? 'light' : 'dark'
   return (
-    <button
-      type="button"
-      className={className}
-      onClick={() => setTheme(next)}
-      title={`Switch to ${next} mode`}
-      aria-label={`Switch to ${next} mode`}
-    >
-      {theme === 'dark' ? <Icon.sun /> : <Icon.moon />}
+    <button type="button" className="btn" onClick={() => setTheme(next)} aria-label={`Switch to the ${next} look`}>
+      {next === 'light' ? 'Light' : 'Dark'}
     </button>
   )
 }

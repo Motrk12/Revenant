@@ -2,13 +2,6 @@
 // In dev, Vite proxies /api, /ws and /health to the backend (see vite.config.ts). In production the
 // backend serves this dashboard, so relative URLs hit the same origin — open http://<server-ip>:8000/.
 
-/** Result of a delete withdrawn because recovery put the file back: nothing was deleted or approved. */
-export const NOT_NEEDED = 'not_needed_restored'
-/** Result of a delete withdrawn because no clean version exists: the encrypted file is all there is. */
-export const ONLY_COPY = 'kept_only_copy'
-/** Deletes the server decided against by itself: nobody has to approve them. */
-export const isWithdrawn = (result: string) => result === NOT_NEEDED || result === ONLY_COPY
-
 export type EndpointStatus =
   | 'healthy'
   | 'suspicious'
@@ -48,18 +41,6 @@ export interface Endpoint {
   backup: BackupStatus | null
 }
 
-export interface Alert {
-  id: number
-  severity: string
-  acknowledged: boolean
-  created_at: string
-  detection_id: number
-  verdict: string
-  score: number
-  technique: string | null
-  endpoint_id: number
-}
-
 /** What an operator restore planned: one signed restore command per file with a clean version. */
 export interface RestoreResult {
   incident_id: number
@@ -75,6 +56,8 @@ export interface Action {
   id: number
   kind: string
   target: string
+  /** The name of the program, where the target is only its number. */
+  program: string | null
   result: string
   autonomous: boolean
   ts: string
@@ -98,6 +81,29 @@ export interface Incident {
   // How many actions are held for approval. Filter the approvals list on this, not on state: a
   // semi_auto incident is "responding" (the attack was stopped) while its deletes still wait.
   actions_awaiting_approval: number
+  /** What it was, in short. Null and empty for an incident without any step. */
+  verdict: string | null
+  technique: string | null
+  score: number | null
+  source_ip: string | null
+  program: string | null
+  /** How many steps of each kind ended how: {"delete": {"ok": 38}}. */
+  steps: Record<string, Record<string, number>>
+  files_total: number
+  files_restored: number
+  /** From the first sign to the first step the PC carried out; null when a person had to approve it. */
+  stopped_seconds: number | null
+  false_alarm: boolean
+}
+
+export interface Warning {
+  id: number
+  endpoint_id: number
+  created_at: string
+  verdict: string
+  score: number
+  technique: string | null
+  detection_id: number
 }
 
 export interface IncidentDetail extends Incident {
@@ -105,7 +111,7 @@ export interface IncidentDetail extends Incident {
   recovery_jobs: RecoveryJob[]
 }
 
-// Escalation ladder. semi_auto: everything reversible is immediate, only irreversible deletion
+// semi_auto: everything reversible is immediate, only irreversible deletion
 // waits for approval (backend: services/policy.py holds the per-action table).
 export type Mode = 'autonomous' | 'semi_auto' | 'manual'
 
@@ -293,11 +299,19 @@ export const api = {
   endpoints: () => getJson<Endpoint[]>('/api/v1/endpoints'),
   config: () => getJson<AppConfig>('/api/v1/config'),
   operational: () => getJson<OperationalMetrics>('/api/v1/metrics/operational'),
-  actions: (kind?: string, limit = 200) =>
-    getJson<ActionLogEntry[]>(
-      `/api/v1/actions?limit=${limit}${kind ? `&kind=${encodeURIComponent(kind)}` : ''}`,
-    ),
-  alerts: () => getJson<Alert[]>('/api/v1/alerts'),
+  /** The audit log, newest first. `next` is what to pass as `before` for the page after this one. */
+  actions: async (p: { kind?: string[]; result?: string; q?: string; limit?: number; before?: number | null } = {}): Promise<LogPage> => {
+    const { kind = [], ...rest } = p
+    const kinds = kind.map((k) => `&kind=${encodeURIComponent(k)}`).join('')
+    const path = `/api/v1/actions${qs({ limit: 200, ...rest })}${kinds}`
+    const res = await fetch(path, { headers: headers() })
+    checkSignedIn(res)
+    if (!res.ok) throw new Error(`${path} -> ${res.status}`)
+    const next = res.headers.get('X-Next-Before')
+    return { entries: await res.json(), next: next ? Number(next) : null }
+  },
+  /** Alerts nothing was done about: Revenant was not sure enough, or there was nobody to block. */
+  warnings: () => getJson<Warning[]>('/api/v1/alerts?severity=high&limit=200'),
   incidents: () => getJson<Incident[]>('/api/v1/incidents'),
   incident: (id: number) => getJson<IncidentDetail>(`/api/v1/incidents/${id}`),
   mode: () => getJson<{ mode: Mode }>('/api/v1/mode'),
@@ -313,25 +327,32 @@ export const api = {
   },
   // ---- monitoring (read-only, operator-gated; backend routers/monitor.py)
   systemStatus: () => getJson<SystemStatus>('/api/v1/system/status'),
-  timeline: (minutes = 60) => getJson<Timeline>(`/api/v1/stats/timeline${qs({ minutes })}`),
-  threatStats: () => getJson<ThreatStats>('/api/v1/stats/threats'),
+  /** The 24 hours from `since` on, PC by PC. */
+  day: (since: Date) => getJson<Day>(`/api/v1/stats/day${qs({ since: since.toISOString() })}`),
+  /** Alerts on each of the days from `since` on. */
+  alertsByDay: (since: Date, days: number) =>
+    getJson<{ alerts: number[] }>(`/api/v1/stats/days${qs({ since: since.toISOString(), days })}`),
   detections: (p: { limit?: number; verdict?: string; min_score?: number; threats?: 'true' } = {}) =>
     getJson<DetectionRow[]>(`/api/v1/detections${qs(p)}`),
-  events: (p: { limit?: number; type?: string } = {}) =>
+  events: (p: { limit?: number; type?: string; endpoint_id?: number | null } = {}) =>
     getJson<EventRow[]>(`/api/v1/events${qs(p)}`),
-  commandLog: (p: { limit?: number; status?: string } = {}) =>
+  commandLog: (p: { limit?: number; status?: string; incident_id?: number } = {}) =>
     getJson<CommandRow[]>(`/api/v1/command-log${qs(p)}`),
-  recoveryJobs: (limit = 50) => getJson<RecoveryJobRow[]>(`/api/v1/recovery-jobs${qs({ limit })}`),
+  recoveryJobs: (p: { limit?: number; incident_id?: number } = {}) =>
+    getJson<RecoveryJobRow[]>(`/api/v1/recovery-jobs${qs({ limit: 50, ...p })}`),
   recoveryFiles: (jobId: number) => getJson<RecoveryFileRow[]>(`/api/v1/recovery-jobs/${jobId}/files`),
   retryRecovery: (jobId: number) => send<RestoreResult>('POST', `/api/v1/recovery-jobs/${jobId}/retry`),
   vaultStatus: () => getJson<VaultStatus>('/api/v1/vault/status'),
-  vaultInventory: (limit = 500, q = '') => getJson<VaultInventory>(`/api/v1/vault/inventory${qs({ limit, q })}`),
+  vaultInventory: (p: { limit?: number; q?: string; endpoint_id?: number | null } = {}) =>
+    getJson<VaultInventory>(`/api/v1/vault/inventory${qs(p)}`),
   policyTable: () => getJson<PolicyTable>('/api/v1/policy/table'),
   restoreFromDetection: (detectionId: number) =>
     send<RestoreResult>('POST', `/api/v1/detections/${detectionId}/restore`),
   /** What waits for a decision holds an incident open, unless it is declined with it. */
   closeIncidents: (ids: number[], how: { decline_waiting?: boolean; false_alarm?: boolean } = {}) =>
     send<CloseResult>('POST', '/api/v1/incidents/close', { ids, ...how }),
+  /** No to everything the incident waits with. It stays open. */
+  decline: (incidentId: number) => send<{ declined: number }>('POST', `/api/v1/incidents/${incidentId}/decline`),
   approve: async (incidentId: number): Promise<IncidentDetail> => {
     const res = await fetch(`/api/v1/incidents/${incidentId}/approve`, {
       method: 'POST',
@@ -343,11 +364,17 @@ export const api = {
   },
 }
 
+export interface LogPage {
+  entries: ActionLogEntry[]
+  next: number | null
+}
+
 export interface ActionLogEntry {
   id: number
   incident_id: number
   kind: string
   target: string
+  program: string | null
   result: string
   autonomous: boolean
   ts: string
@@ -373,10 +400,9 @@ export interface Policy {
   rate_limit_max_commands: number
   rate_limit_window_seconds: number
   critical_processes: string[]
+  /** Run other people's code: stopped like any program, never moved to quarantine. */
+  script_hosts: string[]
   irreversible_actions: string[]
-  // Read-only for now: editing thresholds from the web needs a settings table and an audit entry
-  // per change, because lowering respond_threshold or extending the allow-list disables the
-  // product. See docs/planned-features.md, feature 3.
   editable: boolean
 }
 
@@ -433,47 +459,19 @@ export interface SystemStatus {
   row_counts: Record<string, number>
 }
 
-export interface TimelinePoint {
-  t: string
-  events: number
-  threats: number
-  benign: number
-  alerts: number
-  actions: number
-  commands: number
-}
-
-export interface Timeline {
-  since: string
-  until: string
-  bucket_seconds: number
-  points: TimelinePoint[]
-}
-
-export interface ThreatRow {
-  verdict: string
-  technique: string | null
-  model_kind: string
-  count: number
-  max_score: number
-  last_seen: string | null
-  endpoints: number
-}
-
-export interface EndpointThreatRow {
+export interface DayOfPc {
   endpoint_id: number
-  hostname: string
-  detections: number
-  threats: number
-  max_score: number
-  last_seen: string | null
-  incidents: number
+  /** File changes, and connections a model judged, in every quarter of an hour. */
+  files: number[]
+  connections: number[]
+  programs: number
+  last: Record<'file' | 'process' | 'network', string | null>
 }
 
-export interface ThreatStats {
-  totals: { detections: number; threats: number; benign: number }
-  threats: ThreatRow[]
-  endpoints: EndpointThreatRow[]
+export interface Day {
+  since: string
+  bucket_seconds: number
+  pcs: DayOfPc[]
 }
 
 export interface CloseResult {
@@ -579,6 +577,7 @@ export interface VaultInventory {
   total_bytes: number
   /** How many files the search matches; `items` holds the first of them. */
   matching: number
+  by_pc: { endpoint_id: number; files: number; versions: number; bytes: number; last_ts: string | null }[]
   items: VaultItem[]
 }
 

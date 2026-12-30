@@ -78,6 +78,12 @@ def test_an_incident_in_short(client, session, pcs):
     assert it["actions_awaiting_approval"] == 3
     assert (it["files_total"], it["files_restored"], it["false_alarm"]) == (38, 37, False)
     assert it["stopped_seconds"] == pytest.approx(3)
+    sent = client.get("/api/v1/command-log", params={"incident_id": attack.id}).json()
+    assert [c["kind"] for c in sent] == ["quarantine", "terminate"]
+    assert client.get("/api/v1/command-log", params={"incident_id": quiet.id}).json() == []
+    runs = client.get("/api/v1/recovery-jobs", params={"incident_id": attack.id}).json()
+    assert [r["total_files"] for r in runs] == [38]
+    assert client.get("/api/v1/recovery-jobs", params={"incident_id": quiet.id}).json() == []
     detail = client.get(f"/api/v1/incidents/{attack.id}").json()
     assert {key: detail[key] for key in it} == it
     assert detail["actions"][0]["program"] == "invoice_viewer.exe"
@@ -169,6 +175,8 @@ def test_what_the_vault_holds_for_each_pc(client, session, pcs):
     held = client.get("/api/v1/vault/inventory").json()["by_pc"]
     assert [(h["endpoint_id"], h["files"], h["versions"], h["bytes"]) for h in held] == [
         (pcs[0], 2, 3, 13), (pcs[1], 1, 1, 2)]
+    on_one = client.get("/api/v1/vault/inventory", params={"endpoint_id": pcs[1]}).json()
+    assert (on_one["files"], on_one["matching"], len(on_one["items"])) == (3, 1, 1)
 
 
 def test_the_log_comes_in_pages_and_can_be_searched(client, session, pcs):

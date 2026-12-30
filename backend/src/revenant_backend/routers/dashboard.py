@@ -47,13 +47,20 @@ def list_endpoints(session: Session = Depends(get_session)) -> list[Endpoint]:
 
 
 @router.get("/alerts", response_model=list[AlertOut], dependencies=[Depends(require_operator)])
-def list_alerts(session: Session = Depends(get_session), limit: int = 100) -> list[AlertOut]:
-    rows = session.execute(
+def list_alerts(
+    session: Session = Depends(get_session), limit: int = 100, severity: str | None = None
+) -> list[AlertOut]:
+    """The latest alerts. "critical" ones opened or joined an incident; a "high" one is a warning,
+    about something the control unit did not act on."""
+    query = (
         select(Alert, Detection)
         .join(Detection, Alert.detection_id == Detection.id)
         .where(Detection.dismissed.is_(False))  # a false alarm is no alert any more
-        .order_by(Alert.id.desc())
-        .limit(limit)
+    )
+    if severity is not None:
+        query = query.where(Alert.severity == severity)
+    rows = session.execute(
+        query.order_by(Alert.id.desc()).limit(max(1, min(limit, 1000)))
     ).all()
     return [
         AlertOut(

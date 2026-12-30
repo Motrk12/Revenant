@@ -22,9 +22,9 @@ describe('IncidentAssistant', () => {
     vi.restoreAllMocks()
   })
 
-  it('is labelled as AI-generated before anything is asked', () => {
+  it('is labelled as written by AI before anything is asked', () => {
     render(<IncidentAssistant incidentId={7} />)
-    expect(screen.getByTestId('ai-badge')).toHaveTextContent('AI-generated')
+    expect(screen.getByTestId('ai-badge')).toHaveTextContent('Written by AI')
   })
 
   it('explains an incident and shows the disclaimer alongside the answer', async () => {
@@ -52,8 +52,8 @@ describe('IncidentAssistant', () => {
       expect(screen.getByTestId('assistant-unavailable')).toHaveTextContent(/disabled/),
     )
     expect(screen.queryByTestId('assistant-answer')).toBeNull()
-    // The panel still stands, and says the timeline is unaffected.
-    expect(screen.getByTestId('assistant-unavailable')).toHaveTextContent(/timeline below/)
+    // The panel still stands, and says that the rest of the page is unaffected.
+    expect(screen.getByTestId('assistant-unavailable')).toHaveTextContent(/rest of this page works/)
   })
 
   it('reports a network failure instead of throwing', async () => {

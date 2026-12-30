@@ -1,8 +1,8 @@
 # Planned features
 
 Three agreed features. The first two are **implemented**; their designs are kept below as the record
-of what was agreed and why. The third — an appliance-style redesign of the operator console — is
-**specified and not started**.
+of what was agreed and why. The third, a console laid out like the page of a router, was built in
+part and then **replaced** by the console described in [`dashboard/`](../dashboard/README.md).
 
 ---
 
@@ -181,9 +181,14 @@ report: an AI feature that reads attacker-influenced data is itself an attack su
 
 ---
 
-## 3. Appliance console — the dashboard as router/firewall firmware — 🚧 partly implemented
+## 3. Appliance console — the dashboard as router/firewall firmware — replaced
 
-**The read-only half is built.** The console now looks and is organised like a firewall
+**Replaced in December 2026** by a console that starts from what needs a person instead of from
+the parts of the system: [`dashboard/README.md`](../dashboard/README.md). What follows is the
+record of the earlier design. The security analysis below still applies to every setting that is
+to become editable.
+
+**The read-only half was built.** That console looked and was organised like a firewall
 appliance's management GUI: a dark navigation tree (Dashboard, Threat View, Incidents, Policy &
 Objects, Firewall, Recovery, Log & Report, System), a top bar with breadcrumb, menu search,
 notifications and an administrator menu, widget dashboards (system information, a live trust-link

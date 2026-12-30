@@ -3,8 +3,8 @@
 //
 // Three things this component must get right, because they are what make the feature safe:
 //
-// 1. The answer is labelled as AI-generated everywhere it appears, and the audit log sits beside it
-//    as the source of truth. The model cannot act on the system, and the panel never implies it can.
+// 1. The answer is labelled as AI-generated everywhere it appears, and the steps from the log sit
+//    beside it as the source of truth. The model cannot act on the system, and the panel never implies it can.
 // 2. Nothing here offers an action. There is no approve, delete or mode control in this panel — the
 //    operator uses the real controls, which are elsewhere.
 // 3. When the model is unavailable (no API key set, or no internet), the panel says so calmly and
@@ -29,7 +29,7 @@ export function IncidentAssistant({
   incidentId,
   explain: explainFn = api.explainIncident,
   askAbout = api.askAboutIncident,
-  fallback = 'The incident timeline below is unaffected.',
+  fallback = 'The rest of this page works without it.',
 }: Props) {
   const [reply, setReply] = useState<AssistantReply | null>(null)
   const [history, setHistory] = useState<AssistantTurn[]>([])
@@ -68,26 +68,24 @@ export function IncidentAssistant({
 
   return (
     <section className="assistant" data-testid="incident-assistant">
-      <div className="assistant-head">
-        <h4>Incident assistant</h4>
-        <span className="badge" data-testid="ai-badge">
-          AI-generated
+      <div className="row">
+        <button type="button" className="btn" onClick={explain} disabled={busy} data-testid="explain-button">
+          {busy ? 'Thinking' : 'Explain this incident'}
+        </button>
+        <span className="tag" data-testid="ai-badge">
+          Written by AI
         </span>
       </div>
 
-      <button onClick={explain} disabled={busy} data-testid="explain-button">
-        {busy ? 'Thinking…' : 'Explain this incident'}
-      </button>
-
       {error && (
-        <p className="muted" role="status">
+        <p className="soft" role="status">
           {error}
         </p>
       )}
 
       {reply && !reply.available && (
-        <p className="muted" data-testid="assistant-unavailable" role="status">
-          Assistant unavailable: {reply.reason} {fallback}
+        <p className="soft" data-testid="assistant-unavailable" role="status">
+          Not available: {reply.reason} {fallback}
         </p>
       )}
 
@@ -97,32 +95,33 @@ export function IncidentAssistant({
           <p className="assistant-answer" data-testid="assistant-answer">
             {reply.answer}
           </p>
-          <p className="assistant-disclaimer muted" data-testid="assistant-disclaimer">
+          <p className="soft small" data-testid="assistant-disclaimer">
             {reply.disclaimer}
           </p>
         </>
       )}
 
       {history.length > 0 && (
-        <ul className="assistant-history" data-testid="assistant-history">
+        <ul className="stack" data-testid="assistant-history">
           {history.map((turn, index) => (
-            <li key={index} className={`turn turn-${turn.role}`}>
-              <strong>{turn.role === 'user' ? 'You' : 'Assistant'}:</strong> {turn.content}
+            <li key={index} className="assistant-answer">
+              <b>{turn.role === 'user' ? 'You' : 'Assistant'}:</b> {turn.content}
             </li>
           ))}
         </ul>
       )}
 
-      <form onSubmit={ask} className="assistant-ask">
+      <form onSubmit={ask}>
         <input
+          className="field grow"
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
-          placeholder="Ask a follow-up question…"
+          placeholder="Ask about it"
           aria-label="Ask a follow-up question"
           maxLength={500}
           disabled={busy}
         />
-        <button type="submit" disabled={busy || !question.trim()}>
+        <button type="submit" className="btn" disabled={busy || !question.trim()}>
           Ask
         </button>
       </form>

@@ -38,20 +38,20 @@ export default function Root() {
 
   if (error) {
     return (
-      <main className="au-screen">
-        <div className="au-card">
-          <h1 className="au-title">The console cannot reach the backend</h1>
-          <p className="au-error" role="alert">
+      <main className="screen">
+        <div className="card">
+          <h1>The server does not answer</h1>
+          <p className="said failed" role="alert">
             {error}
           </p>
-          <button className="ap-btn ap-btn-primary au-submit" onClick={load}>
+          <button type="button" className="btn go" onClick={load}>
             Try again
           </button>
         </div>
       </main>
     )
   }
-  if (!session) return <main className="au-screen" aria-busy="true" />
+  if (!session) return <main className="screen" aria-busy="true" />
   if (session.role === 'admin') return <App session={session} onSignOut={signOut} />
   if (session.role === 'endpoint') return <EndpointHome session={session} onSignOut={signOut} />
   return <Login onSignedIn={setSession} />

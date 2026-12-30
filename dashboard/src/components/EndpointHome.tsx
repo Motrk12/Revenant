@@ -1,19 +1,25 @@
-/** What an endpoint account sees: its own endpoint's status, detections, incidents and restores.
+/** What the person at a PC sees: how that PC is doing, its attacks and its restored files.
  *
- * The backend scopes every row to the account's endpoint (GET /api/v1/my/endpoint, and the incident
- * assistant under /api/v1/my/assistant/); no other route is open to it. Refreshes every 10 s rather
- * than over the admin's live-updates socket.
+ * The backend answers only about this account's PC (GET /api/v1/my/endpoint, and the assistant under
+ * /api/v1/my/assistant/); no other route is open to it. Loaded again every 10 seconds rather than
+ * over the admin's live updates.
  */
 import { useEffect, useState } from 'react'
 import { auth, isConnected, type MyEndpoint, type SessionInfo } from '../api'
-import { Empty, Led, Panel, Verdict, endpointLevel, severityLevel, when } from './Appliance'
+import { ago, n, percent, when } from '../format'
+import { agentVersion, pcState, windowsName } from '../pcs'
+import { attackName, modelName } from '../words'
 import { BackupState } from './BackupState'
 import { IncidentAssistant } from './IncidentAssistant'
 import { LogoMark } from './Logo'
 import { ThemeToggle } from './ThemeToggle'
-import { ago } from './Widget'
+import { Answer, Empty, Facts, Pane, Table, Word } from './ui'
 
 const REFRESH_MS = 10_000
+
+/** "portscan on DESKTOP-1": the PC is on top of the page, so only what it was is left to say. */
+const incidentTitle = (title: string): string =>
+  title.startsWith('operator restore') ? 'Files restored by hand' : attackName(title.replace(/ on \S+$/, ''))
 
 export function EndpointHome({ session, onSignOut }: { session: SessionInfo; onSignOut: () => void }) {
   const [data, setData] = useState<MyEndpoint | null>(null)
@@ -25,15 +31,14 @@ export function EndpointHome({ session, onSignOut }: { session: SessionInfo; onS
     const load = async () => {
       try {
         const next = await auth.myEndpoint()
-        if (live) {
-          setData(next)
-          setError(null)
-        }
+        if (!live) return
+        setData(next)
+        setError(null)
       } catch (e) {
         if (live) setError((e as Error).message)
       }
     }
-    load()
+    void load()
     const timer = setInterval(load, REFRESH_MS)
     return () => {
       live = false
@@ -41,164 +46,76 @@ export function EndpointHome({ session, onSignOut }: { session: SessionInfo; onS
     }
   }, [])
 
-  const ep = data?.endpoint
+  const pc = data?.endpoint
   const r = data?.recovery
   const explained = data?.incidents.find((i) => i.id === explaining)
-
+  const found = data?.detections.filter((d) => d.verdict !== 'benign') ?? []
   return (
-    <div className="au-endpoint ap">
-      <header className="au-bar">
-        <span className="au-bar-brand">
-          <LogoMark size={22} />
-          <span>
-            <b>REVENANT</b> · endpoint view
-          </span>
+    <div className="own">
+      <header className="own-bar">
+        <span className="brand">
+          <LogoMark size={24} eyes="var(--bg)" />
+          Revenant
         </span>
-        <span className="au-bar-right">
-          <ThemeToggle className="fx-icon-btn" />
-          <span className="mono">{session.username}</span>
-          <button type="button" className="ap-btn" onClick={onSignOut}>
-            Sign out
-          </button>
-        </span>
+        <span className="soft">{session.username}</span>
+        <ThemeToggle />
+        <button type="button" className="btn" onClick={onSignOut}>
+          Sign out
+        </button>
       </header>
-      <main className="au-endpoint-body">
-        <h1>{ep?.hostname ?? session.hostname ?? 'Your endpoint'}</h1>
-        {error && (
-          <p className="au-error" role="alert">
-            {error}
+      <main>
+        <h1 style={{ marginBottom: 14 }}>{pc?.hostname ?? session.hostname ?? 'Your PC'}</h1>
+        {error && <Answer failed>{error}</Answer>}
+        {pc && !isConnected(pc) && (
+          <p className="banner bad-banner" role="note">
+            This PC is disconnected: it is not protected, and its files are no longer backed up. What was stored before is kept. Your network admin can connect
+            it again with a new code.
           </p>
         )}
-        {ep && !isConnected(ep) && (
-          <div className="fx-banner-warn" role="note">
-            This PC is disconnected from the server: it is not protected, and its files are no longer backed up. What was
-            stored before is kept. The network admin can connect it again with a new code.
-          </div>
-        )}
-        <div className="au-grid">
-          <Panel title="Status">
-            {ep ? (
-              <table className="ap-table">
-                <tbody>
-                  <tr>
-                    <th>Protection</th>
-                    <td>
-                      <Led level={endpointLevel(ep.status)}>{ep.status}</Led>
-                    </td>
-                  </tr>
-                  <tr>
-                    <th>Backup of your files</th>
-                    <td className="wrap">
-                      <BackupState endpoint={ep} />
-                    </td>
-                  </tr>
-                  <tr>
-                    <th>Last seen</th>
-                    <td className="mono">{ago(ep.last_seen)}</td>
-                  </tr>
-                  <tr>
-                    <th>Operating system</th>
-                    <td>{ep.os_version || '—'}</td>
-                  </tr>
-                  <tr>
-                    <th>Agent</th>
-                    <td className="mono">{ep.agent_version || '—'}</td>
-                  </tr>
-                </tbody>
-              </table>
+        <div className="grid">
+          <Pane title="How it is doing" span={6}>
+            {!pc ? (
+              <Empty>Loading</Empty>
             ) : (
-              <Empty>Loading…</Empty>
+              <Facts
+                rows={[
+                  ['Protection', <Word key="p" of={pcState(pc)} />],
+                  ['Backup of your files', <BackupState key="b" endpoint={pc} />],
+                  ['Last message', ago(pc.last_seen)],
+                  ['Windows', windowsName(pc)],
+                  ['Agent', agentVersion(pc) || 'Not reported'],
+                ]}
+              />
             )}
-          </Panel>
-          <Panel title="Self-healing" sub="files restored from the vault">
+          </Pane>
+          <Pane title="Restored files" span={6}>
             {r && r.files_total > 0 ? (
-              <table className="ap-table">
-                <tbody>
-                  <tr>
-                    <th>Restored, hash-verified</th>
-                    <td className="num">
-                      {r.restored} of {r.files_total}
-                    </td>
-                  </tr>
-                  <tr>
-                    <th>Still restoring</th>
-                    <td className="num">{r.pending}</td>
-                  </tr>
-                  <tr>
-                    <th>Kept, saved since the attack</th>
-                    <td className="num">{r.changed_since}</td>
-                  </tr>
-                  <tr>
-                    <th>Not restored</th>
-                    <td className="num">{r.failed + r.hash_mismatch}</td>
-                  </tr>
-                  <tr>
-                    <th>No earlier version</th>
-                    <td className="num">{r.no_clean_version}</td>
-                  </tr>
-                </tbody>
-              </table>
+              <Facts
+                rows={[
+                  ['Back, with the same content', `${n(r.restored)} of ${n(r.files_total)}`],
+                  ['Still on the way', n(r.pending)],
+                  ['Kept, because you saved them since', n(r.changed_since)],
+                  ['Not restored', n(r.failed + r.hash_mismatch)],
+                  ['Without an earlier version', n(r.no_clean_version)],
+                ]}
+              />
             ) : (
-              <Empty>No file has needed restoring.</Empty>
+              <Empty>{data ? 'No file has needed restoring.' : 'Loading'}</Empty>
             )}
-          </Panel>
-        </div>
-        <Panel title="Detections" sub={data ? `${data.detections.length} most recent` : undefined}>
-          {data && data.detections.length > 0 ? (
-            <table className="ap-table">
-              <thead>
-                <tr>
-                  <th>Time</th>
-                  <th>Verdict</th>
-                  <th className="num">Score</th>
-                  <th>ATT&amp;CK</th>
-                  <th>Model</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.detections.map((d) => (
-                  <tr key={d.id}>
-                    <td className="mono">{when(d.ts)}</td>
-                    <td>
-                      <Verdict of={d} />
-                    </td>
-                    <td className="num">{(d.score * 100).toFixed(1)}%</td>
-                    <td className="mono">{d.technique ?? '—'}</td>
-                    <td>{d.model_kind}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : (
-            <Empty>{data ? 'Nothing has been detected on this endpoint.' : 'Loading…'}</Empty>
-          )}
-        </Panel>
-        <Panel title="Incidents">
-          {data && data.incidents.length > 0 ? (
-            <table className="ap-table">
-              <thead>
-                <tr>
-                  <th>Opened</th>
-                  <th>Severity</th>
-                  <th>State</th>
-                  <th>Title</th>
-                  <th aria-label="Explain" />
-                </tr>
-              </thead>
-              <tbody>
+          </Pane>
+          <Pane title="Attacks">
+            {data && data.incidents.length > 0 ? (
+              <Table heads={[['When', 24], ['What', 38], ['State', 20], ['', 18]]}>
                 {data.incidents.map((i) => (
                   <tr key={i.id}>
-                    <td className="mono">{when(i.opened_at)}</td>
-                    <td>
-                      <Led level={severityLevel(i.severity)}>{i.severity}</Led>
-                    </td>
-                    <td>{i.state}</td>
-                    <td>{i.title}</td>
+                    <td>{when(i.opened_at)}</td>
+                    <th scope="row">{incidentTitle(i.title)}</th>
+                    <td>{i.state === 'resolved' ? <span className="soft">Closed</span> : <span className="warn">Open</span>}</td>
                     <td>
                       <button
                         type="button"
-                        className="ap-btn"
-                        aria-pressed={explaining === i.id}
+                        className="btn"
+                        aria-expanded={explaining === i.id}
                         aria-label={`Explain incident ${i.id}`}
                         onClick={() => setExplaining(explaining === i.id ? null : i.id)}
                       >
@@ -207,23 +124,40 @@ export function EndpointHome({ session, onSignOut }: { session: SessionInfo; onS
                     </td>
                   </tr>
                 ))}
-              </tbody>
-            </table>
-          ) : (
-            <Empty>{data ? 'No incident has been opened for this endpoint.' : 'Loading…'}</Empty>
+              </Table>
+            ) : (
+              <Empty>{data ? 'There has been none on this PC.' : 'Loading'}</Empty>
+            )}
+          </Pane>
+          {explained && (
+            <Pane title={`What happened in incident ${explained.id}`}>
+              <IncidentAssistant
+                key={explained.id}
+                incidentId={explained.id}
+                explain={auth.explainMyIncident}
+                askAbout={auth.askAboutMyIncident}
+                fallback="The rest of this page works without it."
+              />
+            </Pane>
           )}
-        </Panel>
-        {explained && (
-          <Panel title={`What happened in incident #${explained.id}`} sub={explained.title}>
-            <IncidentAssistant
-              key={explained.id}
-              incidentId={explained.id}
-              explain={auth.explainMyIncident}
-              askAbout={auth.askAboutMyIncident}
-              fallback="The incident list above is unaffected."
-            />
-          </Panel>
-        )}
+          <Pane title="What was found">
+            {found.length > 0 ? (
+              <Table heads={[['When', 24], ['Found', 28], ['How sure', 14], ['Judged by', 18], ['Then', 16]]}>
+                {found.map((d) => (
+                  <tr key={d.id}>
+                    <td>{when(d.ts)}</td>
+                    <th scope="row">{attackName(d.verdict)}</th>
+                    <td>{percent(d.score)}</td>
+                    <td>{modelName(d.model_kind)}</td>
+                    <td>{d.dismissed ? <span className="soft">No attack</span> : 'Taken seriously'}</td>
+                  </tr>
+                ))}
+              </Table>
+            ) : (
+              <Empty>{data ? 'Nothing has been found on this PC.' : 'Loading'}</Empty>
+            )}
+          </Pane>
+        </div>
       </main>
     </div>
   )

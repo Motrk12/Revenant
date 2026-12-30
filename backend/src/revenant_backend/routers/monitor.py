@@ -366,6 +366,7 @@ def command_log(
     session: Session = Depends(get_session),
     limit: int = 200,
     status: str | None = None,
+    incident_id: int | None = None,
 ) -> list[dict]:
     """The signed command channel: what was issued, delivered and acknowledged, and when.
 
@@ -378,6 +379,9 @@ def command_log(
     )
     if status:
         query = query.where(Command.status == status)
+    if incident_id is not None:
+        of_incident = select(Action.id).where(Action.incident_id == incident_id)
+        query = query.where(Command.action_id.in_(of_incident))
     hosts = _hostnames(session)
     rows = []
     for c in session.scalars(query):
@@ -406,13 +410,17 @@ def command_log(
 
 # --------------------------------------------------------------------------- recovery
 @router.get("/recovery-jobs")
-def recovery_jobs(session: Session = Depends(get_session), limit: int = 50) -> list[dict]:
+def recovery_jobs(
+    session: Session = Depends(get_session), limit: int = 50, incident_id: int | None = None
+) -> list[dict]:
     """Each recovery run, with how many of its files are in which state. The files themselves are
     asked for one run at a time: an attack can damage thousands."""
+    query = select(RecoveryJob).where(
+        RecoveryJob.total_files > 0)  # older servers noted one for every incident
+    if incident_id is not None:
+        query = query.where(RecoveryJob.incident_id == incident_id)
     jobs = session.scalars(
-        select(RecoveryJob)
-        .where(RecoveryJob.total_files > 0)  # older servers noted one for every incident
-        .order_by(RecoveryJob.id.desc()).limit(_limit(limit, 500))
+        query.order_by(RecoveryJob.id.desc()).limit(_limit(limit, 500))
     ).all()
     states: dict[int, dict[str, int]] = defaultdict(dict)
     verified: dict[int, int] = defaultdict(int)
@@ -488,13 +496,14 @@ def vault_status(vault=Depends(get_vault)) -> dict:
 
 @router.get("/vault/inventory")
 def vault_inventory(
-    session: Session = Depends(get_session), limit: int = 500, q: str = Query("", max_length=200)
+    session: Session = Depends(get_session), limit: int = 500, q: str = Query("", max_length=200),
+    endpoint_id: int | None = None,
 ) -> dict:
     """What the vault holds, per protected file — metadata only (path, versions, latest hash and
     size), from the backend's own record of every version the agent pushed. No bytes.
 
     The totals are of everything; `items` are the files stored last, of those whose path or PC
-    contains `q`."""
+    contains `q`, on the PC `endpoint_id` if one is named."""
     hosts = _hostnames(session)
     versions, total_bytes = session.execute(
         select(func.count(FileVersion.id), func.coalesce(func.sum(FileVersion.size_bytes), 0))
@@ -506,7 +515,8 @@ def vault_inventory(
         func.min(FileVersion.ts).label("first_ts"),
     ).group_by(FileVersion.endpoint_id, FileVersion.path)
     files = session.scalar(select(func.count()).select_from(per_file.subquery()))
-    matching = files
+    if endpoint_id is not None:
+        per_file = per_file.where(FileVersion.endpoint_id == endpoint_id)
     if needle := q.strip():
         per_file = per_file.where(or_(
             FileVersion.path.icontains(needle, autoescape=True),
@@ -514,7 +524,7 @@ def vault_inventory(
                 [i for i, name in hosts.items() if needle.lower() in name.lower()]
             ),
         ))
-        matching = session.scalar(select(func.count()).select_from(per_file.subquery()))
+    matching = session.scalar(select(func.count()).select_from(per_file.subquery()))
     latest_first = per_file.order_by(func.max(FileVersion.id).desc())
     listed = latest_first.limit(_limit(limit, 5000)).subquery()
     rows = session.execute(

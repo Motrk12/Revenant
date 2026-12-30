@@ -1,301 +1,191 @@
+/** Who gets to see what: the sign-in page, the page of a PC's own user, and the sign-ins the admin makes. */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import Root from '../Root'
-import type { Endpoint, MyEndpoint, SessionInfo } from '../api'
+import type { MyEndpoint } from '../api'
+import { pc as anyPc, session as anySession, show } from '../test/console'
 import { EndpointHome } from './EndpointHome'
 import { Login } from './Login'
 import { Accounts } from './pages/Accounts'
 
-function session(over: Partial<SessionInfo> = {}): SessionInfo {
-  return {
-    role: null,
-    username: null,
-    endpoint_id: null,
-    hostname: null,
-    auth_required: true,
-    from_host: true,
-    ...over,
-  }
-}
+const session = (over: Parameters<typeof anySession>[0] = {}) => anySession({ role: null, ...over })
+const theirs = session({ role: 'endpoint', username: 'pc01', endpoint_id: 1, hostname: 'DESKTOP-BF1QSE1' })
+const pc = anyPc({ hostname: 'DESKTOP-BF1QSE1', client_cn: 'agent-pc01', status: 'suspicious' })
 
-function reply(status: number, body: unknown) {
-  return { ok: status < 400, status, json: async () => body }
-}
-
-const pc: Endpoint = {
-  id: 1,
-  hostname: 'DESKTOP-BF1QSE1',
-  client_cn: 'agent-pc01',
-  os_version: 'Microsoft Windows NT 10.0.26200.0',
-  status: 'suspicious',
-  agent_version: '0.1.0.0',
-  last_seen: new Date().toISOString(),
-  disconnected_at: null,
-  own_vault_key: true,
-  backup: null,
-}
+const reply = (status: number, body: unknown) => ({ ok: status < 400, status, json: async () => body })
+const mine = (over: Partial<MyEndpoint> = {}): MyEndpoint => ({
+  endpoint: pc, detections: [], incidents: [],
+  recovery: { files_total: 0, restored: 0, hash_mismatch: 0, no_clean_version: 0, failed: 0, changed_since: 0, pending: 0 }, ...over,
+})
 
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 
-describe('sign-in screen', () => {
-  it('offers the operator token and an endpoint account', () => {
-    render(<Login onSignedIn={vi.fn()} />)
-    expect(screen.getByRole('tab', { name: 'Network admin' })).toBeTruthy()
-    expect(screen.getByLabelText('Operator token')).toBeTruthy()
+describe('the sign-in page', () => {
+  const open = (answer: unknown = reply(200, session())) => {
+    const fetchMock = vi.fn().mockResolvedValue(answer)
+    vi.stubGlobal('fetch', fetchMock)
+    const onSignedIn = vi.fn()
+    render(<Login onSignedIn={onSignedIn} />)
+    return { fetchMock, onSignedIn }
+  }
+  const asUser = () => fireEvent.click(screen.getByRole('tab', { name: "This PC's user" }))
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Endpoint' }))
+  it('offers the operator token, and a username for the person at a PC', () => {
+    open()
+    expect(screen.getByRole('tab', { name: 'Network admin' }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByLabelText('Operator token')).toBeTruthy()
+    asUser()
     expect(screen.getByLabelText('Username')).toBeTruthy()
     expect(screen.getByLabelText('Password')).toBeTruthy()
     expect(screen.queryByLabelText('Operator token')).toBeNull()
   })
 
   it('signs the network admin in with the token', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(reply(200, session({ role: 'admin' })))
-    vi.stubGlobal('fetch', fetchMock)
-    const onSignedIn = vi.fn()
-    render(<Login onSignedIn={onSignedIn} />)
-
+    const { fetchMock, onSignedIn } = open(reply(200, session({ role: 'admin' })))
     fireEvent.change(screen.getByLabelText('Operator token'), { target: { value: 's3cret' } })
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
-
     await waitFor(() => expect(onSignedIn).toHaveBeenCalledWith(expect.objectContaining({ role: 'admin' })))
     const call = fetchMock.mock.calls.find(([path]) => path === '/api/v1/session/admin')!
     expect(JSON.parse(call[1].body)).toEqual({ token: 's3cret' })
   })
 
-  it("shows the backend's reason when an endpoint sign-in fails", async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply(401, { detail: 'wrong username or password' })))
-    render(<Login onSignedIn={vi.fn()} />)
-    fireEvent.click(screen.getByRole('tab', { name: 'Endpoint' }))
+  it('shows the reason when it fails, and keeps the password', async () => {
+    open(reply(401, { detail: 'wrong username or password' }))
+    asUser()
     fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'pc01' } })
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'nope' } })
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
-
     expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'wrong username or password')
-    // Kept, so it can be checked with Show instead of being retyped blind into the lockout.
+    // Kept, so it can be checked with Show instead of being typed again blind into the lockout.
     expect((screen.getByLabelText('Password') as HTMLInputElement).value).toBe('nope')
   })
 
   it('can show the password, and says when the keyboard types another language', () => {
-    render(<Login onSignedIn={vi.fn()} />)
-    fireEvent.click(screen.getByRole('tab', { name: 'Endpoint' }))
+    open()
+    asUser()
     const box = screen.getByLabelText('Password') as HTMLInputElement
     expect(box.type).toBe('password')
     fireEvent.click(screen.getByRole('button', { name: 'Show password' }))
     expect(box.type).toBe('text')
-
     expect(screen.queryByText(/non-English letters/)).toBeNull()
     fireEvent.change(box, { target: { value: 'ؤخقق' } }) // "correct" typed on an Arabic layout
     expect(screen.getByText(/non-English letters/)).toBeTruthy()
   })
+
+  it('offers the agent when there is one to download', async () => {
+    open(reply(200, { download_available: true, download_url: '/download/revenant-agent.zip', enroll_url: 'x' }))
+    const link = await screen.findByRole('link', { name: 'Download the agent' })
+    expect(link.getAttribute('href')).toBe('/download/revenant-agent.zip')
+  })
 })
 
-describe('which screen a browser gets', () => {
-  it('a signed-out browser gets the sign-in screen', async () => {
+describe('which page a browser gets', () => {
+  it('is the sign-in page when nobody is signed in', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply(200, session())))
     render(<Root />)
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeTruthy()
   })
 
-  it('an endpoint account gets its own endpoint page', async () => {
-    const mine: MyEndpoint = {
-      endpoint: pc,
-      detections: [{ id: 3, model_kind: 'behaviour', verdict: 'ransomware', score: 0.807, technique: 'T1486', ts: new Date().toISOString() }],
-      incidents: [],
-      recovery: { files_total: 0, restored: 0, hash_mismatch: 0, no_clean_version: 0, failed: 0, changed_since: 0, pending: 0 },
-    }
-    vi.stubGlobal(
-      'fetch',
-      vi.fn((path: string) =>
-        Promise.resolve(
-          path === '/api/v1/session'
-            ? reply(200, session({ role: 'endpoint', username: 'pc01', endpoint_id: 1, hostname: pc.hostname }))
-            : reply(200, mine),
-        ),
-      ),
-    )
+  it('is their own PC for the user of a PC', async () => {
+    const found = { id: 3, model_kind: 'behaviour', verdict: 'ransomware', score: 0.807, technique: 'T1486', ts: new Date().toISOString(), dismissed: false }
+    vi.stubGlobal('fetch', vi.fn(async (path: string) => reply(200, path === '/api/v1/session' ? theirs : mine({ detections: [found] }))))
     render(<Root />)
-    expect(await screen.findByText('80.7%')).toBeTruthy()
+    expect(await screen.findByText('81%')).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'DESKTOP-BF1QSE1' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy()
+    expect(screen.queryByRole('navigation')).toBeNull() // nothing of the console
+  })
+
+  it('says so when the server does not answer, and tries again', async () => {
+    const fetchMock = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'))
+    vi.stubGlobal('fetch', fetchMock)
+    render(<Root />)
+    expect((await screen.findByRole('alert')).textContent).toContain('Failed to fetch')
+    fetchMock.mockResolvedValue(reply(200, session()))
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeTruthy()
   })
 })
 
-describe('endpoint page', () => {
+describe('the page of a PC’s own user', () => {
+  const open = (data: MyEndpoint) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply(200, data)))
+    render(<EndpointHome session={theirs} onSignOut={vi.fn()} />)
+  }
+
   it('says what it means when the PC is disconnected', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(
-        reply(200, {
-          endpoint: { ...pc, status: 'disconnected', disconnected_at: new Date().toISOString() },
-          detections: [],
-          incidents: [],
-          recovery: { files_total: 0, restored: 0, hash_mismatch: 0, no_clean_version: 0, failed: 0, changed_since: 0, pending: 0 },
-        }),
-      ),
-    )
-    render(<EndpointHome session={session({ role: 'endpoint', username: 'pc01' })} onSignOut={vi.fn()} />)
+    open(mine({ endpoint: { ...pc, status: 'disconnected', disconnected_at: new Date().toISOString() } }))
     expect((await screen.findByRole('note')).textContent).toMatch(/not protected, and its files are no longer backed up/)
-    expect(screen.getByText('stopped')).toBeTruthy() // the backup
+    expect(screen.getByText('Stopped')).toBeTruthy() // the backup
   })
 
   it('says when nothing has happened instead of showing empty tables', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(
-        reply(200, {
-          endpoint: { ...pc, status: 'healthy' },
-          detections: [],
-          incidents: [],
-          recovery: { files_total: 0, restored: 0, hash_mismatch: 0, no_clean_version: 0, failed: 0, changed_since: 0, pending: 0 },
-        }),
-      ),
-    )
-    render(<EndpointHome session={session({ role: 'endpoint', username: 'pc01' })} onSignOut={vi.fn()} />)
-    expect(await screen.findByText('Nothing has been detected on this endpoint.')).toBeTruthy()
+    open(mine())
+    expect(await screen.findByText('Nothing has been found on this PC.')).toBeTruthy()
     expect(screen.getByText('No file has needed restoring.')).toBeTruthy()
+    expect(screen.getByText('There has been none on this PC.')).toBeTruthy()
   })
 
-  it("explains one of the endpoint's own incidents through its own assistant route", async () => {
-    const fetchMock = vi.fn((path: string) =>
-      Promise.resolve(
-        path === '/api/v1/my/assistant/incidents/7/explain'
-          ? reply(200, {
-              incident_id: 7,
-              available: true,
-              answer: 'Your files were encrypted, the program was stopped and every file was restored.',
-              reason: '',
-              model: 'llama3.2:3b',
-              disclaimer: 'AI-generated explanation. It cannot take any action.',
-              context: {},
-            })
-          : reply(200, {
-              endpoint: pc,
-              detections: [],
-              incidents: [
-                { id: 7, severity: 'critical', state: 'resolved', title: 'Ransomware on documents', opened_at: new Date().toISOString(), resolved_at: null },
-              ],
-              recovery: { files_total: 8, restored: 8, hash_mismatch: 0, no_clean_version: 0, failed: 0, changed_since: 0, pending: 0 },
-            }),
-      ),
-    )
+  it('explains one of its own incidents, never through the admin’s route', async () => {
+    const answer = {
+      incident_id: 7, available: true, answer: 'Your files were encrypted, the program was stopped and every file was restored.',
+      reason: '', model: 'llama3.2:3b', disclaimer: 'It cannot take any action.', context: {},
+    }
+    const incidents = [{ id: 7, severity: 'critical', state: 'resolved', title: 'ransomware on DESKTOP-BF1QSE1', opened_at: new Date().toISOString(), resolved_at: null }]
+    const fetchMock = vi.fn(async (path: string) => reply(200, path === '/api/v1/my/assistant/incidents/7/explain' ? answer : mine({ incidents })))
     vi.stubGlobal('fetch', fetchMock)
-    render(<EndpointHome session={session({ role: 'endpoint', username: 'pc01' })} onSignOut={vi.fn()} />)
-
+    render(<EndpointHome session={theirs} onSignOut={vi.fn()} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Explain incident 7' }))
     fireEvent.click(screen.getByTestId('explain-button'))
-
     expect((await screen.findByTestId('assistant-answer')).textContent).toMatch(/every file was restored/)
-    expect(screen.getByTestId('ai-badge').textContent).toBe('AI-generated')
-    const paths = fetchMock.mock.calls.map(([p]) => p)
+    expect(screen.getByTestId('ai-badge').textContent).toBe('Written by AI')
+    const paths = fetchMock.mock.calls.map(([path]) => path)
     expect(paths).toContain('/api/v1/my/assistant/incidents/7/explain')
-    expect(paths.some((p) => p.startsWith('/api/v1/assistant/'))).toBe(false) // never the admin's route
+    expect(paths.some((path) => path.startsWith('/api/v1/assistant/'))).toBe(false)
   })
 })
 
-describe('endpoint accounts', () => {
-  it('creates an account for the chosen endpoint, on the management server', async () => {
-    const created = { id: 5, username: 'pc01', endpoint_id: 1, hostname: pc.hostname, client_cn: null, created_at: new Date().toISOString() }
-    const fetchMock = vi.fn((path: string, init?: RequestInit) =>
-      Promise.resolve(
-        init?.method === 'POST' ? reply(201, created) : reply(200, path === '/api/v1/accounts' ? [] : []),
-      ),
-    )
-    vi.stubGlobal('fetch', fetchMock)
-    render(<Accounts endpoints={[pc]} fromHost tick={0} />)
+describe('sign-ins for the people at the PCs', () => {
+  const options = () => Array.from((screen.getByLabelText('PC') as HTMLSelectElement).options)
+  const none = () => vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply(200, [])))
 
+  it('are made for the PC that was chosen', async () => {
+    const made = { id: 5, username: 'pc01', endpoint_id: 1, hostname: pc.hostname, client_cn: null, created_at: new Date().toISOString() }
+    const fetchMock = vi.fn(async (_path: string, init?: RequestInit) => (init?.method === 'POST' ? reply(201, made) : reply(200, [])))
+    vi.stubGlobal('fetch', fetchMock)
+    show(<Accounts />, { endpoints: [pc] })
     fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'pc01' } })
     fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: 'correct horse' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Create account' }))
-
-    expect(await screen.findByText(/Created pc01 for DESKTOP-BF1QSE1/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Create the sign-in' }))
+    expect(await screen.findByText(/pc01 can now see DESKTOP-BF1QSE1/)).toBeTruthy()
     const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!
     expect(JSON.parse(post[1]!.body as string)).toEqual({ username: 'pc01', password: 'correct horse', endpoint_id: 1 })
   })
 
-  it('lists the endpoints by the names chosen at enrollment', () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply(200, [])))
-    const karim = { ...pc, id: 6, client_cn: 'kimoo' }
-    const lab = { ...pc, id: 3, hostname: 'YOUSSEF', client_cn: 'Youssef' } // same name: shown once
-    render(<Accounts endpoints={[karim, lab]} fromHost tick={0} />)
-
-    const options = Array.from((screen.getByLabelText('Endpoint') as HTMLSelectElement).options)
-    expect(options.map((o) => o.textContent)).toEqual(['kimoo (DESKTOP-BF1QSE1)', 'YOUSSEF'])
-    expect(options[0].value).toBe('6')
-  })
-
-  it('offers no disconnected PC for a new account', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply(200, [])))
-    const gone: Endpoint = { ...pc, id: 7, client_cn: 'old', status: 'disconnected', disconnected_at: new Date().toISOString() }
-    const { rerender } = render(<Accounts endpoints={[gone, pc]} fromHost tick={0} />)
-    expect(Array.from((screen.getByLabelText('Endpoint') as HTMLSelectElement).options).map((o) => o.value)).toEqual(['1'])
-    rerender(<Accounts endpoints={[gone]} fromHost tick={0} />)
-    expect(screen.getByText('Every endpoint is disconnected. Connect one first.')).toBeTruthy()
-    await screen.findByText('No endpoint account yet.')
-  })
-
-  it('is read-only away from the management server', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply(200, [])))
-    render(<Accounts endpoints={[pc]} fromHost={false} tick={0} />)
-    expect(screen.getByRole('note').textContent).toMatch(/only on the management server itself/)
-    expect((screen.getByLabelText('Username') as HTMLInputElement).disabled).toBe(true)
-    expect((screen.getByRole('button', { name: 'Create account' }) as HTMLButtonElement).disabled).toBe(true)
-    await screen.findByText('No endpoint account yet.')
-  })
-})
-
-describe('enrollment', () => {
-  it('offers the agent download on the sign-in page when one is built', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn((path: string) =>
-        Promise.resolve(
-          path === '/api/v1/enroll/info'
-            ? reply(200, { download_available: true, download_url: '/download/revenant-agent.zip', enroll_url: 'x' })
-            : reply(200, session()),
-        ),
-      ),
-    )
-    render(<Login onSignedIn={vi.fn()} />)
-    const link = (await screen.findByRole('link', { name: 'Download the agent' })) as HTMLAnchorElement
-    expect(link.getAttribute('href')).toBe('/download/revenant-agent.zip')
-  })
-
-  it('creates an enrollment code and shows it once, with the agent window steps', async () => {
-    const code = {
-      id: 'c1', code: 'aa-bb-cc', common_name: 'agent-pc02', label: 'lab PC', endpoint_id: null,
-      expires_in_seconds: 1800, server_url: 'http://192.168.1.128:8000',
-      command: '.\\Revenant.Agent.exe --enroll aa-bb-cc --server http://192.168.1.128:8000',
-    }
-    const fetchMock = vi.fn((path: string, init?: RequestInit) => {
-      if (init?.method === 'POST') return Promise.resolve(reply(201, code))
-      if (path === '/api/v1/enroll/info')
-        return Promise.resolve(reply(200, { download_available: true, download_url: '/d', enroll_url: 'x' }))
-      return Promise.resolve(reply(200, [])) // enroll/codes list
+  it('name the PCs as they were named at set-up, without the disconnected ones', async () => {
+    none()
+    const { again } = show(<Accounts />, {
+      endpoints: [
+        { ...pc, id: 6, client_cn: 'kimoo' },
+        { ...pc, id: 3, hostname: 'YOUSSEF', client_cn: 'Youssef' }, // the same name: shown once
+        { ...pc, id: 7, client_cn: 'old', status: 'disconnected', disconnected_at: new Date().toISOString() },
+      ],
     })
-    vi.stubGlobal('fetch', fetchMock)
-    const { Enrollment } = await import('./pages/Enrollment')
-    render(<Enrollment endpoints={[]} fromHost tick={0} onChanged={vi.fn()} />)
-
-    fireEvent.click(screen.getByRole('button', { name: 'Create enrollment code' }))
-    expect(await screen.findByText(code.code)).toBeTruthy()
-    expect(screen.getByText(/works once/)).toBeTruthy()
-    expect(screen.getByText('RevenantAgent.exe')).toBeTruthy()
-    expect(screen.getByText(code.command)).toBeTruthy() // still there, folded, for a terminal
-    const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!
-    expect(post[0]).toBe('/api/v1/enroll/codes')
-    expect(screen.queryByLabelText('This code is for')).toBeNull() // no other PC to choose
+    expect(options().map((o) => [o.value, o.textContent])).toEqual([['6', 'kimoo (DESKTOP-BF1QSE1)'], ['3', 'YOUSSEF']])
+    again({ endpoints: [{ ...pc, disconnected_at: new Date().toISOString() }] })
+    expect(screen.getByText('Every PC is disconnected. Connect one first.')).toBeTruthy()
+    await screen.findByText('There is no such sign-in yet.')
   })
 
-  it('cannot create codes away from the management server', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply(200, [])))
-    const { Enrollment } = await import('./pages/Enrollment')
-    render(<Enrollment endpoints={[pc]} fromHost={false} tick={0} onChanged={vi.fn()} />)
+  it('can be made only on the management server', async () => {
+    none()
+    show(<Accounts />, { endpoints: [pc], session: anySession({ from_host: false }) })
     expect(screen.getByRole('note').textContent).toMatch(/only on the management server itself/)
-    expect(screen.queryByRole('button', { name: 'Create enrollment code' })).toBeNull()
-    expect(screen.queryByRole('button', { name: /Disconnect|again/ })).toBeNull()
+    expect(screen.queryByLabelText('Username')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Create the sign-in' })).toBeNull()
+    await screen.findByText('There is no such sign-in yet.')
   })
 })
