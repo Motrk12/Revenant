@@ -215,6 +215,34 @@ def test_a_burst_of_probes_from_this_pc_is_reported_but_not_acted_on(send, outco
     assert outcome() == (0, 1, [])
 
 
+# What the agent calls the source when the PC attacks its own address on the network.
+ITSELF = "127.0.0.1"
+
+
+@pytest.mark.parametrize("attack, verdict", [
+    ([flow(8080, ITSELF, fwd=9, bwd=8, syn=2, ack=16)] * 150, "dos"),  # pages, all answered
+    ([refused(8080, ITSELF)] * 150, "dos"),  # more than the service can take
+    ([refused(8000 + i % 100, ITSELF) for i in range(200)], "portscan"),  # none of them a low port
+])
+def test_an_attack_of_the_pc_on_itself_is_reported(send, model, outcome, attack, verdict):
+    """30 December 2026: an attack started on the protected PC against its own address left no trace
+    at all. Now there is an alert. No address can be blocked for it, and cutting the PC off would
+    stop nothing."""
+    for _ in range(3):
+        [found] = send(features=attack)
+        assert (found["model_kind"], found["verdict"]) == ("network_rule", verdict)
+    assert model.calls == 0 and outcome() == (0, 1, [])
+
+
+def test_what_the_pc_sends_to_itself_is_otherwise_not_judged(send, model, outcome):
+    """The console, opened on the management server by its own address. The model never saw such
+    traffic, with packets of 64 KB and no way between the two ends."""
+    model.verdict = "infiltration"
+    for _ in range(20):
+        assert send(features=[request(8000, ITSELF)] * 12) == []
+    assert model.calls == 0 and outcome() == NOTHING
+
+
 @pytest.mark.parametrize(
     "address", [None, "", "a name", "224.0.0.251", "239.255.255.250", "255.255.255.255",
                 "0.0.0.0", "127.0.0.1"]

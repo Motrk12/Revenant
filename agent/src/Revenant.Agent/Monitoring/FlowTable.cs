@@ -12,8 +12,8 @@ namespace Revenant.Agent.Monitoring;
 /// belongs to the same side, as CICFlowMeter counts it too, and is not mistaken for something new:
 /// every closed connection is followed by one last acknowledgement, which on its own looked like a
 /// port scan to the network model. An established connection this PC opened may also be silent until
-/// the hard cap. One that came from outside is still handed back after the short idle gap, so an
-/// attack is not reported later than before.
+/// the hard cap. One that came from outside, or from this PC to itself, is still handed back after the
+/// short idle gap, so an attack is not reported later than before.
 /// </summary>
 /// <param name="isOurs">Whether an address is one of this PC's.</param>
 public sealed class FlowTable(
@@ -36,10 +36,7 @@ public sealed class FlowTable(
     {
         if (_flows.TryGetValue(packet.Key, out var flow))
         {
-            var direction = packet.SourceIp.Equals(flow.ForwardSource)
-                ? FlowDirection.Forward
-                : FlowDirection.Backward;
-            flow.Add(packet.Observation, direction);
+            flow.Add(packet.Observation, DirectionOf(packet, flow.ForwardSource, flow.DestinationPort));
             if (flow.Finished)
             {
                 _flows.Remove(packet.Key);
@@ -70,11 +67,16 @@ public sealed class FlowTable(
         }
 
         _flows[packet.Key] = new FlowState(
-            packet.Key, packet.Observation,
-            packet.SourceIp.Equals(initiator) ? FlowDirection.Forward : FlowDirection.Backward,
-            initiator, port, packet.Begins);
+            packet.Key, packet.Observation, DirectionOf(packet, initiator, port), initiator, port, packet.Begins);
         return null;
     }
+
+    /// <summary>Which side of the conversation sent this. When the PC talks to itself both have the same address, and
+    /// only the port tells the question from the answer.</summary>
+    private static FlowDirection DirectionOf(ParsedPacket packet, IPAddress initiator, int destinationPort) =>
+        packet.SourceIp.Equals(initiator) && (!packet.ToItself || packet.DestinationPort == destinationPort)
+            ? FlowDirection.Forward
+            : FlowDirection.Backward;
 
     private void Remember(FlowKey key, FlowState flow)
     {
@@ -93,7 +95,9 @@ public sealed class FlowTable(
         var keys = new List<FlowKey>();
         foreach (var (key, flow) in _flows)
         {
-            var idle = flow.Established && isOurs?.Invoke(flow.ForwardSource) == true ? _flowMicros : _idleMicros;
+            var idle = flow is { Established: true, ToItself: false } && isOurs?.Invoke(flow.ForwardSource) == true
+                ? _flowMicros
+                : _idleMicros;
             if (nowMicros - flow.LastMicros >= idle || nowMicros - flow.FirstMicros >= _flowMicros)
             {
                 keys.Add(key);

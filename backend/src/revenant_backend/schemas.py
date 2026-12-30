@@ -45,7 +45,8 @@ class FeatureSampleIn(BaseModel):
     # tabular: a flat list; sequence (behaviour): a list of per-step lists.
     values: list[float] | list[list[float]]
     technique_hint: str | None = None
-    # For a network flow: the offending source IP, so the control unit can block it.
+    # For a network flow: the offending source IP, so the control unit can block it. None when the
+    # PC began the conversation, a loopback address when it did with itself.
     source_ip: str | None = None
     # For a behaviour sample: who did the writing (agents older than this send none).
     suspect: SuspectProcessIn | None = None
