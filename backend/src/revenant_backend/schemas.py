@@ -343,6 +343,7 @@ class ActionOut(BaseModel):
     id: int
     kind: str
     target: str
+    program: str | None = None
     result: str
     autonomous: bool
     ts: UtcDatetime
@@ -369,6 +370,17 @@ class IncidentOut(BaseModel):
     # in semi_auto the attack is stopped (so the incident is "responding") while the delete actions
     # still wait, and the dashboard must not hide those.
     actions_awaiting_approval: int = 0
+    # What it was, in one line (services/incident_summary.py).
+    verdict: str | None = None
+    technique: str | None = None
+    score: float | None = None
+    source_ip: str | None = None
+    program: str | None = None
+    steps: dict[str, dict[str, int]] = Field(default_factory=dict)
+    files_total: int = 0
+    files_restored: int = 0
+    stopped_seconds: float | None = None
+    false_alarm: bool = False
 
 
 class IncidentDetail(IncidentOut):
@@ -420,6 +432,7 @@ class ActionOutWithIncident(BaseModel):
     incident_id: int
     kind: str
     target: str
+    program: str | None = None
     result: str
     autonomous: bool
     ts: UtcDatetime
@@ -438,6 +451,8 @@ class PolicyOut(BaseModel):
     rate_limit_max_commands: int
     rate_limit_window_seconds: int
     critical_processes: list[str]
+    # Run other people's code: stopped like any program, never moved to quarantine.
+    script_hosts: list[str] = Field(default_factory=list)
     irreversible_actions: list[str]
     editable: bool = False
 

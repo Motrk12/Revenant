@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -20,6 +20,15 @@ class CloseIn(BaseModel):
     decline_waiting: bool = False
     # Nothing happened: the same, and what was noticed does not count as an attack any more.
     false_alarm: bool = False
+
+
+@router.post("/incidents/{incident_id}/decline")
+def decline_incident(incident_id: int, session: Session = Depends(get_session)) -> dict:
+    """Say no to what an incident is waiting with. It stays open: only closing it ends it."""
+    incident = session.get(Incident, incident_id)
+    if incident is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "there is no such incident")
+    return {"declined": closing.decline_waiting(session, incident)}
 
 
 @router.post("/incidents/close")

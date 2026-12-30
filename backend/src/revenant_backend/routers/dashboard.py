@@ -1,7 +1,12 @@
 """Dashboard-facing API (operator session, not mTLS)."""
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
-from sqlalchemy import func, select
+import csv
+import io
+from collections.abc import Iterator
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi.responses import StreamingResponse
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from revenant_backend.config import Settings
@@ -23,11 +28,15 @@ from revenant_backend.schemas import (
 )
 from revenant_backend.security.operator_auth import require_operator
 from revenant_backend.security.signing import CommandSigner
-from revenant_backend.services import assistant, control_unit, evaluation
+from revenant_backend.services import assistant, control_unit, evaluation, incident_summary
 from revenant_backend.services import policy as policy_svc
 from revenant_backend.services.runtime import Runtime
 
 router = APIRouter(prefix="/api/v1", tags=["dashboard"])
+
+# The log comes newest first and in pages. When there is more, this header of the answer holds what
+# to pass as `before` for the next page.
+NEXT_PAGE = "X-Next-Before"
 
 
 @router.get(
@@ -137,20 +146,32 @@ def list_incidents(session: Session = Depends(get_session)) -> list[IncidentOut]
     semi_auto incident, which is "responding" (the attack was stopped) while its delete actions are
     still held.
     """
-    held = dict(
-        session.execute(
-            select(Action.incident_id, func.count(Action.id))
-            .where(Action.result == "awaiting_approval")
-            .group_by(Action.incident_id)
-        ).all()
-    )
+    known = incident_summary.summaries(session)
     return [
-        IncidentOut(
-            **{c.name: getattr(incident, c.name) for c in Incident.__table__.columns},
-            actions_awaiting_approval=int(held.get(incident.id, 0)),
-        )
+        IncidentOut(**_in_short(incident, known.get(incident.id)))
         for incident in session.scalars(select(Incident).order_by(Incident.id.desc()))
     ]
+
+
+def _in_short(incident: Incident, known: incident_summary.Summary | None) -> dict:
+    known = known or incident_summary.Summary()
+    return {
+        **{c.name: getattr(incident, c.name) for c in Incident.__table__.columns},
+        "actions_awaiting_approval": sum(
+            results.get("awaiting_approval", 0) for results in known.steps.values()),
+        **{name: getattr(known, name) for name in (
+            "verdict", "technique", "score", "source_ip", "program", "steps", "files_total",
+            "files_restored", "stopped_seconds", "false_alarm")},
+    }
+
+
+def _in_full(session: Session, incident: Incident) -> dict:
+    session.flush()  # sessions here do not autoflush
+    known = incident_summary.summaries(session, incident.id).get(incident.id)
+    return {
+        **_in_short(incident, known), "actions": incident.actions,
+        "recovery_jobs": incident.recovery_jobs,
+    }
 
 
 @router.get(
@@ -158,15 +179,8 @@ def list_incidents(session: Session = Depends(get_session)) -> list[IncidentOut]
     response_model=IncidentDetail,
     dependencies=[Depends(require_operator)],
 )
-def get_incident(incident_id: int, session: Session = Depends(get_session)) -> Incident:
-    incident = session.scalar(
-        select(Incident)
-        .where(Incident.id == incident_id)
-        .options(selectinload(Incident.actions), selectinload(Incident.recovery_jobs))
-    )
-    if incident is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="incident not found")
-    return incident
+def get_incident(incident_id: int, session: Session = Depends(get_session)) -> dict:
+    return _in_full(session, _incident_or_404(session, incident_id))
 
 
 @router.post(
@@ -180,23 +194,17 @@ def approve_incident(
     signer: CommandSigner | None = Depends(get_signer),
     settings: Settings = Depends(get_settings),
     vault=Depends(get_vault),
-) -> Incident:
+) -> dict:
     """Approve what an incident is holding for a human.
 
     Releases the queued signed commands for every action awaiting approval, restores the damaged
     files first if the mode held that too, and flips the incident to ``responding``.
     """
-    incident = session.scalar(
-        select(Incident)
-        .where(Incident.id == incident_id)
-        .options(selectinload(Incident.actions), selectinload(Incident.recovery_jobs))
-    )
-    if incident is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="incident not found")
+    incident = _incident_or_404(session, incident_id)
     control_unit.approve_incident(
         session, signer, incident, vault=vault, window_seconds=settings.evidence_window_seconds
     )
-    return incident
+    return _in_full(session, incident)
 
 
 def _incident_or_404(session: Session, incident_id: int) -> Incident:
@@ -266,20 +274,72 @@ def operational_metrics(session: Session = Depends(get_session)) -> dict:
     dependencies=[Depends(require_operator)],
 )
 def list_actions(
+    response: Response,
     session: Session = Depends(get_session),
-    kind: str | None = None,
+    kind: list[str] | None = Query(None),
+    result: str | None = None,
+    q: str = Query("", max_length=200),
     limit: int = 200,
+    before: int | None = None,
 ) -> list[Action]:
-    """The audit log, newest first, optionally filtered by action kind.
-
-    Serves two console pages from one route: Logs -> Audit trail (unfiltered) and
-    Firewall -> Blocked sources (`kind=block_ip`). Read-only — the log is append-only and nothing
-    here can edit or delete an entry.
+    """The audit log, newest first and in pages: all of it, or the steps of some kinds, with one
+    result, or whose kind, target or result contains `q`. Read-only: the log is append-only and
+    nothing here can edit or delete an entry.
     """
-    query = select(Action).order_by(Action.id.desc()).limit(max(1, min(limit, 1000)))
+    limit = max(1, min(limit, 1000))
+    query = select(Action).order_by(Action.id.desc()).limit(limit + 1)
     if kind:
-        query = query.where(Action.kind == kind)
-    return list(session.scalars(query))
+        query = query.where(Action.kind.in_(kind))
+    if result:
+        query = query.where(Action.result == result)
+    if needle := q.strip():
+        query = query.where(or_(*(
+            column.icontains(needle, autoescape=True)
+            for column in (Action.kind, Action.target, Action.result))))
+    if before is not None:
+        query = query.where(Action.id < before)
+    rows = list(session.scalars(query))
+    if len(rows) > limit:
+        rows = rows[:limit]
+        response.headers[NEXT_PAGE] = str(rows[-1].id)
+    return rows
+
+
+@router.get("/actions.csv", dependencies=[Depends(require_operator)])
+def export_actions(session: Session = Depends(get_session)) -> StreamingResponse:
+    """The whole audit log as a table for a spreadsheet, oldest first, with its hash chain."""
+    def lines() -> Iterator[str]:
+        text = io.StringIO()
+        writer = csv.writer(text)
+        writer.writerow(("entry", "time (UTC)", "incident", "step", "target", "result", "by",
+                         "previous hash", "hash"))
+        last = 0
+        while True:
+            rows = session.scalars(
+                select(Action).where(Action.id > last).order_by(Action.id).limit(1000)).all()
+            for a in rows:
+                writer.writerow((
+                    a.id, f"{a.ts:%Y-%m-%d %H:%M:%S.%f}", a.incident_id, a.kind,
+                    _as_text(a.target), a.result, "Revenant" if a.autonomous else "a person",
+                    a.prev_hash or "", a.entry_hash or "",
+                ))
+            yield text.getvalue()
+            text.seek(0)
+            text.truncate()
+            if not rows:
+                return
+            last = rows[-1].id
+            session.expunge_all()
+
+    return StreamingResponse(
+        lines(), media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="revenant-log.csv"'},
+    )
+
+
+def _as_text(value: str) -> str:
+    """An attacker chooses file names, and a spreadsheet runs a cell that begins like a formula."""
+    return f"'{value}" if value[:1] in ("=", "+", "-", "@", "\t", "\r") else value
 
 
 @router.get("/config", response_model=ConfigOut, dependencies=[Depends(require_operator)])
@@ -319,6 +379,7 @@ def get_config(
             rate_limit_max_commands=settings.rate_limit_max_commands,
             rate_limit_window_seconds=settings.rate_limit_window_seconds,
             critical_processes=sorted(settings.critical_processes),
+            script_hosts=sorted(settings.script_hosts),
             irreversible_actions=sorted(policy_svc.IRREVERSIBLE),
         ),
     )

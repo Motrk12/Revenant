@@ -14,7 +14,7 @@ from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import and_, distinct, func, or_, select
+from sqlalchemy import Integer, and_, cast, distinct, extract, func, or_, select
 from sqlalchemy.orm import Session, defer
 
 from revenant_backend.deps import get_session, get_vault
@@ -31,8 +31,8 @@ from revenant_backend.models import (
     RecoveryJob,
 )
 from revenant_backend.routers.dashboard import require_operator
+from revenant_backend.services import network_rule, sysinfo
 from revenant_backend.services import policy as policy_svc
-from revenant_backend.services import sysinfo
 from revenant_backend.services.commands import COMMAND_KINDS
 from revenant_backend.services.runtime import MODES
 from revenant_backend.vault_client import VaultUnavailable
@@ -40,6 +40,8 @@ from revenant_backend.vault_client import VaultUnavailable
 router = APIRouter(prefix="/api/v1", tags=["monitor"], dependencies=[Depends(require_operator)])
 
 BENIGN = "benign"
+DAY = 86_400
+QUARTER = 900  # seconds
 # What a model said, unless it was found to be no attack.
 IS_THREAT = and_(Detection.verdict != BENIGN, Detection.dismissed.is_(False))
 
@@ -147,6 +149,75 @@ def timeline(
             for i in range(n)
         ],
     }
+
+
+def _start(since: datetime) -> datetime:
+    """In UTC, like everything stored: SQLite compares the time as written, whatever its zone."""
+    return _utc(since).astimezone(UTC)
+
+
+def _slot(column, start: datetime, seconds: int):
+    """Which part of that many seconds since `start` a time falls into: 0, 1, 2, ... To be grouped
+    by its name: PostgreSQL does not see that two expressions with parameters are the same."""
+    since = extract("epoch", column) - int(start.timestamp())
+    return cast((since - since % seconds) / seconds, Integer).label("slot")
+
+
+@router.get("/stats/day")
+def one_day(since: datetime, session: Session = Depends(get_session)) -> dict:
+    """The 24 hours from `since` on, PC by PC: file changes and judged connections in every quarter
+    of an hour, how many programs started, and when each was last reported. `since` is the reader's
+    own midnight, which only the reader knows."""
+    since = _start(since)
+    until, slots = since + timedelta(seconds=DAY), DAY // QUARTER
+    pcs: dict[int, dict] = {
+        e.id: {
+            "endpoint_id": e.id, "files": [0] * slots, "connections": [0] * slots, "programs": 0,
+            "last": {"file": None, "process": None, "network": None},
+        }
+        for e in session.scalars(select(Endpoint).order_by(Endpoint.id))
+    }
+
+    def add(rows, what: str, series: str | None) -> None:
+        for endpoint_id, slot, count, last in rows:
+            pc = pcs[endpoint_id]
+            if series is None:
+                pc["programs"] += count
+            else:
+                pc[series][slot] += count
+            pc["last"][what] = max(filter(None, (pc["last"][what], _utc(last))))
+
+    def counted(model, *which):
+        return session.execute(
+            select(model.endpoint_id, _slot(model.ts, since, QUARTER), func.count(),
+                   func.max(model.ts))
+            .where(model.ts >= since, model.ts < until, *which)
+            .group_by(model.endpoint_id, "slot")
+        )
+
+    add(counted(Event, Event.type == "file"), "file", "files")
+    add(counted(Event, Event.type == "process"), "process", None)
+    add(counted(Detection, Detection.model_kind.in_(("network", network_rule.MODEL_KIND))),
+        "network", "connections")
+    return {"since": since, "bucket_seconds": QUARTER, "pcs": list(pcs.values())}
+
+
+@router.get("/stats/days")
+def alerts_by_day(
+    since: datetime, days: int = Query(14, ge=1, le=92), session: Session = Depends(get_session)
+) -> dict:
+    """How many alerts there were on each of the days from `since` on, without the false ones."""
+    since = _start(since)
+    alerts = [0] * days
+    for day, count in session.execute(
+        select(_slot(Alert.created_at, since, DAY), func.count())
+        .join(Detection, Detection.id == Alert.detection_id)
+        .where(Alert.created_at >= since, Alert.created_at < since + timedelta(days=days),
+               Detection.dismissed.is_(False))
+        .group_by("slot")
+    ):
+        alerts[day] = count
+    return {"since": since, "alerts": alerts}
 
 
 @router.get("/stats/threats")
@@ -264,6 +335,7 @@ def list_events(
     session: Session = Depends(get_session),
     limit: int = 200,
     type: str | None = None,
+    endpoint_id: int | None = None,
 ) -> list[dict]:
     """Raw telemetry the agent reported (file, file_version, process, flow), newest first.
 
@@ -273,6 +345,8 @@ def list_events(
     query = select(Event).order_by(Event.id.desc()).limit(_limit(limit))
     if type:
         query = query.where(Event.type == type)
+    if endpoint_id is not None:
+        query = query.where(Event.endpoint_id == endpoint_id)
     hosts = _hostnames(session)
     return [
         {
@@ -453,6 +527,17 @@ def vault_inventory(
         "versions": versions,
         "total_bytes": int(total_bytes),
         "matching": matching,
+        "by_pc": [
+            {"endpoint_id": endpoint_id, "files": n, "versions": count, "bytes": int(size),
+             "last_ts": _utc(last)}
+            for endpoint_id, n, count, size, last in session.execute(
+                select(
+                    FileVersion.endpoint_id, func.count(distinct(FileVersion.path)),
+                    func.count(), func.coalesce(func.sum(FileVersion.size_bytes), 0),
+                    func.max(FileVersion.ts),
+                ).group_by(FileVersion.endpoint_id).order_by(FileVersion.endpoint_id)
+            )
+        ],
         "items": [
             {
                 "endpoint_id": v.endpoint_id,

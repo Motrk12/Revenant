@@ -22,6 +22,8 @@ from revenant_backend.services import audit, endpoint_status, recovery
 
 # A step that waited for a person who decided against it.
 DECLINED = "declined"
+# Stands in the log entry of an incident that was closed as one.
+FALSE_ALARM = "a false alarm"
 # The same finding again within this time still belongs to the incident.
 PAUSE = timedelta(minutes=5)
 
@@ -48,12 +50,9 @@ def close_incident(
     if held or files:
         if not (decline_waiting or false_alarm):
             return f"waiting for your decision: {len(held)} steps, {files} files to restore"
-        for action in held:
-            action.result = DECLINED
-        for job in incident.recovery_jobs:
-            recovery.give_up(session, job, "the incident was closed without restoring it")
+        _decline(session, incident, held, "the incident was closed without restoring it")
     noticed = _noticed(session, incident)
-    said = ", a false alarm" if false_alarm else ""
+    said = f", {FALSE_ALARM}" if false_alarm else ""
     declined = f", {len(held)} waiting steps declined" if held else ""
     audit.append_action(
         session, incident_id=incident.id, kind="close_incident",
@@ -74,6 +73,31 @@ def close_incident(
     if endpoint is not None:
         endpoint_status.refresh(session, endpoint, now)
     return None
+
+
+def decline_waiting(session: Session, incident: Incident) -> int:
+    """A person decided against what the incident is waiting with. Nothing of it is carried out, and
+    the incident stays as it is. Returns how many steps and files that were."""
+    held = session.scalars(
+        select(Action).where(
+            Action.incident_id == incident.id, Action.result == "awaiting_approval")
+    ).all()
+    files = _files(session, incident, "pending")
+    if not held and not files:
+        return 0
+    _decline(session, incident, held, "a person decided not to restore it")
+    audit.append_action(
+        session, incident_id=incident.id, kind="decline",
+        target=f"incident {incident.id}, {len(held)} waiting steps", autonomous=False, result="ok",
+    )
+    return len(held) + files
+
+
+def _decline(session: Session, incident: Incident, held: list[Action], reason: str) -> None:
+    for action in held:
+        action.result = DECLINED
+    for job in incident.recovery_jobs:
+        recovery.give_up(session, job, reason)
 
 
 def _files(session: Session, incident: Incident, *states: str) -> int:

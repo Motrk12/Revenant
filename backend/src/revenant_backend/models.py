@@ -136,6 +136,11 @@ class Action(Base):
 
     incident: Mapped[Incident] = relationship(back_populates="actions")
 
+    @property
+    def program(self) -> str | None:
+        """The name of the program a step is about, where the target is only its number."""
+        return (self.args or {}).get("image")
+
 
 class Command(Base):
     """Signed command queued for an agent to fetch (GET /commands) and acknowledge (POST /ack)."""
